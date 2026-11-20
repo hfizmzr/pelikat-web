@@ -1,4 +1,5 @@
 import { StatusTag, statusLabel, type StatusTone } from '@/components/ui/status-tag'
+import { EventTypeTag } from '@/components/events/event-type-tag'
 import { malaysiaToday } from '@/lib/event-dates'
 import { Calendar, CalendarDays, CalendarX, MapPin, Plus, QrCode } from "lucide-react"
 import { cookies } from 'next/headers'
@@ -25,7 +26,7 @@ async function getOrganizerEvents() {
   const { data: events } = await supabase
     .from('events')
     .select(`
-      id, name, status, event_date, location, description,
+      id, name, status, event_type, event_date, location, description,
       race_categories(id, name, max_slots),
       registrations(id, payment_status, checked_in)
     `)
@@ -44,6 +45,7 @@ async function getOrganizerEvents() {
       id: e.id,
       name: e.name,
       status: e.status,
+      eventType: e.event_type,
       date: e.event_date,
       location: e.location,
       totalSlots,
@@ -105,7 +107,10 @@ export default async function OrganizerMobileEventsPage() {
                       <h3 className="text-[15px] font-medium text-foreground flex-1 leading-snug">
                         {event.name}
                       </h3>
-                      {statusChip(event.status)}
+                      <div className="flex items-center gap-1.5">
+                        {statusChip(event.status)}
+                        <EventTypeTag eventType={event.eventType} />
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground mb-3">
                       <span className="flex items-center gap-1">
@@ -172,7 +177,10 @@ export default async function OrganizerMobileEventsPage() {
                       {new Date(event.date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })} • {event.registered} runners
                     </p>
                   </div>
-                  {statusChip(event.status)}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {statusChip(event.status)}
+                    <EventTypeTag eventType={event.eventType} />
+                  </div>
                 </div>
               ))}
             </div>

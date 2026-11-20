@@ -1,5 +1,6 @@
 import { ArrowRight, Calendar, Flag, MapPin, Plus, QrCode } from "lucide-react"
 import { StatusTag } from '@/components/ui/status-tag'
+import { EventTypeTag } from '@/components/events/event-type-tag'
 import { createClient } from '@/lib/supabase/server'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import Link from 'next/link'
@@ -43,7 +44,7 @@ export default async function OrganizerEventsPage() {
   const { data: events, error } = await supabase
     .from('events')
     .select(`
-      id, name, status, event_date, location, description,
+      id, name, status, event_type, event_date, location, description,
       race_categories(id, name, max_slots),
       registrations(id, payment_status, checked_in)
     `)
@@ -88,7 +89,7 @@ export default async function OrganizerEventsPage() {
             )}
           </p>
         </div>
-        <div><StatusTag status={event.status} /></div>
+        <div className="flex items-center gap-1.5"><StatusTag status={event.status} /><EventTypeTag eventType={event.event_type} /></div>
         {[
           { label: 'Registered', value: regs.length },
           { label: 'Confirmed', value: paid },

@@ -1,12 +1,13 @@
 import { cn } from '@/lib/utils'
 
-export type StatusTone = 'success' | 'warning' | 'destructive' | 'primary' | 'neutral'
+export type StatusTone = 'success' | 'warning' | 'destructive' | 'primary' | 'secondary' | 'neutral'
 
 const DOT: Record<StatusTone, string> = {
   success: 'bg-success',
   warning: 'bg-warning',
   destructive: 'bg-destructive',
   primary: 'bg-primary',
+  secondary: 'bg-secondary',
   neutral: 'bg-muted-foreground',
 }
 
