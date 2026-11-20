@@ -30,7 +30,13 @@ export default function OrganizerLayout({
     // Detect standalone PWA mode
     const navWithStandalone = navigator as Navigator & { standalone?: boolean }
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && !!navWithStandalone.standalone)
-    if (isStandalone && !pathname.startsWith('/organizer/mobile')) {
+    // The four race-day tool pages (check-in / registrations / leaderboard /
+    // categories) are desktop routes the mobile PWA console links to on
+    // purpose — bouncing them back to the mobile shell made every console
+    // tool button on an installed PWA return to the mobile home.
+    const isEventToolPath =
+      /^\/organizer\/events\/[^/]+\/(checkin|registrations|leaderboard|categories)$/.test(pathname)
+    if (isStandalone && !pathname.startsWith('/organizer/mobile') && !isEventToolPath) {
       router.replace('/organizer/mobile')
     }
   }, [pathname, router])
@@ -38,7 +44,19 @@ export default function OrganizerLayout({
   useEffect(() => {
     if (pathname.startsWith('/organizer/apply')) return
     async function checkRole() {
-      const { data: { user } } = await supabase.auth.getUser()
+      let { data: { user } } = await supabase.auth.getUser()
+
+      // getUser() with no stored session answers instantly from local
+      // state, which can transiently race a client-side navigation
+      // (cookie write / token refresh still settling) and report a
+      // logged-in organizer as logged out. Confirm with one delayed
+      // re-read before acting — a genuinely signed-out user still gets
+      // redirected, just ~800ms later.
+      if (!user) {
+        await new Promise((resolve) => setTimeout(resolve, 800))
+        const retry = await supabase.auth.getUser()
+        user = retry.data.user
+      }
       let role = getUserRole(user)
 
       // The access-token hook syncs app_metadata after it answers, so right
@@ -64,7 +82,10 @@ export default function OrganizerLayout({
       }
 
       if (role !== 'organizer') {
-        router.push('/')
+        // Non-organizers (including signed-out users) belong on /login,
+        // never on the public homepage — same contract as the mobile
+        // organizer layout (src/app/organizer/mobile/layout.tsx).
+        router.push('/login')
         return
       }
 
