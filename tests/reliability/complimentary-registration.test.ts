@@ -128,7 +128,7 @@ describe('Reliability: organizer status filter', () => {
   it("'Waived' filter option matches waived registrations (existing options/order kept)", () => {
     const client = read('src', 'components', 'events', 'registrations-client.tsx')
     // Option renders after Pending (existing order preserved).
-    expect(client).toContain('<option value="pending">Pending</option>\n                <option value="waived">Waived</option>')
+    expect(client).toContain('<SelectItem value="pending">Pending</SelectItem>\n                  <SelectItem value="waived">Waived</SelectItem>')
     // Filter union + matching branch.
     expect(client).toContain("'paid' | 'pending' | 'waived'")
     expect(client).toContain("(statusFilter === 'waived' && reg.payment_status === 'waived')")

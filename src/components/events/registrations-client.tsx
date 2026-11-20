@@ -6,6 +6,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Search, Download } from 'lucide-react'
 import { rowsToCsv } from '@/lib/utils'
 
@@ -149,18 +156,19 @@ export function RegistrationsClient({
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              <select
-                className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              >
-                <option value="all">All</option>
-                <option value="checked_in">Checked in</option>
-                <option value="not_checked">Not checked</option>
-                <option value="paid">Paid</option>
-                <option value="pending">Pending</option>
-                <option value="waived">Waived</option>
-              </select>
+              <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
+                <SelectTrigger size="sm" className="w-full sm:w-[180px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="checked_in">Checked in</SelectItem>
+                  <SelectItem value="not_checked">Not checked</SelectItem>
+                  <SelectItem value="paid">Paid</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="waived">Waived</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </CardHeader>

@@ -6,6 +6,13 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { logAudit } from '@/lib/audit'
 import { MERCH_SIZE_PRESETS } from '@/lib/merch'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 const SHIRT_SIZES = MERCH_SIZE_PRESETS
 
@@ -203,14 +210,18 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
 
               <div className="flex flex-col gap-2">
                 <label className="text-[12px] font-medium text-muted-foreground">Event type *</label>
-                <select
+                <Select
                   value={formData.event_type}
-                  onChange={(e) => setFormData(prev => ({ ...prev, event_type: e.target.value as FormData['event_type'] }))}
-                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground focus:outline-none focus:border-primary/50 transition-colors appearance-none"
+                  onValueChange={(v) => setFormData(prev => ({ ...prev, event_type: v as FormData['event_type'] }))}
                 >
-                  <option value="physical">Physical event</option>
-                  <option value="virtual">Virtual run</option>
-                </select>
+                  <SelectTrigger className="w-full h-12 rounded-xl text-[14px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="physical">Physical event</SelectItem>
+                    <SelectItem value="virtual">Virtual run</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {formData.event_type === 'virtual' && (
@@ -264,15 +275,19 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
 
               <div className="flex flex-col gap-2">
                 <label className="text-[12px] font-medium text-muted-foreground">Status</label>
-                <select
+                <Select
                   value={formData.status}
-                  onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value }))}
-                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground focus:outline-none focus:border-primary/50 transition-colors appearance-none"
+                  onValueChange={(v) => setFormData(prev => ({ ...prev, status: v }))}
                 >
-                  <option value="draft">Draft</option>
-                  <option value="published">Published</option>
-                  <option value="closed">Closed</option>
-                </select>
+                  <SelectTrigger className="w-full h-12 rounded-xl text-[14px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="draft">Draft</SelectItem>
+                    <SelectItem value="published">Published</SelectItem>
+                    <SelectItem value="closed">Closed</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

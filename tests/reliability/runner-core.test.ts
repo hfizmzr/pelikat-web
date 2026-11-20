@@ -215,10 +215,10 @@ describe('Polish: Analytics & Leaderboard (Phase 4)', () => {
     expect(page).toContain(".eq('category_id', category_id)")
 
     const filters = read('src', 'app', 'runner', 'leaderboard', 'filters.tsx')
-    expect(filters).toContain("updateParams('category_id', e.target.value)")
+    expect(filters).toContain("updateParams('category_id', v)")
     // gender values match the view's M/F (was male/female — never matched)
-    expect(filters).toContain('<option value="M">Male</option>')
-    expect(filters).not.toContain('<option value="male">Male</option>')
+    expect(filters).toContain('<SelectItem value="M">Male</SelectItem>')
+    expect(filters).not.toContain('<SelectItem value="male">Male</SelectItem>')
 
     const live = read('src', 'components', 'gamification', 'live-leaderboard.tsx')
     // realtime refresh re-applies active filters instead of resetting them

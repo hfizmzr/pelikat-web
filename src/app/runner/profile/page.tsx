@@ -1,8 +1,15 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, CircleAlert, CircleCheck, Keyboard, LoaderCircle, Lock, LogOut, ShieldCheck, TriangleAlert } from "lucide-react"
+import { ArrowLeft, CircleAlert, CircleCheck, Keyboard, LoaderCircle, Lock, LogOut, ShieldCheck, TriangleAlert } from "lucide-react"
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import DocumentCapture from "@/components/profile/document-capture";
 import { ThemeSelect } from "@/components/theme-toggle";
 import { deleteRunnerAccount, storeEncryptedIc } from "@/lib/actions/account";
@@ -353,37 +360,33 @@ export default function RunnerProfilePage() {
                 className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
               />
             </div>
-            <div className="flex flex-col gap-1.5 relative">
+            <div className="flex flex-col gap-1.5">
               <label htmlFor="gender" className="text-[12px] font-medium text-muted-foreground ml-1">Gender</label>
-              <select
-                id="gender"
-                value={formData.gender}
-                onChange={(e) => updateField("gender", e.target.value)}
-                className="w-full h-12 px-4 appearance-none rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-              >
-                <option value="">Select gender</option>
-                <option value="M">Male</option>
-                <option value="F">Female</option>
-              </select>
-              <ChevronDown className="absolute right-4 top-9 text-muted-foreground pointer-events-none" />
+              <Select value={formData.gender || undefined} onValueChange={(v) => updateField("gender", v)}>
+                <SelectTrigger id="gender" className="w-full h-12 rounded-xl bg-muted text-[14px]">
+                  <SelectValue placeholder="Select gender" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="M">Male</SelectItem>
+                  <SelectItem value="F">Female</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <div className="flex flex-col gap-1.5 relative">
+            <div className="flex flex-col gap-1.5">
               <label htmlFor="t_shirt_size" className="text-[12px] font-medium text-muted-foreground ml-1">T-shirt size</label>
-              <select
-                id="t_shirt_size"
-                value={formData.t_shirt_size}
-                onChange={(e) => updateField("t_shirt_size", e.target.value)}
-                className="w-full h-12 px-4 appearance-none rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-              >
-                <option value="">Select size</option>
-                <option value="XS">XS</option>
-                <option value="S">S</option>
-                <option value="M">M</option>
-                <option value="L">L</option>
-                <option value="XL">XL</option>
-                <option value="XXL">XXL</option>
-              </select>
-              <ChevronDown className="absolute right-4 top-9 text-muted-foreground pointer-events-none" />
+              <Select value={formData.t_shirt_size || undefined} onValueChange={(v) => updateField("t_shirt_size", v)}>
+                <SelectTrigger id="t_shirt_size" className="w-full h-12 rounded-xl bg-muted text-[14px]">
+                  <SelectValue placeholder="Select size" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="XS">XS</SelectItem>
+                  <SelectItem value="S">S</SelectItem>
+                  <SelectItem value="M">M</SelectItem>
+                  <SelectItem value="L">L</SelectItem>
+                  <SelectItem value="XL">XL</SelectItem>
+                  <SelectItem value="XXL">XXL</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </section>
