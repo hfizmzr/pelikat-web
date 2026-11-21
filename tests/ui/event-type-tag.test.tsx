@@ -16,7 +16,8 @@ describe('EventTypeTag', () => {
   it("event_type 'physical' renders the Physical tag", () => {
     const { container } = render(<EventTypeTag eventType="physical" />)
     expect(screen.getByText('Physical')).not.toBeNull()
-    expect(container.querySelector('[aria-hidden="true"]')?.className).toContain('bg-secondary')
+    // physical is amber (warning dot), distinct from the teal Virtual run dot
+    expect(container.querySelector('[aria-hidden="true"]')?.className).toContain('bg-warning')
   })
 
   it('undefined event_type renders nothing', () => {
