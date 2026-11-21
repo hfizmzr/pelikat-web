@@ -299,7 +299,7 @@ export function OrganizerConsole({
               ⌘K
             </button>
           </div>
-          <div className="flex h-10 items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-card p-1" role="tablist" aria-label="Filter sections">
+          <div className="flex h-10 items-center gap-0.5 overflow-x-auto scrollbar-none rounded-lg border border-border bg-card p-1" role="tablist" aria-label="Filter sections">
             {FILTERS.map(f => (
               <button
                 key={f.key}
