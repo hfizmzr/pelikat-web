@@ -62,6 +62,17 @@ const appOrigin = process.env.NEXT_PUBLIC_APP_URL
 const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: __dirname,
+  // Dev-only watcher workaround: the dev container bind-mounts the WSL2
+  // distro's ext4 disk into the Docker Desktop VM, so edits made on the host
+  // fire inotify in a *different kernel* — the inotify-based Turbopack watcher
+  // in the container never sees them and serves stale modules (this caused
+  // mixed-version hydration mismatches on /organizer). Turbopack reads only
+  // nextConfig.watchOptions (no env var works); 500ms polling is the
+  // documented last-resort (docs/01-app/02-guides/local-development.md).
+  // NOTE: next >= 16.4.5 is REQUIRED — 16.3.8's poll watcher silently breaks
+  // watching entirely (verified: no recompile even for in-container edits);
+  // 16.4.5 polls correctly. Prod builds are unaffected.
+  watchOptions: { pollIntervalMs: 500 },
   // NFR04: Next's default X-Powered-By advertising header off; standard
   // hardening headers served via headers() below. CSP intentionally NOT
   // rolled here (high breakage risk with Supabase/Stripe frames — follow-up).
