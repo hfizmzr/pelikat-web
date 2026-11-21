@@ -51,10 +51,13 @@ export function LeaderboardFilters({
   }
 
   return (
-    <div className="flex gap-2 flex-1">
+    <div className="flex gap-2 flex-1 min-w-0 flex-wrap">
+      {/* Triggers use w-0/min-w-0 (overriding the shadcn w-fit base) so flex
+      sizing governs and long event names truncate instead of pushing the
+      gender select off the max-w-sm container. */}
       <Select value={currentEvent} onValueChange={(v) => updateParams('event_id', v)}>
-        <SelectTrigger size="sm" className="flex-[2] rounded-xl bg-muted text-[13px]">
-          <SelectValue />
+        <SelectTrigger size="sm" className="flex-[2] w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+          <SelectValue className="min-w-0" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">All events</SelectItem>
@@ -66,8 +69,8 @@ export function LeaderboardFilters({
 
       {showCategories && categories && categories.length > 0 && (
         <Select value={currentCategory} onValueChange={(v) => updateParams('category_id', v)}>
-          <SelectTrigger size="sm" className="flex-1 rounded-xl bg-muted text-[13px]">
-            <SelectValue />
+          <SelectTrigger size="sm" className="flex-1 w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+            <SelectValue className="min-w-0" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All categories</SelectItem>
@@ -79,8 +82,8 @@ export function LeaderboardFilters({
       )}
 
       <Select value={currentGender} onValueChange={(v) => updateParams('gender', v)}>
-        <SelectTrigger size="sm" className="flex-1 rounded-xl bg-muted text-[13px]">
-          <SelectValue />
+        <SelectTrigger size="sm" className="flex-1 w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+          <SelectValue className="min-w-0" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">All</SelectItem>
