@@ -16,13 +16,20 @@ const h = vi.hoisted(() => ({
   resolvePrimaryColor: vi.fn(),
 }))
 
+const AUTH = { user: { id: 'auth-user-1' }, loading: false }
+
 vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ user: { id: 'auth-user-1' }, loading: false }),
+  // Stable identity — real useAuth returns state-bound objects; a fresh object
+  // per render would retrigger the page's [user, supabase] fetch effect.
+  useAuth: () => AUTH,
 }))
 
-vi.mock('@/lib/supabase/client', () => ({
-  createClient: () => {
-    const makeBuilder = (table: string) => {
+vi.mock('@/lib/supabase/client', () => {
+  // Stable singleton — the real createBrowserClient caches one instance, and a
+  // fresh object per render would make the page's [user, supabase] effect
+  // refetch (and reset history state) after every re-render.
+  const client = {
+    from: (table: string) => {
       const b = {
         select: () => b,
         eq: () => b,
@@ -33,16 +40,14 @@ vi.mock('@/lib/supabase/client', () => ({
           Promise.resolve({ data: h.logs, error: null }).then(resolve),
       }
       return b
-    }
-    return {
-      from: (table: string) => makeBuilder(table),
-      rpc: (fn: string, args: Record<string, unknown>) => {
-        h.rpcArgs.push(args)
-        return Promise.resolve(h.rpcResult)
-      },
-    }
-  },
-}))
+    },
+    rpc: (fn: string, args: Record<string, unknown>) => {
+      h.rpcArgs.push(args)
+      return Promise.resolve(h.rpcResult)
+    },
+  }
+  return { createClient: () => client }
+})
 
 vi.mock('next/dynamic', () => ({
   default: () => () => <div data-testid="route-map-stub" />,
@@ -147,8 +152,10 @@ describe('run-log page share card wiring', () => {
 
     await waitFor(() => expect(h.rpcArgs).toHaveLength(1))
     expect(h.rpcArgs[0].p_gps_data).toEqual(GPS_POINTS)
-    await waitFor(() => expect(screen.getAllByTestId('share-card-btn')).toHaveLength(1))
-    expect(h.shareProps[0].runId).toBe('run-new')
+    // 2 buttons: the route-card share card AND the new history row's card.
+    await waitFor(() => expect(screen.getAllByTestId('share-card-btn')).toHaveLength(2))
+    const savedCard = h.shareProps.find((p) => p.runId === 'run-new')
+    expect(savedCard?.gpsPoints).toEqual(GPS_POINTS)
   })
 
   it('renders no share button after a manual save (no GPS points)', async () => {
@@ -195,6 +202,44 @@ describe('run-log page share card wiring', () => {
     )
   })
 
+  it('does not pair a manual save with the previous tracked run\'s route', async () => {
+    localStorage.setItem(
+      'tracker_result',
+      JSON.stringify({ distance_km: 5.02, duration_sec: 1595, pace_min_km: 5.3, gps_points: GPS_POINTS }),
+    )
+    h.rpcResult = {
+      data: { id: 'run-new', distance_km: 5.02, duration_sec: 1595, pace_min_km: 5.3, gps_data: GPS_POINTS },
+      error: null,
+    }
+    render(<RunnerRunLogPage />)
+    await screen.findByRole('button', { name: /log run/i })
+
+    fillRunForm('5.02', '26', '35')
+    fireEvent.click(screen.getByRole('button', { name: /log run/i }))
+    // 2 buttons: route-card card + run-new's history row card.
+    await waitFor(() => expect(screen.getAllByTestId('share-card-btn')).toHaveLength(2))
+    expect(h.shareProps.some((p) => p.runId === 'run-new')).toBe(true)
+
+    // Manual save right after: gpsTrackDataRef is empty, the route card is
+    // still on screen, but the share card must gate on the SAVED run's own
+    // gps_data — not the old route still held in gpsRoutePoints.
+    h.rpcArgs = []
+    h.rpcResult = {
+      data: { id: 'run-manual-2', distance_km: 3, duration_sec: 1500, pace_min_km: 8.33, gps_data: null },
+      error: null,
+    }
+    fillRunForm('3', '25', '0')
+    fireEvent.click(screen.getByRole('button', { name: /log run/i }))
+    await waitFor(() => expect(h.rpcArgs).toHaveLength(1))
+    expect(h.rpcArgs[0].p_gps_data).toBeNull()
+
+    // Manual run gets NO share card even though the old route card is still
+    // on screen: the card gates on the saved run's own gps_data. Only the
+    // run-new history row's card remains.
+    await waitFor(() => expect(screen.getAllByTestId('share-card-btn')).toHaveLength(1))
+    expect(h.shareProps.some((p) => p.runId === 'run-manual-2')).toBe(false)
+  })
+
   it('an auto-save failure never breaks the save flow', async () => {
     localStorage.setItem(
       'tracker_result',
@@ -212,8 +257,9 @@ describe('run-log page share card wiring', () => {
     fillRunForm('5.02', '26', '35')
     fireEvent.click(screen.getByRole('button', { name: /log run/i }))
 
-    // Save UX completes: share card still renders, form reset, no error banner.
-    await waitFor(() => expect(screen.getAllByTestId('share-card-btn')).toHaveLength(1))
+    // Save UX completes: share cards still render (route card + run-new history
+    // row), form reset, no error banner.
+    await waitFor(() => expect(screen.getAllByTestId('share-card-btn')).toHaveLength(2))
     await waitFor(() => expect(screen.getAllByRole('spinbutton')[0]).toHaveValue(null))
     expect(screen.queryByText(/failed to log run/i)).not.toBeInTheDocument()
   })

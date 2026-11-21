@@ -31,9 +31,16 @@ export function RunShareCard({
   gpsPoints?: GpsPoint[]
   runId?: string
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  const setOpen = (next: boolean) => {
+    setOpenState(next)
+    // Free the base64 preview as soon as the dialog closes — it is ~MB-scale
+    // per card and would otherwise be retained for every row's lifetime.
+    if (!next) setDataUrl(null)
+  }
 
   useEffect(() => {
     if (!open) return

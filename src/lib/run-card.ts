@@ -194,6 +194,7 @@ export async function uploadRunCard(runnerId: string, runLogId: string, blob: Bl
   // policies (verified on a scratch table); a plain INSERT passes fine. Each
   // run card path is unique per run log, so plain inserts suffice; re-uploads
   // of the same run will 409 and surface as a logged-only auto-save error.
+  // (The 094 UPDATE policy stays as committed: dead until the PG fix, harmless.)
   const { error } = await supabase.storage
     .from('run-cards')
     .upload(`${runnerId}/${runLogId}.png`, blob, { upsert: false, contentType: 'image/png' })

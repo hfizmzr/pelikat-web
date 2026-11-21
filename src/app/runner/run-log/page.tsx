@@ -295,13 +295,17 @@ export default function RunnerRunLogPage() {
             <div className="p-2 aspect-video bg-background">
               <RouteMap points={gpsRoutePoints} />
             </div>
-            {lastSavedRun && (
+            {/* Gate the share card on the SAVED run's OWN gps_data — the route
+                card above keys off gpsRoutePoints, which intentionally outlives
+                the save, so a later manual save must not pair the old route
+                with its stats. Robust to null/non-array gps_data jsonb. */}
+            {lastSavedRun && Array.isArray(lastSavedRun.gps_data) && lastSavedRun.gps_data.length >= 2 && (
               <div className="p-4 border-t border-border/60">
                 <RunShareCard
                   distanceKm={Number(lastSavedRun.distance_km)}
                   durationSec={lastSavedRun.duration_sec}
                   paceMinKm={lastSavedRun.pace_min_km}
-                  gpsPoints={gpsRoutePoints}
+                  gpsPoints={lastSavedRun.gps_data}
                   runId={lastSavedRun.id}
                 />
               </div>
