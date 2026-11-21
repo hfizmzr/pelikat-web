@@ -155,7 +155,7 @@ export default function OrganizerLayout({
                 type="button"
                 onClick={() => window.localStorage.setItem('organizer_desktop_view', '1')}
                 className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground lg:hidden"
-                aria-label="Keep using the desktop organizer view on this device"
+                aria-label="View desktop"
               >
                 <Monitor className="size-4" strokeWidth={2} />
                 <span>View desktop</span>
