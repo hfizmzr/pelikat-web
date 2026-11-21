@@ -16,17 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { drawRunCard, cardToBlob, type GpsPoint } from '@/lib/run-card'
-
-const FALLBACK_PRIMARY = '#199a9d'
-
-function resolvePrimaryColor(): string {
-  if (typeof window === 'undefined') return FALLBACK_PRIMARY
-  return (
-    getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() ||
-    FALLBACK_PRIMARY
-  )
-}
+import { drawRunCard, cardToBlob, resolvePrimaryColor, type GpsPoint } from '@/lib/run-card'
 
 export function RunShareCard({
   distanceKm,

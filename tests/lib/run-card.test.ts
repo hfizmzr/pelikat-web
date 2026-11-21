@@ -194,12 +194,14 @@ vi.mock('@/lib/supabase/client', () => ({
 describe('uploadRunCard', () => {
   beforeEach(() => uploadMock.mockReset())
 
-  it('uploads the PNG to run-cards/<runnerId>/<runLogId>.png with upsert', async () => {
+  it('uploads the PNG to run-cards/<runnerId>/<runLogId>.png without upsert', async () => {
     uploadMock.mockResolvedValue({ error: null })
     const blob = new Blob(['png'], { type: 'image/png' })
     await uploadRunCard('runner-1', 'run-2', blob)
+    // upsert must stay off: PG 17.6 here rejects storage's ON CONFLICT DO
+    // UPDATE path under RLS (engine bug) — plain inserts are the only path.
     expect(uploadMock).toHaveBeenCalledWith('runner-1/run-2.png', blob, {
-      upsert: true,
+      upsert: false,
       contentType: 'image/png',
     })
   })

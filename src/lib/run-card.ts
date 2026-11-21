@@ -6,6 +6,17 @@ import { createClient } from '@/lib/supabase/client'
 
 export type GpsPoint = { lat: number; lon: number; ts: number }
 
+const FALLBACK_PRIMARY = '#199a9d'
+
+/** Runtime primary color from the CSS var, with the teal fallback. */
+export function resolvePrimaryColor(): string {
+  if (typeof window === 'undefined') return FALLBACK_PRIMARY
+  return (
+    getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() ||
+    FALLBACK_PRIMARY
+  )
+}
+
 export type RunCardInput = {
   distanceKm: number
   durationSec: number
@@ -177,8 +188,14 @@ export function cardToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 
 export async function uploadRunCard(runnerId: string, runLogId: string, blob: Blob): Promise<void> {
   const supabase = createClient()
+  // NOTE: upsert must be OFF on this environment. PostgreSQL 17.6 here has an
+  // engine-level RLS bug where INSERT … ON CONFLICT DO UPDATE (what storage's
+  // x-upsert does) is rejected for non-owner roles even with permissive
+  // policies (verified on a scratch table); a plain INSERT passes fine. Each
+  // run card path is unique per run log, so plain inserts suffice; re-uploads
+  // of the same run will 409 and surface as a logged-only auto-save error.
   const { error } = await supabase.storage
     .from('run-cards')
-    .upload(`${runnerId}/${runLogId}.png`, blob, { upsert: true, contentType: 'image/png' })
+    .upload(`${runnerId}/${runLogId}.png`, blob, { upsert: false, contentType: 'image/png' })
   if (error) throw new Error(`Failed to upload run card: ${error.message}`)
 }

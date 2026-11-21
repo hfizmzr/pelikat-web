@@ -9,6 +9,8 @@ import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { formatTotalTime } from '@/lib/format-duration'
+import { RunShareCard } from '@/components/gamification/run-share-card'
+import { drawRunCard, cardToBlob, uploadRunCard, resolvePrimaryColor } from '@/lib/run-card'
 
 const RouteMap = dynamic(
   () => import('@/components/gamification/route-map'),
@@ -62,6 +64,8 @@ export default function RunnerRunLogPage() {
   const [submitting, setSubmitting] = useState(false)
   const [newBadges, setNewBadges] = useState<AwardedBadge[]>([])
   const [gpsRoutePoints, setGpsRoutePoints] = useState<GpsPoint[]>([])
+  // The run just saved — powers the share card under the route card.
+  const [lastSavedRun, setLastSavedRun] = useState<RunLogEntry | null>(null)
 
   const [newRun, setNewRun] = useState({
     distance_km: '',
@@ -173,8 +177,35 @@ export default function RunnerRunLogPage() {
     }
 
     setRunLogs([data as RunLogEntry, ...runLogs])
+    const savedRun = data as RunLogEntry
+    setLastSavedRun(savedRun)
     gpsTrackDataRef.current = []
-    setGpsRoutePoints([])
+    // Do NOT clear gpsRoutePoints here — the route card + share button stay
+    // visible until the page reloads or a new track starts.
+
+    // Auto-save the share card to storage, strictly fire-and-forget: the save
+    // UX above is already complete and any failure here must never surface.
+    // NOTE: the storage folder key is the AUTH user id (user.id), not
+    // runner_profiles.id — migration 094's RLS gates the run-cards folder on
+    // auth.uid (same convention as race-photos/ic-documents).
+    if (user?.id && savedRun.gps_data && savedRun.gps_data.length >= 2) {
+      void (async () => {
+        try {
+          const canvas = document.createElement('canvas')
+          drawRunCard(canvas, {
+            distanceKm: Number(savedRun.distance_km),
+            durationSec: savedRun.duration_sec,
+            paceMinKm: savedRun.pace_min_km,
+            gpsPoints: savedRun.gps_data ?? [],
+            primaryColor: resolvePrimaryColor(),
+          })
+          const blob = await cardToBlob(canvas)
+          await uploadRunCard(user.id, savedRun.id, blob)
+        } catch (err) {
+          console.error('Run card auto-save failed', err)
+        }
+      })()
+    }
 
     setNewRun({
       distance_km: '',
@@ -264,6 +295,17 @@ export default function RunnerRunLogPage() {
             <div className="p-2 aspect-video bg-background">
               <RouteMap points={gpsRoutePoints} />
             </div>
+            {lastSavedRun && (
+              <div className="p-4 border-t border-border/60">
+                <RunShareCard
+                  distanceKm={Number(lastSavedRun.distance_km)}
+                  durationSec={lastSavedRun.duration_sec}
+                  paceMinKm={lastSavedRun.pace_min_km}
+                  gpsPoints={gpsRoutePoints}
+                  runId={lastSavedRun.id}
+                />
+              </div>
+            )}
           </section>
         )}
 
@@ -407,36 +449,50 @@ export default function RunnerRunLogPage() {
           {runLogs.length > 0 ? (
             <div className="flex flex-col gap-3">
               {runLogs.map((log) => (
-                <div key={log.id} className="bg-card rounded-xl border border-border/60 p-4 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-lg flex items-center justify-center border border-border/60 text-muted-foreground">
-                      {log.gps_data ? (
-                        <Satellite className="size-[20px]" />
-                      ) : (
-                        <Footprints className="size-[20px]" />
-                      )}
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-[15px] font-medium text-foreground">{log.distance_km} km</span>
-                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <span>{formatTime(log.duration_sec)}</span>
-                        <span>•</span>
-                        <span>{(log.pace_min_km || 0).toFixed(1)} min/km</span>
+                <div key={log.id} className="bg-card rounded-xl border border-border/60 p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="size-10 rounded-lg flex items-center justify-center border border-border/60 text-muted-foreground">
+                        {log.gps_data ? (
+                          <Satellite className="size-[20px]" />
+                        ) : (
+                          <Footprints className="size-[20px]" />
+                        )}
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[15px] font-medium text-foreground">{log.distance_km} km</span>
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <span>{formatTime(log.duration_sec)}</span>
+                          <span>•</span>
+                          <span>{(log.pace_min_km || 0).toFixed(1)} min/km</span>
+                        </div>
                       </div>
                     </div>
+
+                    <div className="flex flex-col items-end gap-2">
+                      <span className="text-[11px] text-muted-foreground">
+                        {new Date(log.logged_at).toLocaleDateString('en-MY', { month: 'short', day: 'numeric' })}
+                      </span>
+                      <button
+                        onClick={() => handleDelete(log.id)}
+                        className="w-8 h-8 rounded-full bg-destructive/10 text-destructive flex items-center justify-center active:scale-[0.98] transition-transform"
+                      >
+                        <Trash2 className="size-[16px]" />
+                      </button>
+                    </div>
                   </div>
-                  
-                  <div className="flex flex-col items-end gap-2">
-                    <span className="text-[11px] text-muted-foreground">
-                      {new Date(log.logged_at).toLocaleDateString('en-MY', { month: 'short', day: 'numeric' })}
-                    </span>
-                    <button 
-                      onClick={() => handleDelete(log.id)}
-                      className="w-8 h-8 rounded-full bg-destructive/10 text-destructive flex items-center justify-center active:scale-[0.98] transition-transform"
-                    >
-                      <Trash2 className="size-[16px]" />
-                    </button>
-                  </div>
+                  {/* Manual entries (no gps_data) get no share button. */}
+                  {log.gps_data && log.gps_data.length >= 2 && (
+                    <div className="mt-3">
+                      <RunShareCard
+                        distanceKm={Number(log.distance_km)}
+                        durationSec={log.duration_sec}
+                        paceMinKm={log.pace_min_km}
+                        gpsPoints={log.gps_data}
+                        runId={log.id}
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
