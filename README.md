@@ -75,7 +75,7 @@ See `.env.example` for the full list (names/purpose only — never commit real v
 
 - `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase project connection (anon key is public-safe).
 - `SUPABASE_SERVICE_ROLE_KEY` — server-side only; never expose to the client.
-- `DJANGO_URL` — base URL of the `pelikat-api` backend.
+- `DJANGO_URL` — base URL of the `pelikat-api` backend. Defaults resolve to the API's network alias on the shared external Docker network `pelikat-shared`: dev `http://pelikat-api-dev:8000`, prod `http://pelikat-api-prod:8000` (staging keeps its live `http://api:8000` default).
 - `INTERNAL_API_KEY` — shared secret forwarded to the API on internal calls.
 - `NEXT_PUBLIC_APP_URL` — public app URL.
 - `PAYMENT_PROVIDER` / `NEXT_PUBLIC_PAYMENT_PROVIDER` — active payment provider.
@@ -105,7 +105,7 @@ pelikat-web/
 ├── e2e/                # Playwright E2E specs
 ├── k6/                 # Load tests
 ├── docs/               # Specs & requirements (spec_nextjs.md, spec_supabase.md, …)
-├── docker-compose.dev.yml / docker-compose.prod.yml
+├── docker-compose.dev.yml / docker-compose.staging.yml / docker-compose.prod.yml
 └── playwright.config.ts / playwright.pwa.config.ts / vitest.config.ts
 ```
 
