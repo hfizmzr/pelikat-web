@@ -38,7 +38,8 @@ export function EventPageTabs({
   overview: ReactNode
   registrations: ReactNode
   categories: ReactNode
-  theme: ReactNode
+  /** Theme editor tab — omitted for physical events (no race theme, 067). */
+  theme?: ReactNode
 }) {
   const [value, setValue] = useState('overview')
   const [dirty, setDirty] = useState(false)
@@ -75,16 +76,18 @@ export function EventPageTabs({
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="registrations">Registrations</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
-          <TabsTrigger value="theme">
-            Theme
-            {dirty && (
-              <span
-                aria-hidden
-                data-dirty-badge
-                className="h-1.5 w-1.5 rounded-full bg-primary"
-              />
-            )}
-          </TabsTrigger>
+          {theme && (
+            <TabsTrigger value="theme">
+              Theme
+              {dirty && (
+                <span
+                  aria-hidden
+                  data-dirty-badge
+                  className="h-1.5 w-1.5 rounded-full bg-primary"
+                />
+              )}
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -96,9 +99,11 @@ export function EventPageTabs({
         <TabsContent value="categories" className="space-y-4">
           {categories}
         </TabsContent>
-        <TabsContent value="theme" className="space-y-4">
-          {theme}
-        </TabsContent>
+        {theme && (
+          <TabsContent value="theme" className="space-y-4">
+            {theme}
+          </TabsContent>
+        )}
       </Tabs>
 
       <AlertDialog

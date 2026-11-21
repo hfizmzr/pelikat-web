@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { StatusTag } from '@/components/ui/status-tag'
+import { EventTypeTag } from '@/components/events/event-type-tag'
 import { Calendar, MapPin, Users, Clock, ArrowLeft, Shirt, BarChart3, ClipboardList, Megaphone } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -58,6 +59,9 @@ type EventDetail = {
   theme_config: unknown
   /** Public-page slug (077 trigger auto-derives for published/closed); drafts
    * may be NULL — the copy-link button is hidden then (P3 Task 5). */
+  /** 'physical' | 'virtual' (migration 067); NULL on pre-067 rows —
+   * NULL keeps the physical-ish defaults (theme tab, physical actions). */
+  event_type: string | null
   slug: string | null
   race_categories: RaceCategory[] | null
   registrations: Registration[] | null
@@ -104,6 +108,12 @@ export default async function OrganizerEventDetailPage({
   const eventDetail = eventWithProfiles as EventDetail
   const raceCategories = eventDetail.race_categories ?? []
   const registrations = eventDetail.registrations ?? []
+
+  // Type-aware UI (migration 067): virtual events have no physical race-day
+  // surface (no check-in / REPC / photos) and physical events have no race
+  // theme. NULL event_type falls back to the physical-ish defaults.
+  const isVirtual = eventDetail.event_type === 'virtual'
+  const isPhysical = eventDetail.event_type === 'physical'
 
   // Theme tab inputs: system preset gallery (public read per 076 RLS) and
   // caller ownership (read-only tab for non-owners — spec §8.6).
@@ -193,6 +203,7 @@ export default async function OrganizerEventDetailPage({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
             <h1 className="min-w-0 flex-1 text-[28px] leading-9 font-medium">{eventDetail.name}</h1>
+            <EventTypeTag eventType={eventDetail.event_type} />
             <StatusTag status={eventDetail.status} />
           </div>
           <p className="text-[14px] text-muted-foreground flex items-center gap-2 mt-1 min-w-0 truncate">
@@ -296,24 +307,31 @@ export default async function OrganizerEventDetailPage({
                       Registrations and guests
                     </Link>
                   </Button>
-                  <Link href={`/organizer/events/${eventDetail.id}/checkin`} className="block">
-                    <Button variant="outline" className="w-full justify-start">
-                      <Users className="mr-2 h-4 w-4" />
-                      Check-in dashboard
-                    </Button>
-                  </Link>
-                  <Link href={`/organizer/events/${eventDetail.id}/repc`} className="block">
-                    <Button variant="outline" className="w-full justify-start">
-                      <Shirt className="mr-2 h-4 w-4" />
-                      REPC inventory
-                    </Button>
-                  </Link>
-                  <Link href={`/organizer/events/${eventDetail.id}/photos`} className="block">
-                    <Button variant="outline" className="w-full justify-start">
-                      <Clock className="mr-2 h-4 w-4" />
-                      Photo management
-                    </Button>
-                  </Link>
+                  {/* Check-in / REPC / photos are physical race-day surface —
+                  virtual events never use them (UI gating only: the routes
+                  themselves stay reachable). */}
+                  {!isVirtual && (
+                    <>
+                      <Link href={`/organizer/events/${eventDetail.id}/checkin`} className="block">
+                        <Button variant="outline" className="w-full justify-start">
+                          <Users className="mr-2 h-4 w-4" />
+                          Check-in dashboard
+                        </Button>
+                      </Link>
+                      <Link href={`/organizer/events/${eventDetail.id}/repc`} className="block">
+                        <Button variant="outline" className="w-full justify-start">
+                          <Shirt className="mr-2 h-4 w-4" />
+                          REPC inventory
+                        </Button>
+                      </Link>
+                      <Link href={`/organizer/events/${eventDetail.id}/photos`} className="block">
+                        <Button variant="outline" className="w-full justify-start">
+                          <Clock className="mr-2 h-4 w-4" />
+                          Photo management
+                        </Button>
+                      </Link>
+                    </>
+                  )}
                   <Link href={`/organizer/events/${eventDetail.id}/leaderboard`} className="block">
                     <Button variant="outline" className="w-full justify-start">
                       <Users className="mr-2 h-4 w-4" />
@@ -428,8 +446,11 @@ export default async function OrganizerEventDetailPage({
             </CardContent>
           </Card>
         }
+        // Physical events have no race theme — the whole tab disappears
+        // (EventPageTabs renders no theme trigger when theme is omitted).
         theme={
-          <ThemeEditor
+          isPhysical ? undefined : (
+            <ThemeEditor
             eventId={eventDetail.id}
             // uploads target organizers/{organizer_id}/... — session-supplied
             // (plan Task 7: never fetched client-side)
@@ -446,6 +467,7 @@ export default async function OrganizerEventDetailPage({
               is_active: preset.is_active as boolean | null,
             }))}
           />
+          )
         }
       />
     </div>
