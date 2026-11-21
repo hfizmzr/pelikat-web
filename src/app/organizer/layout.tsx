@@ -1,6 +1,6 @@
 'use client'
 
-import { Plus } from "lucide-react"
+import { Monitor, Plus } from "lucide-react"
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
@@ -37,6 +37,18 @@ export default function OrganizerLayout({
     const isEventToolPath =
       /^\/organizer\/events\/[^/]+\/(checkin|registrations|leaderboard|categories)$/.test(pathname)
     if (isStandalone && !pathname.startsWith('/organizer/mobile') && !isEventToolPath) {
+      router.replace('/organizer/mobile')
+      return
+    }
+    // Mobile web browsers (coarse pointer or mobile UA) get the same dedicated
+    // mobile shell, unless the user opted out via the header's "View desktop"
+    // control or opened a whitelisted race-day tool page.
+    if (window.localStorage.getItem('organizer_desktop_view') === '1') return
+    const isMobile =
+      window.matchMedia('(pointer: coarse)').matches ||
+      /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
+    if (!isMobile || isEventToolPath) return
+    if (!pathname.startsWith('/organizer/mobile')) {
       router.replace('/organizer/mobile')
     }
   }, [pathname, router])
@@ -135,6 +147,19 @@ export default function OrganizerLayout({
             <div className="flex-1" />
             <div className="flex items-center gap-1">
               <ThemeToggle />
+              {/* Mobile users who land on a desktop organizer page (race-day
+              tool pages are never auto-redirected) can pin the desktop view
+              for this device; the layout's redirect effect re-checks the flag
+              on every navigation. Hidden ≥ lg where the layout is desktop. */}
+              <button
+                type="button"
+                onClick={() => window.localStorage.setItem('organizer_desktop_view', '1')}
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground lg:hidden"
+                aria-label="Keep using the desktop organizer view on this device"
+              >
+                <Monitor className="size-4" strokeWidth={2} />
+                <span>View desktop</span>
+              </button>
               {/* Notifications inbox: same data source as the runner bell
               (notifications table, user-scoped RLS); links to the organizer
               inbox page instead of dead-spanning. */}
