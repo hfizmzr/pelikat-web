@@ -4,6 +4,12 @@
 
 > Next.js 16 frontend for the Pelikat platform: race-event registrations and payments for runners, event management for organizers, and platform administration. Uses Supabase (Postgres + Auth + Storage) and the Django `pelikat-api` backend. PWA-enabled (Serwist).
 
+## Related repository
+
+This project spans two repos that depend on each other:
+
+- **pelikat-api** — https://github.com/hfizmzr/pelikat-api — Django backend for the photo OCR pipeline and certificate generation; the frontend calls it via `DJANGO_URL`.
+
 ## Stack
 
 - Next.js 16 (App Router, React 19, TypeScript)
