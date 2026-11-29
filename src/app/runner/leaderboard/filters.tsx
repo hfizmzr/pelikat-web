@@ -1,7 +1,13 @@
 'use client'
 
-import { ChevronDown } from "lucide-react"
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 interface Event {
   id: string
@@ -45,49 +51,46 @@ export function LeaderboardFilters({
   }
 
   return (
-    <div className="flex gap-2 flex-1">
-      <div className="relative flex-[2]">
-        <select
-          value={currentEvent}
-          onChange={(e) => updateParams('event_id', e.target.value)}
-          className="w-full h-10 px-3 pr-8 appearance-none rounded-xl bg-muted border border-border text-[13px] text-foreground focus:outline-none focus:border-primary/50"
-        >
-          <option value="all">{showCategories ? 'All events' : 'All events'}</option>
+    <div className="flex gap-2 flex-1 min-w-0 flex-wrap">
+      {/* Triggers use w-0/min-w-0 (overriding the shadcn w-fit base) so flex
+      sizing governs and long event names truncate instead of pushing the
+      gender select off the max-w-sm container. */}
+      <Select value={currentEvent} onValueChange={(v) => updateParams('event_id', v)}>
+        <SelectTrigger size="sm" className="flex-[2] w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+          <SelectValue className="min-w-0" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All events</SelectItem>
           {events.map((e) => (
-            <option key={e.id} value={e.id}>{e.name}</option>
+            <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
           ))}
-        </select>
-        <ChevronDown className="absolute right-2.5 top-2.5 text-muted-foreground pointer-events-none size-[20px]" />
-      </div>
+        </SelectContent>
+      </Select>
 
       {showCategories && categories && categories.length > 0 && (
-        <div className="relative flex-1">
-          <select
-            value={currentCategory}
-            onChange={(e) => updateParams('category_id', e.target.value)}
-            className="w-full h-10 px-3 pr-8 appearance-none rounded-xl bg-muted border border-border text-[13px] text-foreground focus:outline-none focus:border-primary/50"
-          >
-            <option value="all">All categories</option>
+        <Select value={currentCategory} onValueChange={(v) => updateParams('category_id', v)}>
+          <SelectTrigger size="sm" className="flex-1 w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+            <SelectValue className="min-w-0" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All categories</SelectItem>
             {categories.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
             ))}
-          </select>
-          <ChevronDown className="absolute right-2.5 top-2.5 text-muted-foreground pointer-events-none size-[20px]" />
-        </div>
+          </SelectContent>
+        </Select>
       )}
 
-      <div className="relative flex-1">
-        <select
-          value={currentGender}
-          onChange={(e) => updateParams('gender', e.target.value)}
-          className="w-full h-10 px-3 pr-8 appearance-none rounded-xl bg-muted border border-border text-[13px] text-foreground focus:outline-none focus:border-primary/50"
-        >
-          <option value="all">All</option>
-          <option value="M">Male</option>
-          <option value="F">Female</option>
-        </select>
-        <ChevronDown className="absolute right-2.5 top-2.5 text-muted-foreground pointer-events-none size-[20px]" />
-      </div>
+      <Select value={currentGender} onValueChange={(v) => updateParams('gender', v)}>
+        <SelectTrigger size="sm" className="flex-1 w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+          <SelectValue className="min-w-0" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All</SelectItem>
+          <SelectItem value="M">Male</SelectItem>
+          <SelectItem value="F">Female</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
   )
 }

@@ -1,11 +1,19 @@
 'use client'
 
+import { roleLabel } from '@/components/ui/status-tag'
 import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
 
 type Category = { id: string; name: string }
@@ -213,40 +221,40 @@ export function ComplimentaryGuestsClient({
   return (
     <Card className="border-border">
       <CardHeader>
-        <CardTitle>Add Complimentary Guests</CardTitle>
+        <CardTitle>Add complimentary guests</CardTitle>
         <CardDescription>
           Register pacers, VIPs or invited guests who bypass payment.
           Payment status is set to <strong>waived</strong> and a BIB is allocated immediately.
-          Guests claim their E-Bib automatically when they sign up with the same email.
+          Guests claim their e-bib automatically when they sign up with the same email.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor="guest-role">Role</Label>
-            <select
-              id="guest-role"
-              className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-            >
-              {ROLES.map(r => (
-                <option key={r} value={r} className="capitalize">{r}</option>
-              ))}
-            </select>
+            <Select value={role} onValueChange={setRole}>
+              <SelectTrigger id="guest-role" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ROLES.map(r => (
+                  <SelectItem key={r} value={r}>{roleLabel(r)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="guest-category">Category</Label>
-            <select
-              id="guest-category"
-              className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-            >
-              {categories.map(c => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+            <Select value={categoryId} onValueChange={setCategoryId}>
+              <SelectTrigger id="guest-category" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {categories.map(c => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
@@ -264,7 +272,7 @@ export function ComplimentaryGuestsClient({
             <Input id="guest-phone" value={singlePhone} onChange={e => setSinglePhone(e.target.value)} placeholder="Phone (optional)" />
           </div>
           <Button type="submit" disabled={busy || !categoryId || !selectedCategory}>
-            Add Guest
+            Add guest
           </Button>
         </form>
 
@@ -280,7 +288,7 @@ export function ComplimentaryGuestsClient({
         </div>
 
         {fileParseError && (
-          <p className="text-sm text-red-500">{fileParseError}</p>
+          <p className="text-sm text-destructive">{fileParseError}</p>
         )}
 
         {importedRows && (
@@ -309,7 +317,7 @@ export function ComplimentaryGuestsClient({
         )}
 
         {error && (
-          <p className="text-sm text-red-500 dark:text-red-300">{error}</p>
+          <p className="text-sm text-destructive">{error}</p>
         )}
 
         {results && (

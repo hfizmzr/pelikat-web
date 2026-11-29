@@ -1,3 +1,5 @@
+// Covers: FR-09–FR-12 (UC04 event core), FR-46–FR-47 (UC11 registration/BIB), FR-62 (UC14 e-cert download), FR-67–FR-68 (UC15 leaderboard/publish gate) — runner core lifecycle
+
 import { describe, it, expect } from 'vitest'
 import { readFileSync, existsSync } from 'fs'
 import { join, dirname } from 'path'
@@ -100,7 +102,7 @@ describe('Polish: Registration & Emails (Phase 2)', () => {
       'events',
       'runner-registration-actions.tsx'
     )
-    expect(actions).toContain('T-Shirt Size')
+    expect(actions).toContain('T-shirt size')
     expect(actions).toContain('runner.tShirtSize')
     expect(actions).toContain('"/runner/profile"')
 
@@ -203,7 +205,7 @@ describe('Polish: Analytics & Leaderboard (Phase 4)', () => {
   it('runner leaderboard is gated until results are published (FR-69)', () => {
     const page = read('src', 'app', 'runner', 'leaderboard', 'page.tsx')
     expect(page).toContain('resultsLocked')
-    expect(page).toContain('Results coming soon. Stay tuned!')
+    expect(page).toContain('Results are not published yet')
     expect(page).toContain('.in(\'event_id\', publishedIds)')
   })
 
@@ -213,10 +215,10 @@ describe('Polish: Analytics & Leaderboard (Phase 4)', () => {
     expect(page).toContain(".eq('category_id', category_id)")
 
     const filters = read('src', 'app', 'runner', 'leaderboard', 'filters.tsx')
-    expect(filters).toContain("updateParams('category_id', e.target.value)")
+    expect(filters).toContain("updateParams('category_id', v)")
     // gender values match the view's M/F (was male/female — never matched)
-    expect(filters).toContain('<option value="M">Male</option>')
-    expect(filters).not.toContain('<option value="male">Male</option>')
+    expect(filters).toContain('<SelectItem value="M">Male</SelectItem>')
+    expect(filters).not.toContain('<SelectItem value="male">Male</SelectItem>')
 
     const live = read('src', 'components', 'gamification', 'live-leaderboard.tsx')
     // realtime refresh re-applies active filters instead of resetting them
@@ -298,7 +300,7 @@ describe('Polish: E-Certificates & Re-Registration (Phase 5)', () => {
     expect(action).toContain("badgeQuery.is('event_id', null)")
 
     const button = read('src', 'components', 'gamification', 'certificate-download.tsx')
-    expect(button).toContain('Download Certificate')
+    expect(button).toContain('Download certificate')
     // The flow lives in the shared component; check the popup behavior there.
     const flow = read('src', 'components', 'gamification', 'cert-download-button.tsx')
     // popup opens synchronously in the click handler, not after the await
@@ -309,12 +311,12 @@ describe('Polish: E-Certificates & Re-Registration (Phase 5)', () => {
   it('run-log badge toast links fresh certs after award (UC14)', () => {
     const page = read('src', 'app', 'runner', 'run-log', 'page.tsx')
     expect(page).toContain('badge.cert_url')
-    expect(page).toContain('Download Certificate')
+    expect(page).toContain('Download certificate')
   })
 
   it('registration shows saved profile + emergency contact (FR-46)', () => {
     const actions = read('src', 'components', 'events', 'runner-registration-actions.tsx')
-    expect(actions).toContain('Using Your Saved Profile')
+    expect(actions).toContain('Using your saved profile')
     expect(actions).toContain('runner.name')
     expect(actions).toContain('runner.dob')
     expect(actions).toContain('runner.gender')

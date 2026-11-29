@@ -1,7 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { StatusTag } from '@/components/ui/status-tag'
+import { EventTypeTag } from '@/components/events/event-type-tag'
 import { Calendar, MapPin, Users, Clock, ArrowLeft, Shirt, BarChart3, ClipboardList, Megaphone } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -14,7 +15,7 @@ import type { ThemeTokens } from '@/lib/theme/types'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Event Details - Pelikat',
+  title: 'Event details - Pelikat',
   description: 'Manage event details and registrations',
 }
 
@@ -34,7 +35,7 @@ type Registration = {
   checked_in: boolean | null
   payment_status: string | null
   runner_profiles: { full_name: string | null } | null
-  race_categories: { name: string | null } | null
+  race_categories: { name: string | null; price: number | null } | null
 }
 
 type EventStatus = 'draft' | 'published' | 'closed'
@@ -42,12 +43,6 @@ type EventStatus = 'draft' | 'published' | 'closed'
 // Same shape the ids take in Postgres (uuid) — used to guard the `.or` filter
 // below against a hand-craftable theme_preset_id.
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
-
-const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = {
-  published: 'default',
-  draft: 'secondary',
-  closed: 'outline',
-}
 
 type EventDetail = {
   id: string
@@ -64,6 +59,9 @@ type EventDetail = {
   theme_config: unknown
   /** Public-page slug (077 trigger auto-derives for published/closed); drafts
    * may be NULL — the copy-link button is hidden then (P3 Task 5). */
+  /** 'physical' | 'virtual' (migration 067); NULL on pre-067 rows —
+   * NULL keeps the physical-ish defaults (theme tab, physical actions). */
+  event_type: string | null
   slug: string | null
   race_categories: RaceCategory[] | null
   registrations: Registration[] | null
@@ -111,6 +109,12 @@ export default async function OrganizerEventDetailPage({
   const raceCategories = eventDetail.race_categories ?? []
   const registrations = eventDetail.registrations ?? []
 
+  // Type-aware UI (migration 067): virtual events have no physical race-day
+  // surface (no check-in / REPC / photos) and physical events have no race
+  // theme. NULL event_type falls back to the physical-ish defaults.
+  const isVirtual = eventDetail.event_type === 'virtual'
+  const isPhysical = eventDetail.event_type === 'physical'
+
   // Theme tab inputs: system preset gallery (public read per 076 RLS) and
   // caller ownership (read-only tab for non-owners — spec §8.6).
   const [{ data: presets }, { data: { user } }] = await Promise.all([
@@ -138,13 +142,42 @@ export default async function OrganizerEventDetailPage({
   const myOrganizerId = user?.app_metadata?.organizer_id
   const canEdit = typeof myOrganizerId === 'string' && eventDetail.organizer_id === myOrganizerId
 
+  // Amounts actually charged: the payments ledger (migration 059) stores the
+  // checkout-time amount per registration (order_type='registration',
+  // status='completed' once HitPay confirms). Paid registrations without a
+  // ledger row (mock-payment flow flips payment_status directly) fall back to
+  // the category's current price. Waived registrations are never charged, so
+  // they are excluded from revenue entirely.
+  const registrationIds = registrations.map((registration) => registration.id)
+  const amountByRegistration = new Map<string, number>()
+  if (registrationIds.length > 0) {
+    const { data: completedPayments } = await supabase
+      .from('payments')
+      .select('registration_id, amount')
+      .eq('order_type', 'registration')
+      .eq('status', 'completed')
+      .in('registration_id', registrationIds)
+    for (const payment of completedPayments ?? []) {
+      const p = payment as { registration_id: string | null; amount: number | null }
+      if (p.registration_id) amountByRegistration.set(p.registration_id, Number(p.amount ?? 0))
+    }
+  }
+
   const stats = {
     totalRegistrations: registrations.length,
     checkedIn: registrations.filter((registration) => registration.checked_in).length,
     categories: raceCategories.length,
+    // Revenue = amounts actually collected from PAID registrations only
+    // (ledger amount where recorded, category price otherwise). Waived
+    // registrations are complimentary — no charge, no revenue.
+    revenue: registrations
+      .filter((registration) => registration.payment_status === 'paid')
+      .reduce(
+        (sum, registration) =>
+          sum + (amountByRegistration.get(registration.id) ?? Number(registration.race_categories?.price ?? 0)),
+        0,
+      ),
   }
-
-  const statusVariant = STATUS_VARIANTS
 
   // Public app origin for the shareable /events/{slug} URL (P3 Task 5) —
   // same fallback chain as hitpayRedirectUrl (tunnel in dev, APP_URL in prod).
@@ -169,17 +202,16 @@ export default async function OrganizerEventDetailPage({
         </Link>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="min-w-0 flex-1 text-3xl font-bold tracking-tight">{eventDetail.name}</h1>
-            <Badge variant={statusVariant[eventDetail.status] ?? 'secondary'}>
-              {eventDetail.status}
-            </Badge>
+            <h1 className="min-w-0 flex-1 text-[28px] leading-9 font-medium">{eventDetail.name}</h1>
+            <EventTypeTag eventType={eventDetail.event_type} />
+            <StatusTag status={eventDetail.status} />
           </div>
-          <p className="text-muted-foreground flex items-center gap-2 mt-1 min-w-0 truncate">
-            <Calendar className="h-4 w-4 shrink-0" />
-            {new Date(eventDetail.event_date).toLocaleDateString()}
+          <p className="text-[14px] text-muted-foreground flex items-center gap-2 mt-1 min-w-0 truncate">
+            <Calendar className="size-4 shrink-0" strokeWidth={1.75} />
+            {new Date(eventDetail.event_date).toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
             {eventDetail.location && (
               <>
-                <MapPin className="h-4 w-4 ml-2 shrink-0" />
+                <MapPin className="size-4 ml-2 shrink-0" strokeWidth={1.75} />
                 {eventDetail.location}
               </>
             )}
@@ -217,34 +249,34 @@ export default async function OrganizerEventDetailPage({
       <div className="grid gap-4 md:grid-cols-4">
         <Card className="border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Registrations</CardTitle>
+            <CardTitle className="text-[13px] font-normal text-muted-foreground">Registrations</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.totalRegistrations}</div>
+            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.totalRegistrations}</div>
           </CardContent>
         </Card>
         <Card className="border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Checked In</CardTitle>
+            <CardTitle className="text-[13px] font-normal text-muted-foreground">Checked in</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.checkedIn}</div>
+            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.checkedIn}</div>
           </CardContent>
         </Card>
         <Card className="border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Categories</CardTitle>
+            <CardTitle className="text-[13px] font-normal text-muted-foreground">Categories</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.categories}</div>
+            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.categories}</div>
           </CardContent>
         </Card>
         <Card className="border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Revenue</CardTitle>
+            <CardTitle className="text-[13px] font-normal text-muted-foreground">Revenue</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">$0</div>
+            <div className="text-[28px] leading-none font-medium tabular-nums">RM {stats.revenue.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
           </CardContent>
         </Card>
       </div>
@@ -254,7 +286,7 @@ export default async function OrganizerEventDetailPage({
           <>
             <Card className="border-border">
               <CardHeader>
-                <CardTitle>Event Description</CardTitle>
+                <CardTitle>Event description</CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="text-muted-foreground">
@@ -266,33 +298,40 @@ export default async function OrganizerEventDetailPage({
             <div className="grid gap-4 md:grid-cols-2">
               <Card className="border-border">
                 <CardHeader>
-                  <CardTitle>Quick Actions</CardTitle>
+                  <CardTitle>Quick actions</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
                   <Button variant="outline" className="w-full justify-start" asChild>
                     <Link href={`/organizer/events/${eventDetail.id}/registrations`}>
                       <ClipboardList className="mr-2 h-4 w-4" />
-                      Registrations &amp; Guests
+                      Registrations and guests
                     </Link>
                   </Button>
-                  <Link href={`/organizer/events/${eventDetail.id}/checkin`} className="block">
-                    <Button variant="outline" className="w-full justify-start">
-                      <Users className="mr-2 h-4 w-4" />
-                      Check-in Dashboard
-                    </Button>
-                  </Link>
-                  <Link href={`/organizer/events/${eventDetail.id}/repc`} className="block">
-                    <Button variant="outline" className="w-full justify-start">
-                      <Shirt className="mr-2 h-4 w-4" />
-                      REPC Inventory
-                    </Button>
-                  </Link>
-                  <Link href={`/organizer/events/${eventDetail.id}/photos`} className="block">
-                    <Button variant="outline" className="w-full justify-start">
-                      <Clock className="mr-2 h-4 w-4" />
-                      Photo Management
-                    </Button>
-                  </Link>
+                  {/* Check-in / REPC / photos are physical race-day surface —
+                  virtual events never use them (UI gating only: the routes
+                  themselves stay reachable). */}
+                  {!isVirtual && (
+                    <>
+                      <Link href={`/organizer/events/${eventDetail.id}/checkin`} className="block">
+                        <Button variant="outline" className="w-full justify-start">
+                          <Users className="mr-2 h-4 w-4" />
+                          Check-in dashboard
+                        </Button>
+                      </Link>
+                      <Link href={`/organizer/events/${eventDetail.id}/repc`} className="block">
+                        <Button variant="outline" className="w-full justify-start">
+                          <Shirt className="mr-2 h-4 w-4" />
+                          REPC inventory
+                        </Button>
+                      </Link>
+                      <Link href={`/organizer/events/${eventDetail.id}/photos`} className="block">
+                        <Button variant="outline" className="w-full justify-start">
+                          <Clock className="mr-2 h-4 w-4" />
+                          Photo management
+                        </Button>
+                      </Link>
+                    </>
+                  )}
                   <Link href={`/organizer/events/${eventDetail.id}/leaderboard`} className="block">
                     <Button variant="outline" className="w-full justify-start">
                       <Users className="mr-2 h-4 w-4" />
@@ -302,7 +341,7 @@ export default async function OrganizerEventDetailPage({
                   <Link href={`/organizer/events/${eventDetail.id}/messages`} className="block">
                     <Button variant="outline" className="w-full justify-start">
                       <Megaphone className="mr-2 h-4 w-4" />
-                      Messages to Runners
+                      Messages to runners
                     </Button>
                   </Link>
                 </CardContent>
@@ -310,7 +349,7 @@ export default async function OrganizerEventDetailPage({
 
               <Card className="border-border">
                 <CardHeader>
-                  <CardTitle>Race Categories</CardTitle>
+                  <CardTitle>Race categories</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {raceCategories.length > 0 ? (
@@ -318,7 +357,7 @@ export default async function OrganizerEventDetailPage({
                       {raceCategories.map((cat) => (
                         <div key={cat.id} className="flex items-center justify-between">
                           <span className="text-sm">{cat.name}</span>
-                          <Badge variant="outline">{cat.gender || "Open"}</Badge>
+                          <span className="text-[12px] text-muted-foreground">{cat.gender || "Open"}</span>
                         </div>
                       ))}
                     </div>
@@ -326,7 +365,7 @@ export default async function OrganizerEventDetailPage({
                     <div className="text-center py-4">
                       <p className="text-sm text-muted-foreground mb-3">No categories yet</p>
                       <Link href={`/organizer/events/${eventDetail.id}/categories`}>
-                        <Button size="sm" variant="outline">Manage Categories</Button>
+                        <Button size="sm" variant="outline">Manage categories</Button>
                       </Link>
                     </div>
                   )}
@@ -349,16 +388,14 @@ export default async function OrganizerEventDetailPage({
                       <div>
                         <p className="font-medium">{reg.runner_profiles?.full_name || 'Unknown'}</p>
                         <p className="text-sm text-muted-foreground">
-                          BIB: {reg.bib_number} | {reg.race_categories?.name}
+                          <span className="font-mono">{reg.bib_number || 'No bib yet'}</span> · {reg.race_categories?.name}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge variant={reg.checked_in ? 'default' : 'secondary'}>
-                          {reg.checked_in ? 'Checked In' : 'Not Checked In'}
-                        </Badge>
-                        <Badge variant={reg.payment_status === 'paid' ? 'default' : 'outline'}>
-                          {reg.payment_status}
-                        </Badge>
+                        <StatusTag tone={reg.checked_in ? 'success' : 'neutral'}>
+                          {reg.checked_in ? 'Checked in' : 'Not checked in'}
+                        </StatusTag>
+                        <StatusTag status={reg.payment_status} />
                       </div>
                     </div>
                   ))}
@@ -373,11 +410,11 @@ export default async function OrganizerEventDetailPage({
           <Card className="border-border">
             <CardHeader className="flex flex-row items-start justify-between">
               <div>
-                <CardTitle>Race Categories</CardTitle>
+                <CardTitle>Race categories</CardTitle>
                 <CardDescription>Manage race categories for this event</CardDescription>
               </div>
               <Link href={`/organizer/events/${eventDetail.id}/categories`}>
-                <Button size="sm" variant="outline">Manage All</Button>
+                <Button size="sm" variant="outline">Manage all</Button>
               </Link>
             </CardHeader>
             <CardContent>
@@ -388,12 +425,12 @@ export default async function OrganizerEventDetailPage({
                       <div>
                         <p className="font-medium">{cat.name}</p>
                         <p className="text-sm text-muted-foreground">
-                          {cat.gender ?? 'Open'} | Ages {cat.min_age}-{cat.max_age}
+                          {cat.gender ?? 'Open'} · ages {cat.min_age} to {cat.max_age}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge variant="outline">${cat.price}</Badge>
-                        {cat.max_slots && <Badge variant="secondary">{cat.max_slots} slots</Badge>}
+                        <span className="font-mono text-[13px] tabular-nums text-foreground">RM {Number(cat.price).toFixed(2)}</span>
+                        {cat.max_slots && <span className="text-[13px] tabular-nums text-muted-foreground">{cat.max_slots.toLocaleString()} places</span>}
                       </div>
                     </div>
                   ))}
@@ -402,15 +439,18 @@ export default async function OrganizerEventDetailPage({
                 <div className="text-center py-8">
                   <p className="text-muted-foreground mb-4">No categories yet</p>
                   <Link href={`/organizer/events/${eventDetail.id}/categories`}>
-                    <Button>Add Category</Button>
+                    <Button>Add category</Button>
                   </Link>
                 </div>
               )}
             </CardContent>
           </Card>
         }
+        // Physical events have no race theme — the whole tab disappears
+        // (EventPageTabs renders no theme trigger when theme is omitted).
         theme={
-          <ThemeEditor
+          isPhysical ? undefined : (
+            <ThemeEditor
             eventId={eventDetail.id}
             // uploads target organizers/{organizer_id}/... — session-supplied
             // (plan Task 7: never fetched client-side)
@@ -427,6 +467,7 @@ export default async function OrganizerEventDetailPage({
               is_active: preset.is_active as boolean | null,
             }))}
           />
+          )
         }
       />
     </div>

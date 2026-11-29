@@ -1,5 +1,6 @@
 'use client'
 import { Download, Share2 } from "lucide-react"
+import { toast } from 'sonner'
 
 /** P4 smoke carry: the download filename prefix is the RESOLVED bib label,
  * slugified — lowercase, non-alnum folded to '-', trimmed; empty/unset →
@@ -55,33 +56,69 @@ export function BibActionButtons({
     link.click()
   }
 
+  // Clipboard copy with a legacy fallback: navigator.clipboard is rejected in
+  // insecure contexts / without permission (writeText → NotAllowedError), so
+  // fall back to a hidden textarea + execCommand before giving up.
+  const copyLink = async () => {
+    const url = window.location.href
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success('Link copied')
+      return
+    } catch {
+      // fall through to the legacy path
+    }
+    try {
+      const textarea = document.createElement('textarea')
+      textarea.value = url
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      // execCommand signals failure with `false` (it doesn't throw) — only
+      // claim success when it actually copied.
+      const copied = document.execCommand('copy')
+      textarea.remove()
+      if (copied) {
+        toast.success('Link copied')
+      } else {
+        toast.error('Could not copy the link — share it from the address bar instead.')
+      }
+    } catch {
+      toast.error('Could not copy the link — share it from the address bar instead.')
+    }
+  }
+
   const handleShare = async () => {
     if (navigator.share) {
       try {
         await navigator.share({
           title: `${bibLabel ?? 'BIB'} ${bibNumber} - ${eventName}`,
-          text: `Check out my digital ${bibLabel ?? 'BIB'} ${bibNumber} for ${eventName}!`,
+          text: `My ${bibLabel ?? 'BIB'} ${bibNumber} for ${eventName}`,
           url: window.location.href,
         })
-      } catch {}
-    } else {
-      await navigator.clipboard.writeText(window.location.href)
-      alert('Link copied to clipboard!')
+        return
+      } catch (err) {
+        // User cancelled the share sheet — treat as done. Any other failure
+        // (permission denied, etc.) falls back to clipboard copy below.
+        if (err instanceof DOMException && err.name === 'AbortError') return
+      }
     }
+    await copyLink()
   }
 
   return (
     <div className="flex w-full gap-2 mt-4">
       <button 
         onClick={handleSave}
-        className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform"
+        className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
       >
         <Download className="size-[18px]" />
-        Save Image
+        Save image
       </button>
       <button 
         onClick={handleShare}
-        className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform"
+        className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
       >
         <Share2 className="size-[18px]" />
         Share

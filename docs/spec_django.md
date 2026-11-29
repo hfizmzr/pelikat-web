@@ -27,8 +27,8 @@ Django does **NOT** replace Supabase PostgREST. It only handles:
 pelikat-api/
 ├── manage.py
 ├── requirements.txt
-├── Dockerfile
-├── docker-compose.yml
+├── Dockerfile.prod
+├── docker-compose.prod.yml
 ├── .env
 ├── pelikat/                    # Django project settings
 │   ├── settings.py
@@ -445,6 +445,8 @@ urlpatterns = [
 ---
 
 ## 7. Dockerfile
+
+*Historical design sketch from the original proposal — the runtime now builds `Dockerfile.prod` (ONNX/RapidOCR, no torch); see the api repo's `docs/ONNX_RUNTIME_MIGRATION.md`.*
 
 ```dockerfile
 FROM python:3.11-slim

@@ -39,7 +39,9 @@ services:
         max-size: "10m"
         max-file: "5"
     networks:
-      - pelikat-shared
+      pelikat-shared:
+        aliases:
+          - pelikat-web-staging
 
 # External network shared with the api staging stack in Portainer
 # (create once on the host: docker network create pelikat-shared).

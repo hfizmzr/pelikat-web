@@ -1,3 +1,5 @@
+// Covers: FR-09–FR-12 (UC04 registration core, paid/waived predicate + CSV export) — complimentary registrations
+
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { join, dirname } from 'path'
@@ -89,7 +91,7 @@ describe('Reliability: confirmed predicate (paid OR waived)', () => {
     expect(isConfirmedStatus(null)).toBe(false)
   })
 
-  it('runner event-detail never shows "Complete Payment" for a waived registration', () => {
+  it('runner event-detail never shows "Complete payment" for a waived registration', () => {
     // Gate must use the shared confirmed predicate, not a bare 'paid' check.
     expect(runnerDetail).toContain('!isConfirmedStatus(registration.payment_status)')
     expect(runnerDetail).not.toContain("registration.payment_status !== 'paid'")
@@ -126,17 +128,19 @@ describe('Reliability: organizer status filter', () => {
   it("'Waived' filter option matches waived registrations (existing options/order kept)", () => {
     const client = read('src', 'components', 'events', 'registrations-client.tsx')
     // Option renders after Pending (existing order preserved).
-    expect(client).toContain('<option value="pending">Pending</option>\n                <option value="waived">Waived</option>')
+    expect(client).toContain('<SelectItem value="pending">Pending</SelectItem>\n                  <SelectItem value="waived">Waived</SelectItem>')
     // Filter union + matching branch.
     expect(client).toContain("'paid' | 'pending' | 'waived'")
     expect(client).toContain("(statusFilter === 'waived' && reg.payment_status === 'waived')")
   })
 
   it('waived renders as a success (confirmed) badge in organizer tables', () => {
-    const runnersPage = read('src', 'app', 'organizer', 'runners', 'page.tsx')
-    expect(runnersPage).toContain("waived: 'text-success bg-success/15'")
-    const orgDashboard = read('src', 'app', 'organizer', 'page.tsx')
-    expect(orgDashboard).toContain("reg.payment_status === 'paid' || reg.payment_status === 'waived'")
+    // Runner directory table + console list moved to client components
+    // (audit #5/#6 refactor); the waived badge styling lives there now.
+    const runnerTable = read('src', 'components', 'organizer', 'runner-directory-table.tsx')
+    expect(runnerTable).toContain("waived: 'success'")
+    const consoleView = read('src', 'components', 'organizer', 'console-view.tsx')
+    expect(consoleView).toContain("reg.paymentStatus === 'paid' || reg.paymentStatus === 'waived'")
   })
 
   it('phone columns fall back to guest_phone before the profile phone', () => {

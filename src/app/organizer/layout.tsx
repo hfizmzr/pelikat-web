@@ -1,14 +1,16 @@
 'use client'
 
-import { Bell, CirclePlus } from "lucide-react"
+import { Monitor, Plus } from "lucide-react"
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { getUserRole } from '@/lib/auth/requireRole'
 import { OrganizerSidebar, OrganizerMobileNav } from '@/components/layout/organizer-sidebar'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { BrandLink } from '@/components/brand-mark'
 
 export default function OrganizerLayout({
   children,
@@ -28,7 +30,25 @@ export default function OrganizerLayout({
     // Detect standalone PWA mode
     const navWithStandalone = navigator as Navigator & { standalone?: boolean }
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && !!navWithStandalone.standalone)
-    if (isStandalone && !pathname.startsWith('/organizer/mobile')) {
+    // The four race-day tool pages (check-in / registrations / leaderboard /
+    // categories) are desktop routes the mobile PWA console links to on
+    // purpose — bouncing them back to the mobile shell made every console
+    // tool button on an installed PWA return to the mobile home.
+    const isEventToolPath =
+      /^\/organizer\/events\/[^/]+\/(checkin|registrations|leaderboard|categories)$/.test(pathname)
+    if (isStandalone && !pathname.startsWith('/organizer/mobile') && !isEventToolPath) {
+      router.replace('/organizer/mobile')
+      return
+    }
+    // Mobile web browsers (coarse pointer or mobile UA) get the same dedicated
+    // mobile shell, unless the user opted out via the header's "View desktop"
+    // control or opened a whitelisted race-day tool page.
+    if (window.localStorage.getItem('organizer_desktop_view') === '1') return
+    const isMobile =
+      window.matchMedia('(pointer: coarse)').matches ||
+      /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
+    if (!isMobile || isEventToolPath) return
+    if (!pathname.startsWith('/organizer/mobile')) {
       router.replace('/organizer/mobile')
     }
   }, [pathname, router])
@@ -36,7 +56,19 @@ export default function OrganizerLayout({
   useEffect(() => {
     if (pathname.startsWith('/organizer/apply')) return
     async function checkRole() {
-      const { data: { user } } = await supabase.auth.getUser()
+      let { data: { user } } = await supabase.auth.getUser()
+
+      // getUser() with no stored session answers instantly from local
+      // state, which can transiently race a client-side navigation
+      // (cookie write / token refresh still settling) and report a
+      // logged-in organizer as logged out. Confirm with one delayed
+      // re-read before acting — a genuinely signed-out user still gets
+      // redirected, just ~800ms later.
+      if (!user) {
+        await new Promise((resolve) => setTimeout(resolve, 800))
+        const retry = await supabase.auth.getUser()
+        user = retry.data.user
+      }
       let role = getUserRole(user)
 
       // The access-token hook syncs app_metadata after it answers, so right
@@ -62,7 +94,10 @@ export default function OrganizerLayout({
       }
 
       if (role !== 'organizer') {
-        router.push('/')
+        // Non-organizers (including signed-out users) belong on /login,
+        // never on the public homepage — same contract as the mobile
+        // organizer layout (src/app/organizer/mobile/layout.tsx).
+        router.push('/login')
         return
       }
 
@@ -80,7 +115,15 @@ export default function OrganizerLayout({
   }, [router, supabase, pathname])
 
   if (pathname.startsWith('/organizer/apply')) {
-    return <>{children}</>
+    // Public page: no console chrome, but keep a way back to the homepage.
+    return (
+      <div className="min-h-dvh bg-background">
+        <header className="flex h-14 items-center px-4 sm:px-8">
+          <BrandLink />
+        </header>
+        {children}
+      </div>
+    )
   }
 
   return (
@@ -95,38 +138,38 @@ export default function OrganizerLayout({
       {/* Main content */}
       <div className="flex flex-1 flex-col min-w-0">
         {showSidebar && (
-          <header className="sticky top-0 z-40 bg-border/90 backdrop-blur-xl border-b border-muted px-6 h-16 flex items-center justify-between gap-4">
-            {/* Mobile nav trigger */}
-            <div className="lg:hidden">
+          <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-4 border-b border-border bg-background/95 px-4 backdrop-blur-md sm:px-6">
+            <div className="flex items-center gap-2 lg:hidden">
               <OrganizerMobileNav />
+              {/* Sidebar (and its logo) is hidden below lg: keep the mark in the bar. */}
+              <BrandLink href="/organizer" label="Organizer dashboard" wordmark={false} />
             </div>
-
-            {/* Left breadcrumb area */}
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-              <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                <span className="text-[10px] leading-[14px] tracking-[0.05em] text-primary font-semibold">
-                  Organizer Hub
-                </span>
-              </div>
-            </div>
-
-            {/* Right actions */}
-            <div className="flex items-center gap-2">
+            <div className="flex-1" />
+            <div className="flex items-center gap-1">
               <ThemeToggle />
+              {/* Mobile users who land on a desktop organizer page (race-day
+              tool pages are never auto-redirected) can pin the desktop view
+              for this device; the layout's redirect effect re-checks the flag
+              on every navigation. Hidden ≥ lg where the layout is desktop. */}
               <button
-                className="relative p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                title="Notifications"
+                type="button"
+                onClick={() => window.localStorage.setItem('organizer_desktop_view', '1')}
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground lg:hidden"
+                aria-label="View desktop"
               >
-                <Bell className="size-[20px]" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary ring-2 ring-border" />
+                <Monitor className="size-4" strokeWidth={2} />
+                <span>View desktop</span>
               </button>
+              {/* Notifications inbox: same data source as the runner bell
+              (notifications table, user-scoped RLS); links to the organizer
+              inbox page instead of dead-spanning. */}
+              <NotificationBell href="/organizer/notifications" />
               <Link
                 href="/organizer/events/new"
-                className="px-4 py-1.5 bg-primary text-primary-foreground text-[14px] leading-[20px] tracking-[0.01em] font-semibold rounded-lg flex items-center gap-1.5 hover:bg-primary transition-all "
+                className="ml-2 flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[14px] font-medium text-primary-foreground transition-[opacity,transform] hover:opacity-90 active:scale-[0.98]"
               >
-                <CirclePlus className="size-[16px]" />
-                <span>Create Event</span>
+                <Plus className="size-4" strokeWidth={2} />
+                <span>Create event</span>
               </Link>
             </div>
           </header>

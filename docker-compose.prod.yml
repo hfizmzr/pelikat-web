@@ -15,4 +15,32 @@ services:
       - .env                    # load all env vars from .env
     environment:
       - NODE_ENV=production
+      # Must match the pelikat-api prod stack's network alias on pelikat-shared
+      # (still overridable via .env / env_file).
+      - DJANGO_URL=${DJANGO_URL:-http://pelikat-api-prod:8000}
     restart: unless-stopped
+    # 16GB VPS: per-container json-file retention ceiling — prod logs must not
+    # fill the disk (5×10MB rotated per container).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      # node:22-alpine ships busybox wget, so the same probe as dev works here.
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:3000 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      pelikat-shared:
+        aliases:
+          - pelikat-web-prod
+
+# External network shared with the api prod stack
+# (create once on the host: docker network create pelikat-shared).
+networks:
+  pelikat-shared:
+    external: true
+    name: pelikat-shared

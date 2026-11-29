@@ -1,3 +1,5 @@
+// Covers: FR-40 (UC12 download/print BIB) — BIB action buttons
+
 /**
  * P3 Task 4: BibActionButtons props contract — the themed bib label is
  * THREADED as a prop from the server bib page (no client-side theme fetch)
@@ -79,7 +81,7 @@ describe('BibActionButtons bibLabel prop contract (P3 Task 4)', () => {
       await waitFor(() =>
         expect(share).toHaveBeenCalledWith({
           title: 'Nombor R-042 - Batik Run',
-          text: 'Check out my digital Nombor R-042 for Batik Run!',
+          text: 'My Nombor R-042 for Batik Run',
           url: window.location.href,
         }),
       )
