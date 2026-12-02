@@ -33,35 +33,31 @@ create index if not exists photo_batch_items_event_id_idx
   on public.photo_batch_items (event_id);
 
 -- ── 2. RLS INITPLAN OPTIMIZATION ─────────────────────────────────────
-drop policy if exists "organizer sees own event photos" on public.photo_tags;
-create policy "organizer sees own event photos" on public.photo_tags
-  for select to authenticated
+alter policy "organizer sees own event photos" on public.photo_tags
+  to authenticated
   using (
     event_id in (
       select id from public.events where organizer_id = (select public.get_my_organizer_id())
     )
   );
 
-drop policy if exists "runner sees own photos" on public.photo_tags;
-create policy "runner sees own photos" on public.photo_tags
-  for select to authenticated
+alter policy "runner sees own photos" on public.photo_tags
+  to authenticated
   using (
     runner_id = (select public.my_runner_id())
     and status in ('auto', 'confirmed')
   );
 
-drop policy if exists "organizer reads own event photo batches" on public.photo_batches;
-create policy "organizer reads own event photo batches" on public.photo_batches
-  for select to authenticated
+alter policy "organizer reads own event photo batches" on public.photo_batches
+  to authenticated
   using (
     event_id in (
       select id from public.events where organizer_id = (select public.get_my_organizer_id())
     )
   );
 
-drop policy if exists "runner reads tagged race photos" on storage.objects;
-create policy "runner reads tagged race photos" on storage.objects
-  for select to authenticated
+alter policy "runner reads tagged race photos" on storage.objects
+  to authenticated
   using (
     bucket_id = 'race-photos'
     and exists (
