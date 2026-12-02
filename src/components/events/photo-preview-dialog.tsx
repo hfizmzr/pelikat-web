@@ -200,10 +200,12 @@ export function PhotoPreviewDialog({
           )}
           aria-label={`Open larger view: ${alt}`}
         >
+          {/* Signed URLs rotate ?token= per render, so bypass /_next/image Sharp transcoding */}
           <Image
             src={src}
             alt={alt}
             fill
+            unoptimized
             className={cn('transition duration-200 group-hover:scale-[1.01]', thumbnailImageClassName)}
             sizes={sizes}
           />
@@ -327,6 +329,7 @@ export function PhotoPreviewDialog({
                 src={src}
                 alt={alt}
                 fill
+                unoptimized
                 draggable={false}
                 className={cn('select-none object-contain', previewImageClassName)}
                 sizes="100vw"

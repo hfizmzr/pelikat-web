@@ -1,0 +1,47 @@
+'use client'
+
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
+import { AlertCircle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+
+export default function OrganizerEventPhotosError({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string }
+  reset: () => void
+}) {
+  const params = useParams<{ id: string }>()
+  const eventHref = params?.id ? `/organizer/events/${params.id}` : '/organizer/events'
+
+  return (
+    <div className="px-4 sm:px-6 py-6">
+      <Card className="border-destructive/40 bg-destructive/5">
+        <CardHeader>
+          <div className="flex items-center gap-2 text-destructive">
+            <AlertCircle className="h-5 w-5" />
+            <CardTitle>Could not load photo management</CardTitle>
+          </div>
+          <CardDescription>
+            There was a problem loading photos for this event. You can retry or return to the event overview.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {error.digest && (
+            <p className="text-xs text-muted-foreground">Reference: {error.digest}</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={() => reset()}>
+              Try again
+            </Button>
+            <Button asChild variant="outline">
+              <Link href={eventHref}>Back to event</Link>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

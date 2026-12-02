@@ -5,17 +5,28 @@ import { Badge } from '@/components/ui/badge'
 import { ImageIcon, CheckCircle, ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { TabsContent } from '@/components/ui/tabs'
 import { notFound } from 'next/navigation'
 import { PhotoUploader } from '@/components/events/photo-uploader'
 import { PhotoBatchFilter } from '@/components/events/photo-batch-filter'
 import { PhotoBatchList } from '@/components/events/photo-batch-list'
+import {
+  PhotoManagerTabs,
+  buildPhotoManagerHref,
+  type PhotoTab,
+} from '@/components/events/photo-manager-tabs'
 import { PhotoReviewActions } from '@/components/events/photo-review-actions'
 import { PhotoGalleryTagActions } from '@/components/events/photo-gallery-tag-actions'
 import { PhotoRestoreActions } from '@/components/events/photo-restore-actions'
 import { PhotoPreviewDialog } from '@/components/events/photo-preview-dialog'
 import type { Metadata } from 'next'
 import { PHOTO_BATCH_COLUMNS, RECENT_PHOTO_BATCH_LIMIT, type PhotoBatch } from '@/lib/photo-batches'
+import {
+  chunkArray,
+  createSignedPhotoUrlMap,
+  getEventPhotoSummary,
+} from '@/lib/photo-signed-urls'
+import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
 
 export const metadata: Metadata = {
   title: 'Photo management - Pelikat',
@@ -25,8 +36,10 @@ export const metadata: Metadata = {
 const REVIEW_PAGE_SIZE = 24
 const GALLERY_PAGE_SIZE = 48
 const REJECTED_PAGE_SIZE = 24
-
-type PhotoTab = 'review' | 'gallery' | 'rejected'
+const PHOTO_TAG_COLUMNS =
+  'id, storage_path, bib_number, confidence, status, registration_id, runner_id, created_at'
+const SIBLING_PATH_CHUNK_SIZE = 15
+const REGISTRATION_ID_CHUNK_SIZE = 200
 
 function parsePage(value: string | string[] | undefined) {
   const rawValue = Array.isArray(value) ? value[0] : value
@@ -70,24 +83,6 @@ type PhotoGroup = PhotoWithUrl & {
   tags: PhotoWithUrl[]
 }
 
-function getPhotoPageHref(
-  eventId: string,
-  tab: PhotoTab,
-  reviewPage: number,
-  galleryPage: number,
-  rejectedPage: number,
-  batchId: string | null
-) {
-  const params = new URLSearchParams({ tab })
-
-  if (batchId) params.set('batchId', batchId)
-  if (reviewPage > 1) params.set('reviewPage', String(reviewPage))
-  if (galleryPage > 1) params.set('galleryPage', String(galleryPage))
-  if (rejectedPage > 1) params.set('rejectedPage', String(rejectedPage))
-
-  return `/organizer/events/${eventId}/photos?${params.toString()}`
-}
-
 function PhotoPaginationControls({
   eventId,
   tab,
@@ -113,7 +108,7 @@ function PhotoPaginationControls({
   const hasNext = currentPage * pageSize < total
   const previousPage = currentPage - 1
   const nextPage = currentPage + 1
-  const previousHref = getPhotoPageHref(
+  const previousHref = buildPhotoManagerHref(
     eventId,
     tab,
     tab === 'review' ? previousPage : reviewPage,
@@ -121,7 +116,7 @@ function PhotoPaginationControls({
     tab === 'rejected' ? previousPage : rejectedPage,
     batchId
   )
-  const nextHref = getPhotoPageHref(
+  const nextHref = buildPhotoManagerHref(
     eventId,
     tab,
     tab === 'review' ? nextPage : reviewPage,
@@ -233,122 +228,49 @@ export default async function OrganizerEventPhotosPage({
     createClient(),
   ])
 
-  const { data: event } = await supabase
+  const { data: event, error: eventError } = await supabase
     .from('events')
     .select('id, name, organizer_id')
     .eq('id', id)
     .single()
 
+  if (eventError && eventError.code !== 'PGRST116') {
+    throw new Error(`Could not load event photo manager: ${eventError.message}`)
+  }
+
   if (!event) {
     notFound()
   }
-
-  const { data: recentBatches } = await supabase
-    .from('photo_batches')
-    .select(PHOTO_BATCH_COLUMNS)
-    .eq('event_id', event.id)
-    .order('created_at', { ascending: false })
-    .limit(RECENT_PHOTO_BATCH_LIMIT)
 
   const requestedReviewPage = parsePage(query.reviewPage)
   const requestedGalleryPage = parsePage(query.galleryPage)
   const requestedRejectedPage = parsePage(query.rejectedPage)
   const selectedBatchId = query.batchId && query.batchId !== 'all' ? query.batchId : null
 
-  const { data: batchRows } = await supabase
-    .from('photo_tags')
-    .select('batch_id, created_at')
-    .eq('event_id', id)
-    .not('batch_id', 'is', null)
-    .order('created_at', { ascending: false })
+  const [{ data: recentBatches }, summary] = await Promise.all([
+    supabase
+      .from('photo_batches')
+      .select(PHOTO_BATCH_COLUMNS)
+      .eq('event_id', event.id)
+      .order('created_at', { ascending: false })
+      .limit(RECENT_PHOTO_BATCH_LIMIT),
+    getEventPhotoSummary(supabase, id, selectedBatchId),
+  ])
 
-  const batchMap = new Map<string, { id: string; count: number; createdAt: string | null }>()
-
-  for (const row of batchRows ?? []) {
-    if (!row.batch_id) continue
-
-    const current = batchMap.get(row.batch_id)
-
-    if (current) {
-      current.count += 1
-    } else {
-      batchMap.set(row.batch_id, {
-        id: row.batch_id,
-        count: 1,
-        createdAt: row.created_at ?? null,
-      })
-    }
-  }
-
-  const batchOptions = Array.from(batchMap.values()).map((batch, index) => ({
+  const batchOptions = summary.batches.map((batch, index) => ({
     id: batch.id,
     count: batch.count,
     label: `Batch ${index + 1} - ${batch.id.slice(0, 8)}`,
   }))
 
-  let totalCountQuery = supabase
-    .from('photo_tags')
-    .select('id', { count: 'exact', head: true })
-    .eq('event_id', id)
-  let autoCountQuery = supabase
-    .from('photo_tags')
-    .select('id', { count: 'exact', head: true })
-    .eq('event_id', id)
-    .eq('status', 'auto')
-  let reviewCountQuery = supabase
-    .from('photo_tags')
-    .select('id', { count: 'exact', head: true })
-    .eq('event_id', id)
-    .eq('status', 'review')
-  let confirmedCountQuery = supabase
-    .from('photo_tags')
-    .select('id', { count: 'exact', head: true })
-    .eq('event_id', id)
-    .eq('status', 'confirmed')
-  let galleryCountQuery = supabase
-    .from('photo_tags')
-    .select('id', { count: 'exact', head: true })
-    .eq('event_id', id)
-    .in('status', ['auto', 'confirmed'])
-  let rejectedCountQuery = supabase
-    .from('photo_tags')
-    .select('id', { count: 'exact', head: true })
-    .eq('event_id', id)
-    .eq('status', 'discarded')
-
-  if (selectedBatchId) {
-    totalCountQuery = totalCountQuery.eq('batch_id', selectedBatchId)
-    autoCountQuery = autoCountQuery.eq('batch_id', selectedBatchId)
-    reviewCountQuery = reviewCountQuery.eq('batch_id', selectedBatchId)
-    confirmedCountQuery = confirmedCountQuery.eq('batch_id', selectedBatchId)
-    galleryCountQuery = galleryCountQuery.eq('batch_id', selectedBatchId)
-    rejectedCountQuery = rejectedCountQuery.eq('batch_id', selectedBatchId)
-  }
-
-  const [
-    totalCountResult,
-    autoCountResult,
-    reviewCountResult,
-    confirmedCountResult,
-    galleryCountResult,
-    rejectedCountResult,
-  ] = await Promise.all([
-    totalCountQuery,
-    autoCountQuery,
-    reviewCountQuery,
-    confirmedCountQuery,
-    galleryCountQuery,
-    rejectedCountQuery,
-  ])
-
   const stats = {
-    total: totalCountResult.count ?? 0,
-    auto: autoCountResult.count ?? 0,
-    review: reviewCountResult.count ?? 0,
-    confirmed: confirmedCountResult.count ?? 0,
+    total: summary.stats.total,
+    auto: summary.stats.auto,
+    review: summary.stats.review,
+    confirmed: summary.stats.confirmed,
   }
-  const galleryCount = galleryCountResult.count ?? 0
-  const rejectedCount = rejectedCountResult.count ?? 0
+  const galleryCount = summary.galleryCount
+  const rejectedCount = summary.rejectedCount
   const reviewPage = clampPage(requestedReviewPage, stats.review, REVIEW_PAGE_SIZE)
   const galleryPage = clampPage(requestedGalleryPage, galleryCount, GALLERY_PAGE_SIZE)
   const rejectedPage = clampPage(requestedRejectedPage, rejectedCount, REJECTED_PAGE_SIZE)
@@ -365,156 +287,157 @@ export default async function OrganizerEventPhotosPage({
     ? 'review'
     : 'gallery'
 
-  let reviewPhotosQuery = supabase
-    .from('photo_tags')
-    .select('*')
-    .eq('event_id', id)
-    .eq('status', 'review')
-  let galleryPhotosQuery = supabase
-    .from('photo_tags')
-    .select('*')
-    .eq('event_id', id)
-    .in('status', ['auto', 'confirmed'])
-  let rejectedPhotosQuery = supabase
-    .from('photo_tags')
-    .select('*')
-    .eq('event_id', id)
-    .eq('status', 'discarded')
+  const withOptionalBatch = <T extends { eq: (col: string, val: string) => T }>(builder: T) =>
+    selectedBatchId ? builder.eq('batch_id', selectedBatchId) : builder
 
-  if (selectedBatchId) {
-    reviewPhotosQuery = reviewPhotosQuery.eq('batch_id', selectedBatchId)
-    galleryPhotosQuery = galleryPhotosQuery.eq('batch_id', selectedBatchId)
-    rejectedPhotosQuery = rejectedPhotosQuery.eq('batch_id', selectedBatchId)
+  let activeRows: PhotoTagRecord[] = []
+  let activeTabError: { message: string } | null = null
+  let siblingRows: PhotoTagRecord[] = []
+  let siblingError: { message: string } | null = null
+  let reviewStoragePathSet = new Set<string>()
+  let galleryPhotoIds = new Set<string>()
+  let rejectedPhotoIds = new Set<string>()
+
+  if (activeTab === 'review' && stats.review > 0) {
+    const reviewResult = await withOptionalBatch(
+      supabase
+        .from('photo_tags')
+        .select(PHOTO_TAG_COLUMNS)
+        .eq('event_id', id)
+        .eq('status', 'review')
+    )
+      .order('created_at', { ascending: false })
+      .range(reviewFrom, reviewFrom + REVIEW_PAGE_SIZE - 1)
+
+    activeRows = (reviewResult.data ?? []) as PhotoTagRecord[]
+    activeTabError = reviewResult.error
+
+    const reviewStoragePaths = Array.from(
+      new Set(
+        activeRows
+          .map((photo) => photo.storage_path)
+          .filter((storagePath): storagePath is string => Boolean(storagePath))
+      )
+    )
+    reviewStoragePathSet = new Set(reviewStoragePaths)
+
+    if (reviewStoragePaths.length > 0) {
+      const siblingResults = await Promise.all(
+        chunkArray(reviewStoragePaths, SIBLING_PATH_CHUNK_SIZE).map((chunk) =>
+          withOptionalBatch(
+            supabase
+              .from('photo_tags')
+              .select(PHOTO_TAG_COLUMNS)
+              .eq('event_id', id)
+              .in('storage_path', chunk)
+          ).order('created_at', { ascending: true })
+        )
+      )
+
+      siblingRows = siblingResults.flatMap((result) => (result.data ?? []) as PhotoTagRecord[])
+      siblingError = siblingResults.find((result) => result.error)?.error ?? null
+    }
+  } else if (activeTab === 'gallery' && galleryCount > 0) {
+    const galleryResult = await withOptionalBatch(
+      supabase
+        .from('photo_tags')
+        .select(PHOTO_TAG_COLUMNS)
+        .eq('event_id', id)
+        .in('status', ['auto', 'confirmed'])
+    )
+      .order('created_at', { ascending: false })
+      .range(galleryFrom, galleryFrom + GALLERY_PAGE_SIZE - 1)
+
+    activeRows = (galleryResult.data ?? []) as PhotoTagRecord[]
+    activeTabError = galleryResult.error
+    galleryPhotoIds = new Set(activeRows.map((photo) => photo.id))
+  } else if (activeTab === 'rejected' && rejectedCount > 0) {
+    const rejectedResult = await withOptionalBatch(
+      supabase
+        .from('photo_tags')
+        .select(PHOTO_TAG_COLUMNS)
+        .eq('event_id', id)
+        .eq('status', 'discarded')
+    )
+      .order('created_at', { ascending: false })
+      .range(rejectedFrom, rejectedFrom + REJECTED_PAGE_SIZE - 1)
+
+    activeRows = (rejectedResult.data ?? []) as PhotoTagRecord[]
+    activeTabError = rejectedResult.error
+    rejectedPhotoIds = new Set(activeRows.map((photo) => photo.id))
   }
 
-  const pagedReviewPhotosQuery = reviewPhotosQuery
-    .order('created_at', { ascending: false })
-    .range(reviewFrom, reviewFrom + REVIEW_PAGE_SIZE - 1)
-  const pagedGalleryPhotosQuery = galleryPhotosQuery
-    .order('created_at', { ascending: false })
-    .range(galleryFrom, galleryFrom + GALLERY_PAGE_SIZE - 1)
-  const pagedRejectedPhotosQuery = rejectedPhotosQuery
-    .order('created_at', { ascending: false })
-    .range(rejectedFrom, rejectedFrom + REJECTED_PAGE_SIZE - 1)
+  const photosById = new Map(
+    [...activeRows, ...siblingRows].map((photo) => [photo.id, photo])
+  )
+  const photos = Array.from(photosById.values())
+  const photosError = summary.error ?? activeTabError ?? siblingError
 
-  const [
-    reviewPhotosResult,
-    galleryPhotosResult,
-    rejectedPhotosResult,
-  ] = await Promise.all([
-    pagedReviewPhotosQuery,
-    pagedGalleryPhotosQuery,
-    pagedRejectedPhotosQuery,
+  const needMatchMetadata = activeTab !== 'rejected'
+  const registrationIds = needMatchMetadata
+    ? Array.from(
+        new Set(
+          photos
+            .map((photo) => photo.registration_id)
+            .filter((registrationId): registrationId is string => Boolean(registrationId))
+        )
+      )
+    : []
+  const runnerIds = needMatchMetadata
+    ? Array.from(
+        new Set(
+          photos
+            .map((photo) => photo.runner_id)
+            .filter((runnerId): runnerId is string => Boolean(runnerId))
+        )
+      )
+    : []
+
+  const [signedUrlMap, registrationBatches, runnerById] = await Promise.all([
+    createSignedPhotoUrlMap(
+      supabase,
+      photos.map((photo) => photo.storage_path),
+      3600
+    ),
+    registrationIds.length > 0
+      ? Promise.all(
+          chunkArray(registrationIds, REGISTRATION_ID_CHUNK_SIZE).map((chunk) =>
+            supabase.from('registrations').select('id, bib_number').in('id', chunk)
+          )
+        )
+      : Promise.resolve([]),
+    runnerIds.length > 0
+      ? getSafeRunnerProfiles(supabase, runnerIds, 'id, full_name')
+      : Promise.resolve(new Map()),
   ])
 
-  const reviewStoragePaths = Array.from(
-    new Set(
-      (reviewPhotosResult.data ?? [])
-        .map((photo) => photo.storage_path)
-        .filter((storagePath): storagePath is string => Boolean(storagePath))
-    )
-  )
-  const reviewStoragePathSet = new Set(reviewStoragePaths)
-  let reviewSiblingPhotosQuery = reviewStoragePaths.length > 0
-    ? supabase
-      .from('photo_tags')
-      .select('*')
-      .eq('event_id', id)
-      .in('storage_path', reviewStoragePaths)
-      .order('created_at', { ascending: true })
-    : null
-
-  if (reviewSiblingPhotosQuery && selectedBatchId) {
-    reviewSiblingPhotosQuery = reviewSiblingPhotosQuery.eq('batch_id', selectedBatchId)
-  }
-
-  const reviewSiblingPhotosResult = reviewSiblingPhotosQuery
-    ? await reviewSiblingPhotosQuery
-    : { data: [], error: null }
-  const galleryPhotoIds = new Set((galleryPhotosResult.data ?? []).map((photo) => photo.id))
-  const rejectedPhotoIds = new Set((rejectedPhotosResult.data ?? []).map((photo) => photo.id))
-  const photosById = new Map(
-    [
-      ...(reviewPhotosResult.data ?? []),
-      ...(reviewSiblingPhotosResult.data ?? []),
-      ...(galleryPhotosResult.data ?? []),
-      ...(rejectedPhotosResult.data ?? []),
-    ].map((photo) => [photo.id, photo])
-  )
-  const photos = Array.from(photosById.values()) as PhotoTagRecord[]
-  const photosError =
-    totalCountResult.error ??
-    autoCountResult.error ??
-    reviewCountResult.error ??
-    confirmedCountResult.error ??
-    galleryCountResult.error ??
-    rejectedCountResult.error ??
-    reviewPhotosResult.error ??
-    reviewSiblingPhotosResult.error ??
-    galleryPhotosResult.error ??
-    rejectedPhotosResult.error
-
-  const registrationIds = Array.from(
-    new Set(
-      photos
-        .map((photo) => photo.registration_id)
-        .filter((registrationId): registrationId is string => Boolean(registrationId))
-    )
-  )
-  const runnerIds = Array.from(
-    new Set(
-      photos
-        .map((photo) => photo.runner_id)
-        .filter((runnerId): runnerId is string => Boolean(runnerId))
-    )
-  )
-
-  const { data: registrations } = registrationIds.length > 0
-    ? await supabase
-      .from('registrations')
-      .select('id, bib_number')
-      .in('id', registrationIds)
-    : { data: [] }
-
-  const { data: runners } = runnerIds.length > 0
-    ? await supabase
-      .from('runner_profiles_safe')
-      .select('id, full_name')
-      .in('id', runnerIds)
-    : { data: [] }
-
   const registrationById = new Map(
-    (registrations ?? []).map((registration) => [registration.id, registration])
-  )
-  const runnerById = new Map(
-    (runners ?? []).map((runner) => [runner.id, runner])
+    registrationBatches
+      .flatMap((batch) => batch.data ?? [])
+      .map((registration) => [registration.id, registration])
   )
 
-  // Generate signed URLs for photos that have a storage path
-  const photosWithUrls: PhotoWithUrl[] = await Promise.all(
-    (photos ?? []).map(async (photo) => {
-      const registration = photo.registration_id
-        ? (registrationById.get(photo.registration_id) as PhotoWithUrl['registration'] | undefined) ?? null
-        : null
-      const runner = photo.runner_id
-        ? (runnerById.get(photo.runner_id) as PhotoWithUrl['runner'] | undefined) ?? null
-        : null
+  const photosWithUrls: PhotoWithUrl[] = photos.map((photo) => {
+    const registration = photo.registration_id
+      ? (registrationById.get(photo.registration_id) as PhotoWithUrl['registration'] | undefined) ?? null
+      : null
+    const runner = photo.runner_id
+      ? (runnerById.get(photo.runner_id) as PhotoWithUrl['runner'] | undefined) ?? null
+      : null
 
-      if (!photo.storage_path) {
-        return { ...photo, registration, runner, fileName: 'Uploaded photo', url: null }
-      }
-      const { data } = await supabase.storage
-        .from('race-photos')
-        .createSignedUrl(photo.storage_path, 3600) // 1h expiry
-      return {
-        ...photo,
-        registration,
-        runner,
-        fileName: photo.storage_path.split('/').pop() ?? 'Uploaded photo',
-        url: data?.signedUrl ?? null,
-      }
-    })
-  )
+    if (!photo.storage_path) {
+      return { ...photo, registration, runner, fileName: 'Uploaded photo', url: null }
+    }
+
+    return {
+      ...photo,
+      registration,
+      runner,
+      fileName: photo.storage_path.split('/').pop() ?? 'Uploaded photo',
+      url: signedUrlMap.get(photo.storage_path) ?? null,
+    }
+  })
+
   const reviewPhotos = photosWithUrls.filter((photo) =>
     Boolean(photo.storage_path && reviewStoragePathSet.has(photo.storage_path))
   )
@@ -681,31 +604,19 @@ export default async function OrganizerEventPhotosPage({
 
       <PhotoBatchFilter batches={batchOptions} selectedBatchId={selectedBatchId} />
 
-      <Tabs defaultValue={activeTab} className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList>
-            <TabsTrigger value="review">
-              Review queue
-              <Badge variant="secondary" className="ml-1">
-                {stats.review}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="gallery">
-              Photo gallery
-              <Badge variant="outline" className="ml-1">
-                {galleryCount}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="rejected">
-              Rejected
-              <Badge variant="outline" className="ml-1">
-                {rejectedCount}
-              </Badge>
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <TabsContent value="review">
+      <PhotoManagerTabs
+        eventId={id}
+        activeTab={activeTab}
+        reviewPage={reviewPage}
+        galleryPage={galleryPage}
+        rejectedPage={rejectedPage}
+        batchId={selectedBatchId}
+        reviewCount={stats.review}
+        galleryCount={galleryCount}
+        rejectedCount={rejectedCount}
+      >
+        {activeTab === 'review' && (
+          <TabsContent value="review">
           <Card className="border-border">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -737,7 +648,7 @@ export default async function OrganizerEventPhotosPage({
                     const previousPhoto = reviewPhotoGroups[index - 1]
                     const nextPhoto = reviewPhotoGroups[index + 1]
                     const previousHref = !previousPhoto && reviewPage > 1
-                      ? getPhotoPageHref(
+                      ? buildPhotoManagerHref(
                         id,
                         'review',
                         reviewPage - 1,
@@ -747,7 +658,7 @@ export default async function OrganizerEventPhotosPage({
                       )
                       : undefined
                     const nextHref = !nextPhoto && reviewPage * REVIEW_PAGE_SIZE < stats.review
-                      ? getPhotoPageHref(
+                      ? buildPhotoManagerHref(
                         id,
                         'review',
                         reviewPage + 1,
@@ -815,7 +726,9 @@ export default async function OrganizerEventPhotosPage({
             </CardContent>
           </Card>
         </TabsContent>
+        )}
 
+        {activeTab === 'gallery' && (
         <TabsContent value="gallery">
           <Card className="border-border">
             <CardHeader>
@@ -915,7 +828,9 @@ export default async function OrganizerEventPhotosPage({
             </CardContent>
           </Card>
         </TabsContent>
+        )}
 
+        {activeTab === 'rejected' && (
         <TabsContent value="rejected">
           <Card className="border-border">
             <CardHeader>
@@ -1036,7 +951,8 @@ export default async function OrganizerEventPhotosPage({
             </CardContent>
           </Card>
         </TabsContent>
-      </Tabs>
+        )}
+      </PhotoManagerTabs>
     </div>
   )
 }
