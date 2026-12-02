@@ -1,0 +1,237 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+export const SIGNED_URL_BATCH_SIZE = 50
+export const RACE_PHOTOS_BUCKET = 'race-photos'
+
+export type EventPhotoStats = {
+  total: number
+  auto: number
+  review: number
+  confirmed: number
+  discarded: number
+}
+
+export type EventPhotoBatchSummary = {
+  id: string
+  count: number
+  createdAt: string | null
+}
+
+export type EventPhotoSummaryResult = {
+  stats: EventPhotoStats
+  galleryCount: number
+  rejectedCount: number
+  batches: EventPhotoBatchSummary[]
+  error: { message: string; code?: string } | null
+}
+
+/** Split an array into fixed-size chunks for bounded Supabase/PostgREST requests. */
+export function chunkArray<T>(items: readonly T[], size: number): T[][] {
+  if (items.length === 0 || size <= 0) return []
+
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size))
+  }
+  return chunks
+}
+
+/**
+ * Batch-sign deduplicated storage paths in chunks of SIGNED_URL_BATCH_SIZE.
+ * Never throws so individual storage errors degrade to missing thumbnails instead of crashing SSR.
+ */
+export async function createSignedPhotoUrlMap(
+  supabase: SupabaseClient,
+  storagePaths: (string | null | undefined)[],
+  expiresInSeconds = 3600,
+  bucket = RACE_PHOTOS_BUCKET
+): Promise<Map<string, string>> {
+  const uniquePaths = Array.from(
+    new Set(
+      storagePaths
+        .map((path) => (typeof path === 'string' ? path.trim() : ''))
+        .filter((path) => path.length > 0)
+    )
+  )
+
+  const urlMap = new Map<string, string>()
+  if (uniquePaths.length === 0) return urlMap
+
+  const storage = supabase.storage.from(bucket)
+  const chunks = chunkArray(uniquePaths, SIGNED_URL_BATCH_SIZE)
+
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        const { data, error } = await storage.createSignedUrls(chunk, expiresInSeconds)
+        if (error) {
+          console.error('Failed to create signed photo URL batch:', error.message)
+          return []
+        }
+        return data ?? []
+      } catch (err) {
+        console.error('Unexpected error creating signed photo URL batch:', err)
+        return []
+      }
+    })
+  )
+
+  for (const entries of results) {
+    for (const item of entries) {
+      if (item.path && item.signedUrl && !item.error) {
+        urlMap.set(item.path, item.signedUrl)
+      }
+    }
+  }
+
+  return urlMap
+}
+
+function isMissingSummaryRpcError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  if (error.code === 'PGRST202' || error.code === '42883') return true
+  const msg = error.message?.toLowerCase() ?? ''
+  return msg.includes('get_event_photo_summary') && (msg.includes('not found') || msg.includes('does not exist'))
+}
+
+function toInt(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0
+}
+
+/**
+ * Fetch event photo status counts and batch filter options in one RPC call.
+ * Falls back to direct count/batch queries if migration 095 has not been applied yet.
+ */
+export async function getEventPhotoSummary(
+  supabase: SupabaseClient,
+  eventId: string,
+  selectedBatchId: string | null
+): Promise<EventPhotoSummaryResult> {
+  const { data: rpcData, error: rpcError } = await supabase.rpc('get_event_photo_summary', {
+    p_event_id: eventId,
+    p_batch_id: selectedBatchId,
+  })
+
+  if (!rpcError && rpcData && typeof rpcData === 'object') {
+    const payload = rpcData as {
+      total?: unknown
+      auto?: unknown
+      review?: unknown
+      confirmed?: unknown
+      discarded?: unknown
+      batches?: Array<{ id?: unknown; count?: unknown; created_at?: unknown }> | null
+    }
+    const stats: EventPhotoStats = {
+      total: toInt(payload.total),
+      auto: toInt(payload.auto),
+      review: toInt(payload.review),
+      confirmed: toInt(payload.confirmed),
+      discarded: toInt(payload.discarded),
+    }
+    const batches: EventPhotoBatchSummary[] = Array.isArray(payload.batches)
+      ? payload.batches
+          .filter((b): b is { id: string; count?: unknown; created_at?: unknown } => typeof b?.id === 'string' && b.id.length > 0)
+          .map((b) => ({
+            id: b.id,
+            count: toInt(b.count),
+            createdAt: typeof b.created_at === 'string' ? b.created_at : null,
+          }))
+      : []
+
+    return {
+      stats,
+      galleryCount: stats.auto + stats.confirmed,
+      rejectedCount: stats.discarded,
+      batches,
+      error: null,
+    }
+  }
+
+  if (rpcError && !isMissingSummaryRpcError(rpcError)) {
+    return {
+      stats: { total: 0, auto: 0, review: 0, confirmed: 0, discarded: 0 },
+      galleryCount: 0,
+      rejectedCount: 0,
+      batches: [],
+      error: { message: rpcError.message, code: rpcError.code },
+    }
+  }
+
+  // Fallback before migration 095 is applied: 5 count queries + bounded batch scan.
+  const countPhotoTags = (status?: string) => {
+    let query = supabase
+      .from('photo_tags')
+      .select('id', { count: 'exact', head: true })
+      .eq('event_id', eventId)
+    if (status) {
+      query = query.eq('status', status)
+    }
+    if (selectedBatchId) {
+      query = query.eq('batch_id', selectedBatchId)
+    }
+    return query
+  }
+
+  const [
+    batchRowsResult,
+    totalCountResult,
+    autoCountResult,
+    reviewCountResult,
+    confirmedCountResult,
+    discardedCountResult,
+  ] = await Promise.all([
+    supabase
+      .from('photo_tags')
+      .select('batch_id, created_at')
+      .eq('event_id', eventId)
+      .not('batch_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(1000),
+    countPhotoTags(),
+    countPhotoTags('auto'),
+    countPhotoTags('review'),
+    countPhotoTags('confirmed'),
+    countPhotoTags('discarded'),
+  ])
+
+  const batchMap = new Map<string, EventPhotoBatchSummary>()
+  for (const row of batchRowsResult.data ?? []) {
+    if (!row.batch_id) continue
+    const current = batchMap.get(row.batch_id)
+    if (current) {
+      current.count += 1
+    } else {
+      batchMap.set(row.batch_id, {
+        id: row.batch_id,
+        count: 1,
+        createdAt: row.created_at ?? null,
+      })
+    }
+  }
+
+  const stats: EventPhotoStats = {
+    total: totalCountResult.count ?? 0,
+    auto: autoCountResult.count ?? 0,
+    review: reviewCountResult.count ?? 0,
+    confirmed: confirmedCountResult.count ?? 0,
+    discarded: discardedCountResult.count ?? 0,
+  }
+
+  const firstError =
+    totalCountResult.error ??
+    autoCountResult.error ??
+    reviewCountResult.error ??
+    confirmedCountResult.error ??
+    discardedCountResult.error ??
+    batchRowsResult.error ??
+    null
+
+  return {
+    stats,
+    galleryCount: stats.auto + stats.confirmed,
+    rejectedCount: stats.discarded,
+    batches: Array.from(batchMap.values()),
+    error: firstError ? { message: firstError.message, code: firstError.code } : null,
+  }
+}
