@@ -4,8 +4,9 @@ import { useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { buildPhotoManagerHref, type PhotoTab } from '@/components/events/photo-manager-shared'
 
-export type PhotoTab = 'review' | 'gallery' | 'rejected'
+export type { PhotoTab }
 
 interface PhotoManagerTabsProps {
   eventId: string
@@ -18,24 +19,6 @@ interface PhotoManagerTabsProps {
   galleryCount: number
   rejectedCount: number
   children: ReactNode
-}
-
-export function buildPhotoManagerHref(
-  eventId: string,
-  tab: PhotoTab,
-  reviewPage: number,
-  galleryPage: number,
-  rejectedPage: number,
-  batchId: string | null
-) {
-  const params = new URLSearchParams({ tab })
-
-  if (batchId) params.set('batchId', batchId)
-  if (reviewPage > 1) params.set('reviewPage', String(reviewPage))
-  if (galleryPage > 1) params.set('galleryPage', String(galleryPage))
-  if (rejectedPage > 1) params.set('rejectedPage', String(rejectedPage))
-
-  return `/organizer/events/${eventId}/photos?${params.toString()}`
 }
 
 export function PhotoManagerTabs({

@@ -12,9 +12,8 @@ import { PhotoBatchFilter } from '@/components/events/photo-batch-filter'
 import { PhotoBatchList } from '@/components/events/photo-batch-list'
 import {
   PhotoManagerTabs,
-  buildPhotoManagerHref,
-  type PhotoTab,
 } from '@/components/events/photo-manager-tabs'
+import { buildPhotoManagerHref, type PhotoTab } from '@/components/events/photo-manager-shared'
 import { PhotoReviewActions } from '@/components/events/photo-review-actions'
 import { PhotoGalleryTagActions } from '@/components/events/photo-gallery-tag-actions'
 import { PhotoRestoreActions } from '@/components/events/photo-restore-actions'
@@ -287,8 +286,11 @@ export default async function OrganizerEventPhotosPage({
     ? 'review'
     : 'gallery'
 
-  const withOptionalBatch = <T extends { eq: (col: string, val: string) => T }>(builder: T) =>
-    selectedBatchId ? builder.eq('batch_id', selectedBatchId) : builder
+  // Batch predicate applied inline at each call site: a typed helper over the
+  // untyped supabase builder (generic constraint OR concrete
+  // PostgrestFilterBuilder) makes tsc expand the whole filter chain
+  // recursively and fail with TS2589. Plain reassignment keeps the inferred
+  // builder type intact since eq() returns `this`.
 
   let activeRows: PhotoTagRecord[] = []
   let activeTabError: { message: string } | null = null
@@ -299,13 +301,13 @@ export default async function OrganizerEventPhotosPage({
   let rejectedPhotoIds = new Set<string>()
 
   if (activeTab === 'review' && stats.review > 0) {
-    const reviewResult = await withOptionalBatch(
-      supabase
-        .from('photo_tags')
-        .select(PHOTO_TAG_COLUMNS)
-        .eq('event_id', id)
-        .eq('status', 'review')
-    )
+    let reviewQuery = supabase
+      .from('photo_tags')
+      .select(PHOTO_TAG_COLUMNS)
+      .eq('event_id', id)
+      .eq('status', 'review')
+    if (selectedBatchId) reviewQuery = reviewQuery.eq('batch_id', selectedBatchId)
+    const reviewResult = await reviewQuery
       .order('created_at', { ascending: false })
       .range(reviewFrom, reviewFrom + REVIEW_PAGE_SIZE - 1)
 
@@ -323,28 +325,28 @@ export default async function OrganizerEventPhotosPage({
 
     if (reviewStoragePaths.length > 0) {
       const siblingResults = await Promise.all(
-        chunkArray(reviewStoragePaths, SIBLING_PATH_CHUNK_SIZE).map((chunk) =>
-          withOptionalBatch(
-            supabase
-              .from('photo_tags')
-              .select(PHOTO_TAG_COLUMNS)
-              .eq('event_id', id)
-              .in('storage_path', chunk)
-          ).order('created_at', { ascending: true })
-        )
+        chunkArray(reviewStoragePaths, SIBLING_PATH_CHUNK_SIZE).map((chunk) => {
+          let siblingQuery = supabase
+            .from('photo_tags')
+            .select(PHOTO_TAG_COLUMNS)
+            .eq('event_id', id)
+            .in('storage_path', chunk)
+          if (selectedBatchId) siblingQuery = siblingQuery.eq('batch_id', selectedBatchId)
+          return siblingQuery.order('created_at', { ascending: true })
+        })
       )
 
       siblingRows = siblingResults.flatMap((result) => (result.data ?? []) as PhotoTagRecord[])
       siblingError = siblingResults.find((result) => result.error)?.error ?? null
     }
   } else if (activeTab === 'gallery' && galleryCount > 0) {
-    const galleryResult = await withOptionalBatch(
-      supabase
-        .from('photo_tags')
-        .select(PHOTO_TAG_COLUMNS)
-        .eq('event_id', id)
-        .in('status', ['auto', 'confirmed'])
-    )
+    let galleryQuery = supabase
+      .from('photo_tags')
+      .select(PHOTO_TAG_COLUMNS)
+      .eq('event_id', id)
+      .in('status', ['auto', 'confirmed'])
+    if (selectedBatchId) galleryQuery = galleryQuery.eq('batch_id', selectedBatchId)
+    const galleryResult = await galleryQuery
       .order('created_at', { ascending: false })
       .range(galleryFrom, galleryFrom + GALLERY_PAGE_SIZE - 1)
 
@@ -352,13 +354,13 @@ export default async function OrganizerEventPhotosPage({
     activeTabError = galleryResult.error
     galleryPhotoIds = new Set(activeRows.map((photo) => photo.id))
   } else if (activeTab === 'rejected' && rejectedCount > 0) {
-    const rejectedResult = await withOptionalBatch(
-      supabase
-        .from('photo_tags')
-        .select(PHOTO_TAG_COLUMNS)
-        .eq('event_id', id)
-        .eq('status', 'discarded')
-    )
+    let rejectedQuery = supabase
+      .from('photo_tags')
+      .select(PHOTO_TAG_COLUMNS)
+      .eq('event_id', id)
+      .eq('status', 'discarded')
+    if (selectedBatchId) rejectedQuery = rejectedQuery.eq('batch_id', selectedBatchId)
+    const rejectedResult = await rejectedQuery
       .order('created_at', { ascending: false })
       .range(rejectedFrom, rejectedFrom + REJECTED_PAGE_SIZE - 1)
 
