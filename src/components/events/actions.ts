@@ -885,6 +885,82 @@ export async function confirmReviewPhoto(
   }
 }
 
+/**
+ * Add a BIB the detector missed to a photo that is already in this event
+ * (e.g. a second runner the OCR did not read). The new tag is confirmed
+ * straight away since an organizer typed it against a real registration.
+ */
+export async function addManualPhotoTag(
+  _previousState: ReviewPhotoActionState,
+  formData: FormData
+): Promise<ReviewPhotoActionState> {
+  const { supabase } = await requireAuth()
+
+  try {
+    const eventId = getRequiredFormValue(formData, 'eventId')
+    const storagePath = getRequiredFormValue(formData, 'storagePath')
+    const bibNumber = getRequiredFormValue(formData, 'bibNumber')
+
+    // The photo must already have a tag in this event; reuse its organizer
+    // and batch so the new tag stays under the same batch filter.
+    const { data: sibling, error: siblingError } = await supabase
+      .from('photo_tags')
+      .select('organizer_id, batch_id')
+      .eq('event_id', eventId)
+      .eq('storage_path', storagePath)
+      .limit(1)
+      .maybeSingle()
+
+    if (siblingError) {
+      return { status: 'error', message: siblingError.message }
+    }
+    if (!sibling) {
+      return { status: 'error', message: 'Photo not found for this event.' }
+    }
+
+    const registration = await findRegistrationForBib(supabase, eventId, bibNumber)
+
+    if (!registration) {
+      return {
+        status: 'error',
+        message: `No registration found for BIB ${bibNumber} in this event.`,
+      }
+    }
+
+    const { error: insertError } = await supabase.from('photo_tags').insert({
+      event_id: eventId,
+      organizer_id: sibling.organizer_id,
+      batch_id: sibling.batch_id,
+      storage_path: storagePath,
+      bib_number: registration.bib_number,
+      registration_id: registration.id,
+      runner_id: registration.runner_id,
+      status: 'confirmed',
+    })
+
+    if (insertError) {
+      if (insertError.code === '23505') {
+        return {
+          status: 'error',
+          message: `BIB ${registration.bib_number} is already tagged on this photo.`,
+        }
+      }
+      return { status: 'error', message: insertError.message }
+    }
+
+    revalidatePath(`/organizer/events/${eventId}/photos`)
+    return {
+      status: 'success',
+      message: `Added BIB ${registration.bib_number}.`,
+    }
+  } catch (error) {
+    return {
+      status: 'error',
+      message: error instanceof Error ? error.message : 'Could not add this BIB.',
+    }
+  }
+}
+
 export async function discardReviewPhoto(
   _previousState: ReviewPhotoActionState,
   formData: FormData
