@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { Camera, Construction, Footprints, Loader2, Save, Settings, Shield, ToggleRight, TriangleAlert } from "lucide-react"
+import { CommissionOverridesCard } from '@/components/admin/commission-overrides-card'
+import { Camera, Construction, Footprints, Loader2, Percent, Save, Settings, Shield, ToggleRight, TriangleAlert } from "lucide-react"
 import { toast } from 'sonner'
 
 interface PlatformSettings {
@@ -14,6 +16,18 @@ interface PlatformSettings {
   feature_repc_collection: boolean
   maintenance_mode: boolean
 }
+
+interface CommissionDefaults {
+  registration: string
+  merch: string
+  photo: string
+}
+
+const DEFAULT_FEE_KEYS = {
+  registration: 'default_registration_fee_pct',
+  merch: 'default_merch_fee_pct',
+  photo: 'default_photo_fee_pct',
+} as const
 
 export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true)
@@ -26,6 +40,14 @@ export default function AdminSettingsPage() {
     feature_repc_collection: true,
     maintenance_mode: false,
   })
+  const [commissions, setCommissions] = useState<CommissionDefaults>({
+    registration: '5',
+    merch: '5',
+    photo: '5',
+  })
+  const [savingCommissions, setSavingCommissions] = useState(false)
+  const [commissionsDirty, setCommissionsDirty] = useState(false)
+  const [commissionRefreshKey, setCommissionRefreshKey] = useState(0)
 
   useEffect(() => {
     async function fetchSettings() {
@@ -41,12 +63,60 @@ export default function AdminSettingsPage() {
             feature_repc_collection: json.data.feature_repc_collection ?? true,
             maintenance_mode: json.data.maintenance_mode ?? false,
           }))
+          setCommissions({
+            registration: String(json.data[DEFAULT_FEE_KEYS.registration] ?? 5),
+            merch: String(json.data[DEFAULT_FEE_KEYS.merch] ?? 5),
+            photo: String(json.data[DEFAULT_FEE_KEYS.photo] ?? 5),
+          })
         }
       }
       setLoading(false)
     }
     fetchSettings()
   }, [])
+
+  const handleSaveCommissions = async () => {
+    const reg = Number(commissions.registration)
+    const merch = Number(commissions.merch)
+    const photo = Number(commissions.photo)
+    for (const [label, val] of [
+      ['Registration', reg],
+      ['Merch', merch],
+      ['Org-owned photo', photo],
+    ] as const) {
+      if (!Number.isFinite(val) || val < 0 || val > 100) {
+        toast.error(`${label} commission must be between 0% and 100%`)
+        return
+      }
+    }
+
+    setSavingCommissions(true)
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          settings: {
+            [DEFAULT_FEE_KEYS.registration]: Number(reg.toFixed(2)),
+            [DEFAULT_FEE_KEYS.merch]: Number(merch.toFixed(2)),
+            [DEFAULT_FEE_KEYS.photo]: Number(photo.toFixed(2)),
+          },
+        }),
+      })
+      const json = await res.json()
+      if (json.success) {
+        setCommissionsDirty(false)
+        setCommissionRefreshKey((k) => k + 1)
+        toast.success('Default commission rates updated')
+      } else {
+        toast.error(json.error || 'Failed to update commission rates')
+      }
+    } catch {
+      toast.error('Network error updating commission rates')
+    } finally {
+      setSavingCommissions(false)
+    }
+  }
 
   const handleSave = async () => {
     setSaving(true)
@@ -82,7 +152,7 @@ export default function AdminSettingsPage() {
       <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-[28px] leading-9 font-medium text-foreground">Settings</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">Platform identity, feature flags and maintenance mode</p>
+          <p className="mt-1 text-[14px] text-muted-foreground">Commission rates, feature flags and maintenance mode</p>
         </div>
         <button
           onClick={handleSave}
@@ -130,6 +200,64 @@ export default function AdminSettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* ── Platform Commission Defaults ────────────────────────────── */}
+      <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
+        <div className="p-5 border-b border-border/30 flex items-center gap-2">
+          <Percent className="text-primary size-[20px]" />
+          <div>
+            <h2 className="font-jakarta font-medium text-[16px] text-foreground">Platform commission defaults</h2>
+            <p className="text-[11px] text-muted-foreground font-inter">
+              Deducted from organizer listed price (percentage only, no tax) when no item override is set
+            </p>
+          </div>
+        </div>
+        <div className="p-5 flex flex-col gap-5">
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[
+              { id: 'default-reg-fee', key: 'registration' as const, label: 'Registration default (%)' },
+              { id: 'default-merch-fee', key: 'merch' as const, label: 'Merch default (%)' },
+              { id: 'default-photo-fee', key: 'photo' as const, label: 'Org-owned photo default (%)' },
+            ].map((field) => (
+              <div key={field.key} className="flex flex-col gap-1.5">
+                <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor={field.id}>
+                  {field.label}
+                </label>
+                <Input
+                  id={field.id}
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={commissions[field.key]}
+                  onChange={(e) => {
+                    setCommissions((prev) => ({ ...prev, [field.key]: e.target.value }))
+                    setCommissionsDirty(true)
+                  }}
+                  className="bg-card border-border/40 text-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
+                />
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center gap-3">
+            <Button
+              size="sm"
+              onClick={handleSaveCommissions}
+              disabled={savingCommissions}
+            >
+              {savingCommissions && <Loader2 className="h-4 w-4 animate-spin" />}
+              <Save className="size-4" />
+              <span>Save commission defaults</span>
+            </Button>
+            {commissionsDirty && (
+              <span className="text-[11px] text-warning font-inter">Unsaved changes</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Per-Event / Category / Merch Overrides ──────────────────── */}
+      <CommissionOverridesCard refreshKey={commissionRefreshKey} />
 
       {/* ── Feature Flags ─────────────────────────────────────────────── */}
       <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
