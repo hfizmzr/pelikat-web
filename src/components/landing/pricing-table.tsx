@@ -1,15 +1,9 @@
 import Link from "next/link"
 import { Check } from "lucide-react"
-import type { OrganizerSubscriptionPrice } from "@/lib/subscription"
-import { formatRM } from "@/lib/merch"
 import { cn } from "@/lib/utils"
 import styles from "./landing.module.css"
 
-export function formatPrice(price: OrganizerSubscriptionPrice) {
-  return formatRM(price.amount)
-}
-
-export function PricingTable({ price }: { price: OrganizerSubscriptionPrice }) {
+export function PricingTable() {
   const plans = [
     {
       name: "Runner",
@@ -29,16 +23,16 @@ export function PricingTable({ price }: { price: OrganizerSubscriptionPrice }) {
     },
     {
       name: "Organizer",
-      price: formatPrice(price),
-      period: `per ${price.period}`,
-      blurb: `One subscription for ${price.durationDays} days. Every feature included.`,
+      price: "RM 0",
+      period: "upfront",
+      blurb: "No annual fee. Commission is deducted per completed transaction.",
       features: [
         "In-person and virtual events",
         "Payments by DuitNow QR, FPX and card via HitPay",
         "QR kit collection and check-in scanner",
         "Race photo uploads and bib search",
         "Complimentary entries for sponsors and guests",
-        "Merch store, analytics and refunds",
+        "Merch store, analytics and post-close payouts",
       ],
       href: "/organizer/apply",
       cta: "Apply as organizer",
@@ -51,9 +45,9 @@ export function PricingTable({ price }: { price: OrganizerSubscriptionPrice }) {
       <div className={styles.container}>
         <div className="max-w-2xl">
           <h2 id="pricing-title" className={styles.h2}>
-            One plan for organizers, free for runners
+            Zero upfront fee for organizers, free for runners
           </h2>
-          <p className={cn(styles.lead, "mt-4")}>No tiers to compare. Organizers get every feature, and runners never pay to sign up.</p>
+          <p className={cn(styles.lead, "mt-4")}>No subscription tiers. Organizers pay only via per-transaction commission, and runners never pay to sign up.</p>
         </div>
 
         <div className="mt-12 grid max-w-[880px] gap-4 md:grid-cols-2">

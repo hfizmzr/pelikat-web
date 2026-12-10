@@ -6,10 +6,8 @@ import { Banknote, ClipboardList, CreditCard, Download, Loader2, ReceiptText, Re
 import { toast } from 'sonner'
 
 interface BillingSummary {
-  mrr: string
-  activeSubscriptions: number
+  activeOrganizers: number
   totalTenants: number
-  escrowHeld: string
   grossVolume: string
   pendingCount: number
   overdueCount: number
@@ -89,13 +87,13 @@ export default function AdminBillingPage() {
       sub: 'All-time race registration volume',
     },
     {
-      label: 'Monthly recurring revenue',
-      value: summary?.mrr || 'RM 0',
+      label: 'Active organizers',
+      value: String(summary?.activeOrganizers ?? 0),
       unit: '',
       icon: CreditCard,
       color: 'text-primary',
       bg: 'bg-primary/20',
-      sub: `${summary?.activeSubscriptions ?? 0} active subscriptions`,
+      sub: `${summary?.totalTenants ?? 0} total organizer accounts`,
     },
     {
       label: 'Pending payments',
@@ -114,7 +112,7 @@ export default function AdminBillingPage() {
       <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-[28px] leading-9 font-medium text-foreground">Billing</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">Organizer subscriptions and runner payments</p>
+          <p className="mt-1 text-[14px] text-muted-foreground">Platform payment volume and registration ledger</p>
         </div>
 
         <div className="flex items-center gap-2">

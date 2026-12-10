@@ -1,4 +1,4 @@
-// Covers: FR-02 (UC02 expired subscription renewal flow)
+// Covers: FR-05 / Track 1 — organizer layout active-account routing guards
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest'
 import { render, act, cleanup, waitFor } from '@testing-library/react'
@@ -19,15 +19,13 @@ vi.mock('@/lib/supabase/client', () => ({
         }
       },
     },
-    from: (table: string) => {
-      return {
-        select: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({ data: window.__orgTestOrg, error: null }),
-          }),
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: window.__orgTestOrg, error: null }),
         }),
-      }
-    },
+      }),
+    }),
   }),
 }))
 
@@ -41,11 +39,8 @@ vi.mock('@/components/theme-toggle', () => ({ ThemeToggle: () => null }))
 import OrganizerLayout from '@/app/organizer/layout'
 
 declare global {
-  // eslint-disable-next-line no-var
   var __orgTestPathname: string | undefined
-  // eslint-disable-next-line no-var
   var __orgTestRole: string | undefined
-  // eslint-disable-next-line no-var
   var __orgTestOrg: Record<string, unknown> | null | undefined
 }
 
@@ -81,41 +76,32 @@ beforeAll(() => {
   }
 })
 
-// The layout's PWA effect runs on mount; jsdom lacks matchMedia.
-
 describe('organizer layout routing guards', () => {
   beforeEach(() => {
     push.mockClear()
   })
   afterEach(() => cleanup())
 
-  it('expired organizer may stay on /organizer/payment (Renew path)', async () => {
-    renderLayout('/organizer/payment', 'expired', {
-      sub_expires_at: '2026-10-26T00:00:00Z',
-    })
+  it('inactive organizer may stay on /organizer/account-inactive', async () => {
+    renderLayout('/organizer/account-inactive', 'expired', { is_active: false })
     await settle()
     expect(push).not.toHaveBeenCalled()
   })
 
-  it('expired organizer elsewhere still bounces to subscription-expired', async () => {
-    renderLayout('/organizer/events', 'expired', {
-      sub_expires_at: '2026-10-26T00:00:00Z',
-    })
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/organizer/subscription-expired'))
+  it('inactive organizer elsewhere bounces to /organizer/account-inactive', async () => {
+    renderLayout('/organizer/events', 'expired', { is_active: false })
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/organizer/account-inactive'))
   })
 
-  it('stale expired role after renewal (organizer already active) is not bounced', async () => {
-    renderLayout('/organizer', 'expired', {
-      is_active: true,
-      sub_expires_at: '2027-11-01T00:00:00Z',
-    })
+  it('stale expired role after admin activation (is_active = true) is not bounced', async () => {
+    renderLayout('/organizer', 'expired', { is_active: true })
     await settle()
     expect(push).not.toHaveBeenCalled()
   })
 
-  it('first-sub organizer (sub NULL) on non-payment hub gets pushed to payment', async () => {
-    renderLayout('/organizer', 'organizer', { sub_expires_at: null })
+  it('active organizer on /organizer is not bounced to retired payment page', async () => {
+    renderLayout('/organizer', 'organizer', { is_active: true })
     await settle()
-    expect(push).toHaveBeenCalledWith('/organizer/payment')
+    expect(push).not.toHaveBeenCalled()
   })
 })

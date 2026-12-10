@@ -2,24 +2,35 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { submitOrganizerApplication } from "@/lib/actions/organizer"
+import {
+  MALAYSIAN_BANKS,
+  ORGANIZER_TERMS_CLAUSES,
+  ORGANIZER_TERMS_VERSION,
+} from "@/lib/organizer-terms"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card"
-import { Loader2, CheckCircle } from "lucide-react"
-
-function generateSlug(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "")
-}
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Loader2, CheckCircle, FileText } from "lucide-react"
 
 export default function ApplyForm() {
   const router = useRouter()
-  const supabase = createClient()
 
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -27,47 +38,47 @@ export default function ApplyForm() {
   const [email, setEmail] = useState("")
   const [eventName, setEventName] = useState("")
   const [eventDescription, setEventDescription] = useState("")
+  const [bankChoice, setBankChoice] = useState<string>("")
+  const [customBankName, setCustomBankName] = useState("")
+  const [bankAccountHolder, setBankAccountHolder] = useState("")
+  const [bankAccountNumber, setBankAccountNumber] = useState("")
+  const [termsAccepted, setTermsAccepted] = useState(false)
+  const [termsOpen, setTermsOpen] = useState(false)
   const [error, setError] = useState("")
+
+  const resolvedBankName = bankChoice === "Other" ? customBankName : bankChoice
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
     setError("")
 
-    const slug = generateSlug(name)
-
-    const { error: insertError } = await supabase.from("organizers").insert({
-      name,
-      slug,
-      contact_email: email,
-      is_active: false,
-    })
-
-    if (insertError) {
-      if (insertError.message.includes("duplicate")) {
-        setError("An organizer with this name or email already exists.")
-      } else {
-        setError(insertError.message)
-      }
-      setSubmitting(false)
+    if (!resolvedBankName.trim()) {
+      setError("Please select or enter your payout bank name.")
+      return
+    }
+    if (!termsAccepted) {
+      setError("You must read and accept the Organizer Terms & Conditions before submitting.")
       return
     }
 
-    supabase.functions.invoke("notify-organizer-application", {
-      body: {
-        organizerName: name,
-        organizerEmail: email,
-        eventName,
-        eventDescription,
-        siteUrl: window.location.origin,
-      },
-    }).then((res) => {
-      if (res.error || !res.data?.success) {
-        console.error("notify-organizer-application failed:", res.error || res.data)
-      }
-    }).catch((err) => {
-      console.error("notify-organizer-application error:", err)
+    setSubmitting(true)
+    const result = await submitOrganizerApplication({
+      name,
+      email,
+      eventName,
+      eventDescription,
+      termsAccepted,
+      bankName: resolvedBankName,
+      bankAccountHolder,
+      bankAccountNumber,
+      siteUrl: window.location.origin,
     })
+
+    if (!result.ok) {
+      setError(result.error)
+      setSubmitting(false)
+      return
+    }
 
     setSubmitted(true)
     setSubmitting(false)
@@ -108,7 +119,7 @@ export default function ApplyForm() {
             Apply to become an organizer
           </h1>
           <p className="mt-2 text-muted-foreground">
-            Fill in your details and we&apos;ll review your application.
+            RM 0 upfront · Commission deducted per transaction
           </p>
         </div>
 
@@ -158,8 +169,92 @@ export default function ApplyForm() {
                   placeholder="Tell us about your event..."
                   value={eventDescription}
                   onChange={(e) => setEventDescription(e.target.value)}
-                  rows={4}
+                  rows={3}
                 />
+              </div>
+
+              <div className="border-t border-border pt-4 space-y-4">
+                <div>
+                  <h2 className="text-sm font-medium text-foreground">Payout bank details</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Used for post-close net settlements. Account number is AES-256-GCM encrypted at rest.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bank-name">Bank name</Label>
+                  <Select value={bankChoice} onValueChange={setBankChoice}>
+                    <SelectTrigger id="bank-name" className="w-full">
+                      <SelectValue placeholder="Select bank" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MALAYSIAN_BANKS.map((bank) => (
+                        <SelectItem key={bank} value={bank}>
+                          {bank}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {bankChoice === "Other" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="custom-bank-name">Specify bank name</Label>
+                    <Input
+                      id="custom-bank-name"
+                      placeholder="Enter bank name"
+                      value={customBankName}
+                      onChange={(e) => setCustomBankName(e.target.value)}
+                      required
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="bank-account-holder">Account holder name</Label>
+                  <Input
+                    id="bank-account-holder"
+                    placeholder="Registered organization / beneficiary name"
+                    value={bankAccountHolder}
+                    onChange={(e) => setBankAccountHolder(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bank-account-number">Bank account number</Label>
+                  <Input
+                    id="bank-account-number"
+                    inputMode="numeric"
+                    placeholder="e.g., 514012345678"
+                    value={bankAccountNumber}
+                    onChange={(e) => setBankAccountNumber(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-4 space-y-2">
+                <div className="flex items-start gap-2.5">
+                  <input
+                    id="organizer-terms"
+                    type="checkbox"
+                    checked={termsAccepted}
+                    onChange={(e) => setTermsAccepted(e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-border accent-primary"
+                  />
+                  <label htmlFor="organizer-terms" className="text-xs leading-relaxed text-muted-foreground">
+                    I agree to the{" "}
+                    <button
+                      type="button"
+                      onClick={() => setTermsOpen(true)}
+                      className="text-primary underline underline-offset-2 hover:opacity-80 font-medium"
+                    >
+                      Organizer Terms &amp; Conditions
+                    </button>{" "}
+                    covering centralized payments, deducted % commission, post-close payouts, and organizer-handled merch delivery.
+                  </label>
+                </div>
               </div>
 
               {error && (
@@ -168,7 +263,7 @@ export default function ApplyForm() {
 
               <Button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !termsAccepted}
                 className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -178,6 +273,48 @@ export default function ApplyForm() {
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={termsOpen} onOpenChange={setTermsOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="size-5 text-primary" />
+              Organizer Terms &amp; Conditions
+            </DialogTitle>
+            <DialogDescription>
+              Version {ORGANIZER_TERMS_VERSION} — Please review before submitting your application.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 text-sm">
+            {ORGANIZER_TERMS_CLAUSES.map((clause, idx) => (
+              <div key={clause.title} className="space-y-1">
+                <p className="font-medium text-foreground">
+                  {idx + 1}. {clause.title}
+                </p>
+                <p className="text-muted-foreground leading-relaxed">{clause.body}</p>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setTermsOpen(false)}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setTermsAccepted(true)
+                setTermsOpen(false)
+              }}
+            >
+              Accept Terms
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

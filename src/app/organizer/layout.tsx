@@ -22,8 +22,7 @@ export default function OrganizerLayout({
   const supabase = createClient()
 
   const showSidebar =
-    !pathname.startsWith('/organizer/subscription-expired') &&
-    !pathname.startsWith('/organizer/payment') &&
+    !pathname.startsWith('/organizer/account-inactive') &&
     !pathname.startsWith('/organizer/mobile')
 
   useEffect(() => {
@@ -84,11 +83,8 @@ export default function OrganizerLayout({
       }
 
       if (role === 'expired') {
-        if (
-          !pathname.startsWith('/organizer/subscription-expired') &&
-          !pathname.startsWith('/organizer/payment')
-        ) {
-          router.push('/organizer/subscription-expired')
+        if (!pathname.startsWith('/organizer/account-inactive')) {
+          router.push('/organizer/account-inactive')
         }
         return
       }
@@ -99,16 +95,6 @@ export default function OrganizerLayout({
         // organizer layout (src/app/organizer/mobile/layout.tsx).
         router.push('/login')
         return
-      }
-
-      const { data: org } = await supabase
-        .from('organizers')
-        .select('sub_expires_at')
-        .eq('id', user?.app_metadata?.organizer_id)
-        .maybeSingle()
-
-      if (org && !org.sub_expires_at && !pathname.startsWith('/organizer/payment')) {
-        router.push('/organizer/payment')
       }
     }
     checkRole()

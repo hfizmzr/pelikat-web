@@ -1,9 +1,17 @@
 'use client'
 
-import { Bell, Building2, CreditCard, LoaderCircle, Save, Webhook } from "lucide-react"
+import { Bell, Building2, Landmark, LoaderCircle, Save, ShieldCheck, Webhook } from "lucide-react"
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { updateOrganizerBankDetails } from '@/lib/actions/organizer'
+import { MALAYSIAN_BANKS } from '@/lib/organizer-terms'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { toast } from 'sonner'
 
 export default function OrganizerSettingsPage() {
@@ -11,12 +19,14 @@ export default function OrganizerSettingsPage() {
   const [notifSms, setNotifSms] = useState(false)
   const [webhookEnabled, setWebhookEnabled] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [savingBank, setSavingBank] = useState(false)
 
-  // Audit #9: the Organization Profile form never pre-filled (placeholders
-  // only, Save wrote blanks). Load the organizer row on mount and write the
-  // same columns back on Save. organizers has no phone column, so that
-  // placeholder-only field is dropped.
   const [profile, setProfile] = useState({ name: '', slug: '', contact_email: '' })
+  const [bankChoice, setBankChoice] = useState('')
+  const [customBankName, setCustomBankName] = useState('')
+  const [bankAccountHolder, setBankAccountHolder] = useState('')
+  const [bankAccountNumber, setBankAccountNumber] = useState('')
+  const [hasEncryptedAccount, setHasEncryptedAccount] = useState(false)
   const [profileLoading, setProfileLoading] = useState(true)
 
   useEffect(() => {
@@ -31,11 +41,20 @@ export default function OrganizerSettingsPage() {
       }
       const { data } = await supabase
         .from('organizers')
-        .select('name, slug, contact_email')
+        .select('name, slug, contact_email, bank_name, bank_account_holder, bank_account_no_encrypted')
         .eq('id', organizerId)
         .maybeSingle()
       if (!cancelled && data) {
         setProfile({ name: data.name ?? '', slug: data.slug ?? '', contact_email: data.contact_email ?? '' })
+        const savedBank = data.bank_name ?? ''
+        if (savedBank && (MALAYSIAN_BANKS as readonly string[]).includes(savedBank) && savedBank !== 'Other') {
+          setBankChoice(savedBank)
+        } else if (savedBank) {
+          setBankChoice('Other')
+          setCustomBankName(savedBank)
+        }
+        setBankAccountHolder(data.bank_account_holder ?? '')
+        setHasEncryptedAccount(Boolean(data.bank_account_no_encrypted))
       }
       if (!cancelled) setProfileLoading(false)
     }
@@ -53,8 +72,6 @@ export default function OrganizerSettingsPage() {
         toast.error('Not signed in as an organizer.')
         return
       }
-      // Only send fields that have values — contact_email/slug are UNIQUE
-      // columns and an empty string would collide (or blank out real data).
       const update: Record<string, string> = {}
       if (profile.name.trim()) update.name = profile.name.trim()
       if (profile.slug.trim()) update.slug = profile.slug.trim()
@@ -76,6 +93,37 @@ export default function OrganizerSettingsPage() {
       toast.success('Organization profile saved.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleSaveBank = async () => {
+    const bankName = bankChoice === 'Other' ? customBankName : bankChoice
+    if (!bankName.trim() || !bankAccountHolder.trim()) {
+      toast.error('Bank name and account holder name are required.')
+      return
+    }
+    if (!hasEncryptedAccount && !bankAccountNumber.trim()) {
+      toast.error('Please enter your bank account number.')
+      return
+    }
+    setSavingBank(true)
+    try {
+      const res = await updateOrganizerBankDetails({
+        bankName,
+        bankAccountHolder,
+        bankAccountNumber: bankAccountNumber.trim() || undefined,
+      })
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      if (res.hasEncryptedAccount) {
+        setHasEncryptedAccount(true)
+        setBankAccountNumber('')
+      }
+      toast.success('Payout bank details saved.')
+    } finally {
+      setSavingBank(false)
     }
   }
 
@@ -119,6 +167,101 @@ export default function OrganizerSettingsPage() {
               <>
                 <Save className="size-[18px]" />
                 Save changes
+              </>
+            )}
+          </button>
+        </div>
+      ),
+    },
+    {
+      id: 'payout-bank',
+      label: 'Payout bank details',
+      description: 'Bank account used for post-close organizer settlements',
+      icon: Landmark,
+      content: (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="settings-bank-name" className="text-[12px] leading-[16px] font-medium text-muted-foreground">Bank name</label>
+            <Select value={bankChoice} onValueChange={setBankChoice} disabled={profileLoading}>
+              <SelectTrigger id="settings-bank-name" className="w-full">
+                <SelectValue placeholder="Select bank" />
+              </SelectTrigger>
+              <SelectContent>
+                {MALAYSIAN_BANKS.map((bank) => (
+                  <SelectItem key={bank} value={bank}>
+                    {bank}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {bankChoice === 'Other' && (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-custom-bank" className="text-[12px] leading-[16px] font-medium text-muted-foreground">Specify bank name</label>
+              <input
+                id="settings-custom-bank"
+                type="text"
+                placeholder="Enter bank name"
+                value={customBankName}
+                onChange={(e) => setCustomBankName(e.target.value)}
+                disabled={profileLoading}
+                className="w-full px-3 py-2.5 bg-card border border-border rounded-lg text-foreground text-[14px] leading-[20px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-muted-foreground transition-colors disabled:opacity-60"
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="settings-bank-holder" className="text-[12px] leading-[16px] font-medium text-muted-foreground">Account holder name</label>
+            <input
+              id="settings-bank-holder"
+              type="text"
+              placeholder="Beneficiary name"
+              value={bankAccountHolder}
+              onChange={(e) => setBankAccountHolder(e.target.value)}
+              disabled={profileLoading}
+              className="w-full px-3 py-2.5 bg-card border border-border rounded-lg text-foreground text-[14px] leading-[20px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-muted-foreground transition-colors disabled:opacity-60"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <label htmlFor="settings-bank-account" className="text-[12px] leading-[16px] font-medium text-muted-foreground">
+                Bank account number
+              </label>
+              {hasEncryptedAccount && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                  <ShieldCheck className="size-3.5" />
+                  Saved (AES-256-GCM encrypted)
+                </span>
+              )}
+            </div>
+            <input
+              id="settings-bank-account"
+              type="text"
+              inputMode="numeric"
+              placeholder={hasEncryptedAccount ? 'Enter new account number to replace' : 'e.g., 514012345678'}
+              value={bankAccountNumber}
+              onChange={(e) => setBankAccountNumber(e.target.value)}
+              disabled={profileLoading}
+              className="w-full px-3 py-2.5 bg-card border border-border rounded-lg text-foreground text-[14px] leading-[20px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-muted-foreground transition-colors disabled:opacity-60"
+            />
+          </div>
+
+          <button
+            onClick={handleSaveBank}
+            disabled={savingBank || profileLoading}
+            className="self-start px-5 py-2.5 bg-primary text-primary-foreground text-[14px] leading-[20px] font-medium rounded-lg flex items-center gap-2 hover:opacity-90 transition-[color,background-color,border-color,opacity] disabled:opacity-60"
+          >
+            {savingBank ? (
+              <>
+                <LoaderCircle className="size-[18px] animate-spin" />
+                Saving...
+              </>
+            ) : (
+              <>
+                <Save className="size-[18px]" />
+                Save bank details
               </>
             )}
           </button>
@@ -186,29 +329,6 @@ export default function OrganizerSettingsPage() {
               </div>
             </div>
           )}
-        </div>
-      ),
-    },
-    {
-      id: 'subscription',
-      label: 'Subscription',
-      description: 'Billing for your organizer account',
-      icon: CreditCard,
-      content: (
-        <div className="flex flex-col gap-4">
-          <p className="max-w-[64ch] text-[14px] text-muted-foreground">
-            One subscription covers every feature for all your events. Runner accounts are free; runners pay only the entry fee and any merch they order.
-          </p>
-          <div className="flex gap-2">
-            {/* Audit #7: Manage Billing was dead — /organizer/payment is the
-            subscription destination (HitPay checkout + sub_expires_at). */}
-            <Link
-              href="/organizer/payment"
-              className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-[14px] font-medium text-foreground transition-colors hover:bg-accent"
-            >
-              Manage billing
-            </Link>
-          </div>
         </div>
       ),
     },

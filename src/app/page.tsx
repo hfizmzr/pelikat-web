@@ -5,7 +5,7 @@ import { HeroSection } from "@/components/landing/hero-section"
 import { FeaturesBento } from "@/components/landing/features-bento"
 import { StepsSection } from "@/components/landing/steps-section"
 import { RunnerApp } from "@/components/landing/runner-app"
-import { PricingTable, formatPrice } from "@/components/landing/pricing-table"
+import { PricingTable } from "@/components/landing/pricing-table"
 import { FaqSection } from "@/components/landing/faq-section"
 import { CTASection } from "@/components/landing/cta-section"
 import { Footer } from "@/components/landing/footer"
@@ -14,7 +14,6 @@ import { ActivityTicker } from "@/components/landing/activity-ticker"
 import styles from "@/components/landing/landing.module.css"
 import { getUserRole } from "@/lib/auth/requireRole"
 import { createClient } from "@/lib/supabase/server"
-import { getOrganizerSubscriptionPrice } from "@/lib/subscription"
 
 export const metadata: Metadata = {
   title: 'Pelikat',
@@ -22,12 +21,12 @@ export const metadata: Metadata = {
 }
 
 // Signed-in users (including the installed PWA, whose start_url is "/")
-// go straight to their own home. The proxy still applies the payment,
-// subscription and profile gates on those routes.
+// go straight to their own home. The proxy still applies the active-account
+// and profile gates on those routes.
 const HOME_BY_ROLE = {
   admin: '/admin',
   organizer: '/organizer',
-  expired: '/organizer/subscription-expired',
+  expired: '/organizer/account-inactive',
   runner: '/runner',
 } as const
 
@@ -35,10 +34,6 @@ export default async function Home() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (user) redirect(HOME_BY_ROLE[getUserRole(user)])
-
-  // Live price from platform_settings; reading it keeps this page dynamic.
-  const price = await getOrganizerSubscriptionPrice(supabase)
-  const priceLabel = `${formatPrice(price)} a ${price.period}`
 
   return (
     <div className={styles.root}>
@@ -53,13 +48,13 @@ export default async function Home() {
       </a>
       <Header />
       <main id="main-content">
-        <HeroSection priceLabel={priceLabel} />
+        <HeroSection />
         <ActivityTicker />
         <FeaturesBento />
-        <StepsSection priceLabel={priceLabel} />
+        <StepsSection />
         <RunnerApp />
-        <PricingTable price={price} />
-        <FaqSection priceLabel={priceLabel} />
+        <PricingTable />
+        <FaqSection />
         <CTASection />
       </main>
       <Footer />

@@ -16,7 +16,6 @@ import {
   type RepcCheckInRpcRow,
 } from '@/lib/repc'
 import { requireAuth } from '@/lib/auth/requireUser'
-import { getOrganizerSubscriptionPrice } from '@/lib/subscription'
 import { validateThemeConfig } from '@/lib/theme/validate'
 import { cleanupThemeAssets } from '@/lib/theme/assets'
 import { isPlainObject } from '@/lib/theme/utils'
@@ -143,50 +142,6 @@ export async function createHitpayCheckout(input: {
         redirect_url: hitpayRedirectUrl(
           `/runner/events/${registration.event_id}/payment`
         ),
-      }),
-    })
-
-    return {
-      ok: true,
-      checkoutUrl: result.checkout_url,
-      qrCode: result.qr_code ?? null,
-      providerRequestId: result.provider_request_id,
-    }
-  } catch (e) {
-    return checkoutErrorResult(e)
-  }
-}
-
-export async function createHitpaySubscriptionCheckout(
-): Promise<Exclude<HitpayCheckoutResult, { ok: true; alreadyPaid: true }>> {
-  try {
-    const { supabase, user } = await requireAuth()
-
-    const organizerId = user.app_metadata?.organizer_id
-    if (!organizerId) throw new Error('Organizer profile not found')
-
-    const { data: organizer, error } = await supabase
-      .from('organizers')
-      .select('id, name, contact_email')
-      .eq('id', organizerId)
-      .single()
-
-    if (error || !organizer) throw new Error('Organizer profile not found')
-
-    // Amount snapshot: the DB-configured price is read server-side —
-    // never taken from the caller (client-supplied money is untrusted).
-    const price = await getOrganizerSubscriptionPrice(supabase)
-
-    const result: DjangoCreatePayment = await fetchDjangoApi('/payments/create', {
-      method: 'POST',
-      body: JSON.stringify({
-        order_type: 'organizer_subscription',
-        organizer_id: organizer.id,
-        amount: price.amount,
-        email: organizer.contact_email ?? user.email,
-        name: organizer.name,
-        purpose: 'Organizer subscription',
-        redirect_url: hitpayRedirectUrl('/organizer/payment'),
       }),
     })
 

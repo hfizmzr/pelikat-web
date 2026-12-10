@@ -1,5 +1,5 @@
 import { statusLabel } from '@/components/ui/status-tag'
-import { ArrowRight, BadgeCheck, Settings, SlidersHorizontal, ToggleRight, TriangleAlert } from "lucide-react"
+import { ArrowRight, BadgeCheck, Settings, SlidersHorizontal, ToggleRight } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
 import { countAllRegistrationsForAdmin } from '@/lib/supabase/admin-counts'
 import Link from 'next/link'
@@ -9,17 +9,12 @@ import { HealthMonitor } from '@/components/admin/health-monitor'
 export default async function AdminDashboard() {
   const supabase = await createClient()
 
-  const now = new Date()
-  const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
-
   const [
     { count: organizersCount },
     { count: activeOrganizersCount },
     { count: eventsCount },
     registrationsCount,
-    { count: expiringSoonCount },
     { data: recentAuditLogs },
-    { data: expiringOrganizers },
     { data: recentOrganizers },
     { data: platformSettings },
   ] = await Promise.all([
@@ -33,28 +28,13 @@ export default async function AdminDashboard() {
     // service role behind a server-side admin check, like the admin API.
     countAllRegistrationsForAdmin(supabase),
     supabase
-      .from('organizers')
-      .select('id', { count: 'exact', head: true })
-      .eq('is_active', true)
-      .not('sub_expires_at', 'is', null)
-      .lte('sub_expires_at', sevenDaysFromNow.toISOString())
-      .gt('sub_expires_at', now.toISOString()),
-    supabase
       .from('audit_log')
       .select('*')
       .order('created_at', { ascending: false })
       .limit(8),
     supabase
       .from('organizers')
-      .select('name, slug, sub_expires_at')
-      .eq('is_active', true)
-      .not('sub_expires_at', 'is', null)
-      .lte('sub_expires_at', sevenDaysFromNow.toISOString())
-      .gt('sub_expires_at', now.toISOString())
-      .limit(5),
-    supabase
-      .from('organizers')
-      .select('id, name, slug, contact_email, is_active, sub_expires_at')
+      .select('id, name, slug, contact_email, is_active')
       .order('created_at', { ascending: false })
       .limit(5),
     supabase.from('platform_settings').select('*'),
@@ -118,37 +98,12 @@ export default async function AdminDashboard() {
         ))}
       </div>
 
-      {/* ── Expiring Subscriptions Alert ─────────────────────────────────── */}
-      {(expiringSoonCount ?? 0) > 0 && (
-        <div className="w-full rounded-xl border border-warning/30 bg-warning/5 p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <TriangleAlert className="size-[18px] text-warning" strokeWidth={1.75} />
-            <h3 className="font-medium text-foreground text-[15px]">
-              {expiringSoonCount} {expiringSoonCount === 1 ? 'subscription expires' : 'subscriptions expire'} within 7 days
-            </h3>
-          </div>
-          <div className="space-y-2">
-            {expiringOrganizers?.map((org) => (
-              <div key={org.slug} className="flex items-center justify-between rounded-lg bg-card border border-border/30 p-3">
-                <div>
-                  <p className="text-[13px] font-medium text-foreground font-inter">{org.name}</p>
-                  <p className="text-[11px] text-muted-foreground font-mono">@{org.slug}</p>
-                </div>
-                <span className="text-[12px] tabular-nums text-warning">
-                  Expires {new Date(org.sub_expires_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* ── Tenant Organizer Directory ───────────────────────────────────── */}
       <div className="w-full bg-card rounded-xl p-5 flex flex-col gap-4 border border-border">
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
           <div>
             <h2 className="font-medium text-[16px] text-foreground">Organizers</h2>
-            <p className="text-[13px] text-muted-foreground mt-0.5">Most recently added accounts and their subscription status</p>
+            <p className="text-[13px] text-muted-foreground mt-0.5">Most recently added accounts and their status</p>
           </div>
           <div className="flex items-center gap-2 w-full lg:w-auto">
             <Link
@@ -181,13 +136,7 @@ export default async function AdminDashboard() {
                 </tr>
               ) : (
                 recentOrganizers.map((org) => {
-                                    const initials = org.name.split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)
-                  const isExpiring = org.sub_expires_at
-                    ? new Date(org.sub_expires_at) <= sevenDaysFromNow
-                    : false
-                  const isExpired = org.sub_expires_at
-                    ? new Date(org.sub_expires_at) <= now
-                    : false
+                  const initials = org.name.split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)
 
                   return (
                     <tr key={org.id} className="hover:bg-card/40 transition-colors">
@@ -210,17 +159,7 @@ export default async function AdminDashboard() {
                         </div>
                       </td>
                       <td className="py-4 px-4 text-center">
-                        {isExpired ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-destructive/10 text-destructive text-[11px] font-medium inline-flex items-center gap-1.5 border border-destructive/30 dark:border-destructive/20">
-                            <span className="w-1.5 h-1.5 rounded-full bg-destructive" />
-                            Expired
-                          </span>
-                        ) : isExpiring ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-destructive/10 text-destructive text-[11px] font-medium inline-flex items-center gap-1.5 border border-destructive/30 dark:border-destructive/20">
-                            <span className="w-1.5 h-1.5 rounded-full bg-destructive" />
-                            Expiring
-                          </span>
-                        ) : org.is_active ? (
+                        {org.is_active ? (
                           <span className="px-2.5 py-0.5 rounded-full bg-success/10 text-success text-[11px] font-medium inline-flex items-center gap-1.5 border border-success/20">
                             <span className="w-1.5 h-1.5 rounded-full bg-success" />
                             Active
