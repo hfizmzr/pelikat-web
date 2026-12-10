@@ -256,24 +256,6 @@ describe('FR-37: saveMerchProduct — product create with variants', () => {
     expect(h.revalidated).toEqual(['/organizer/merch', '/organizer/mobile/merch'])
   })
 
-  it('allows creating universal merch without an eventId (defaults event_id to null)', async () => {
-    h.tables['merch_products'] = { insertSingle: { id: 'prod-univ' } }
-
-    const { saveMerchProduct } = await import('@/components/merch/actions')
-    const { eventId: _unused, ...withoutEvent } = productInput()
-    void _unused
-    const result = await saveMerchProduct(withoutEvent)
-
-    expect(result).toEqual({ ok: true, data: { id: 'prod-univ' } })
-    expect(h.inserts[0]).toEqual({
-      table: 'merch_products',
-      row: expect.objectContaining({
-        organizer_id: 'org-1',
-        event_id: null,
-      }),
-    })
-  })
-
   it('rejects invalid input before touching the database', async () => {
     const { saveMerchProduct } = await import('@/components/merch/actions')
 
@@ -409,24 +391,6 @@ describe('FR-38: stock edits + low-stock warning thresholds', () => {
     expect(h.revalidated).toEqual(['/organizer/merch', '/organizer/mobile/merch'])
   })
 
-  it('allows creating universal merch without an eventId (defaults event_id to null)', async () => {
-    h.tables['merch_products'] = { insertSingle: { id: 'prod-univ' } }
-
-    const { saveMerchProduct } = await import('@/components/merch/actions')
-    const { eventId: _unused, ...withoutEvent } = productInput()
-    void _unused
-    const result = await saveMerchProduct(withoutEvent)
-
-    expect(result).toEqual({ ok: true, data: { id: 'prod-univ' } })
-    expect(h.inserts[0]).toEqual({
-      table: 'merch_products',
-      row: expect.objectContaining({
-        organizer_id: 'org-1',
-        event_id: null,
-      }),
-    })
-  })
-
   it('surfaces an unknown variant instead of silently succeeding', async () => {
     h.tables['merch_variants'] = { updateRows: [] }
 
@@ -470,24 +434,6 @@ describe('FR-40: updateMerchOrderStatus — bulk merch_update_order_status(uuid[
       },
     ])
     expect(h.revalidated).toEqual(['/organizer/merch', '/organizer/mobile/merch'])
-  })
-
-  it('allows creating universal merch without an eventId (defaults event_id to null)', async () => {
-    h.tables['merch_products'] = { insertSingle: { id: 'prod-univ' } }
-
-    const { saveMerchProduct } = await import('@/components/merch/actions')
-    const { eventId: _unused, ...withoutEvent } = productInput()
-    void _unused
-    const result = await saveMerchProduct(withoutEvent)
-
-    expect(result).toEqual({ ok: true, data: { id: 'prod-univ' } })
-    expect(h.inserts[0]).toEqual({
-      table: 'merch_products',
-      row: expect.objectContaining({
-        organizer_id: 'org-1',
-        event_id: null,
-      }),
-    })
   })
 
   it('surfaces RPC rejections (e.g. unsupported status) to the organizer', async () => {
@@ -608,7 +554,7 @@ describe('FR-41: getMerchHubData — sales summary aggregation', () => {
     h.safeProfiles = { r1: { full_name: 'Abu Runner' } }
 
     const { getMerchHubData } = await import('@/components/merch/queries')
-    const hub = await getMerchHubData(makeClient() as never, 'org-1')
+    const hub = await getMerchHubData(makeClient() as never, 'evt-1')
 
     expect(hub.paidOrders).toBe(3) // confirmed + ready + collected; pending/cancelled excluded
     expect(hub.pendingOrders).toBe(1)
@@ -640,33 +586,8 @@ describe('FR-41: getMerchHubData — sales summary aggregation', () => {
     h.tables = { ...rows, merch_product_sales: { rows: [], error: { message: 'view missing' } } }
 
     const { getMerchHubData } = await import('@/components/merch/queries')
-    const hub = await getMerchHubData(makeClient() as never, 'org-1')
+    const hub = await getMerchHubData(makeClient() as never, 'evt-1')
 
     expect(hub.error).toEqual({ message: 'view missing' })
-  })
-
-  it('renders universal merch cards without eventId or product image', async () => {
-    const { ProductGrid } = await import('@/components/merch/product-grid')
-    render(
-      <ProductGrid
-        organizerId="org-1"
-        products={[
-          {
-            id: 'prod-univ-1',
-            event_id: null,
-            name: 'Universal Insulated Flask',
-            description: 'No photo required',
-            price: 38,
-            is_active: true,
-            image_path: null,
-            low_stock_threshold: 5,
-            platform_fee_pct: null,
-            merch_variants: [{ id: 'v-univ-1', size: null, color: 'Teal', stock: 18 }],
-          },
-        ]}
-      />
-    )
-    expect(screen.getByText('Universal Insulated Flask')).toBeInTheDocument()
-    expect(screen.getByText('Teal · 18')).toBeInTheDocument()
   })
 })

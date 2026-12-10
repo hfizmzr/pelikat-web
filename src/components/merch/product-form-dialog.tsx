@@ -39,7 +39,7 @@ type VariantRow = {
 }
 
 type ProductFormDialogProps = {
-  eventId?: string | null
+  eventId: string
   organizerId: string
   product?: MerchProduct
   trigger: React.ReactNode
@@ -163,7 +163,7 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
 
       if (imageFile) {
         const ext = imageFile.name.split('.').pop()?.toLowerCase() || 'jpg'
-        uploadedPath = `${organizerId}/${eventId ?? 'universal'}/${crypto.randomUUID()}.${ext}`
+        uploadedPath = `${organizerId}/${eventId}/${crypto.randomUUID()}.${ext}`
         const { error: uploadError } = await supabase.storage
           .from(MERCH_IMAGE_BUCKET)
           .upload(uploadedPath, imageFile, { contentType: imageFile.type })
@@ -176,7 +176,7 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
 
       const result = await saveMerchProduct({
         id: product?.id,
-        eventId: eventId ?? null,
+        eventId,
         name: String(formData.get('name') ?? ''),
         description: String(formData.get('description') ?? ''),
         price: Number.parseFloat(String(formData.get('price') || '0')),
@@ -206,7 +206,7 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edit product' : 'Create product'}</DialogTitle>
           <DialogDescription>
-            Runners see active products in the Pelikat merch store. Fields marked * are required.
+            Runners see active products in the event merch store. Fields marked * are required.
           </DialogDescription>
         </DialogHeader>
 

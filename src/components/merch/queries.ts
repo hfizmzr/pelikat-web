@@ -10,27 +10,57 @@ import {
   type MerchProductSales,
 } from '@/lib/merch'
 
-export async function getMerchHubData(supabase: SupabaseClient, organizerId: string) {
+export type MerchEventOption = {
+  id: string
+  name: string
+  event_date: string
+  status: string | null
+}
+
+export async function getOrganizerMerchEvents(supabase: SupabaseClient, organizerId: string) {
+  const { data } = await supabase
+    .from('events')
+    .select('id, name, event_date, status')
+    .eq('organizer_id', organizerId)
+    .order('event_date', { ascending: false })
+
+  return (data ?? []) as MerchEventOption[]
+}
+
+// Default to the next upcoming published event, else the most recent one
+export function pickDefaultEvent(events: MerchEventOption[], requestedId?: string) {
+  if (requestedId) {
+    const requested = events.find((e) => e.id === requestedId)
+    if (requested) return requested
+  }
+  const today = new Date().toISOString().slice(0, 10)
+  const upcoming = events
+    .filter((e) => e.status === 'published' && e.event_date >= today)
+    .sort((a, b) => a.event_date.localeCompare(b.event_date))
+  return upcoming[0] ?? events[0] ?? null
+}
+
+export async function getMerchHubData(supabase: SupabaseClient, eventId: string) {
   const [productsRes, ordersRes, salesRes, registrationsRes] = await Promise.all([
     supabase
       .from('merch_products')
       .select(
         'id, event_id, name, description, price, is_active, image_path, low_stock_threshold, platform_fee_pct, merch_variants(id, size, color, stock)'
       )
-      .eq('organizer_id', organizerId)
+      .eq('event_id', eventId)
       .order('created_at', { ascending: true }),
     supabase
       .from('merch_orders')
       .select(
         'id, order_number, status, total_amount, created_at, ready_at, collected_at, runner_id, merch_order_items(quantity, unit_price, merch_variants(size, color, merch_products(name)))'
       )
-      .eq('organizer_id', organizerId)
+      .eq('event_id', eventId)
       .order('created_at', { ascending: false }),
     supabase
       .from('merch_product_sales')
       .select('product_id, name, items_sold, revenue')
-      .eq('organizer_id', organizerId),
-    supabase.from('registrations').select('runner_id, bib_number').eq('organizer_id', organizerId),
+      .eq('event_id', eventId),
+    supabase.from('registrations').select('runner_id, bib_number').eq('event_id', eventId),
   ])
 
   const products = ((productsRes.data ?? []) as unknown as MerchProduct[]).map((p) => ({

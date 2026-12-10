@@ -1,45 +1,60 @@
 import { Package, ShoppingBag, TriangleAlert } from "lucide-react"
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { MerchEventPicker } from '@/components/merch/event-picker'
 import { OrderTable } from '@/components/merch/order-table'
-import { getMerchHubData } from '@/components/merch/queries'
+import { getMerchHubData, getOrganizerMerchEvents, pickDefaultEvent } from '@/components/merch/queries'
 import { formatRM, stockLevel, variantLabel } from '@/lib/merch'
 
-function MobileHeader({ alerts }: { alerts?: number }) {
+function MobileHeader({ subtitle, alerts }: { subtitle?: string; alerts?: number }) {
   return (
     <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border/40 px-5 pt-safe">
       <div className="h-14 flex items-center justify-between">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-[16px] font-medium text-foreground">Merch</span>
-          {alerts ? (
-            <span className="px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-warning/20 text-warning">
-              {alerts} low stock
-            </span>
-          ) : null}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[16px] font-medium text-foreground">Merch</span>
+            {alerts ? (
+              <span className="px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-warning/20 text-warning">
+                {alerts} low stock
+              </span>
+            ) : null}
+          </div>
+          {subtitle && <span className="block text-[11px] text-muted-foreground truncate max-w-[220px]">{subtitle}</span>}
         </div>
       </div>
     </header>
   )
 }
 
-export default async function OrganizerMobileMerchPage() {
-  const supabase = await createClient()
+export default async function OrganizerMobileMerchPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ event?: string }>
+}) {
+  const [params, supabase] = await Promise.all([searchParams, createClient()])
   const { data: { user } } = await supabase.auth.getUser()
   const organizerId = user?.app_metadata?.organizer_id as string | undefined
 
-  if (!organizerId) {
+  const events = organizerId ? await getOrganizerMerchEvents(supabase, organizerId) : []
+  const event = pickDefaultEvent(events, params.event)
+
+  if (!organizerId || !event) {
     return (
       <div className="flex flex-col min-h-dvh bg-background">
         <MobileHeader />
         <div className="flex flex-col items-center justify-center flex-1 py-16 text-muted-foreground">
           <ShoppingBag className="size-[48px] mb-3" />
-          <p className="text-[14px] font-medium">Organizer account required</p>
-          <p className="text-[12px] mt-1">Sign in as an organizer to view merch orders</p>
+          <p className="text-[14px] font-medium">No events yet</p>
+          <p className="text-[12px] mt-1">Create an event to sell merchandise</p>
+          <Link href="/organizer/mobile/events" className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium">
+            View events
+          </Link>
         </div>
       </div>
     )
   }
 
-  const { products, orders, sales } = await getMerchHubData(supabase, organizerId)
+  const { products, orders, sales } = await getMerchHubData(supabase, event.id)
 
   const lowStock = products.flatMap((p) =>
     p.merch_variants
@@ -52,9 +67,11 @@ export default async function OrganizerMobileMerchPage() {
 
   return (
     <div className="flex flex-col w-full bg-background min-h-dvh">
-      <MobileHeader alerts={lowStock.length} />
+      <MobileHeader subtitle={event.name} alerts={lowStock.length} />
 
       <div className="flex flex-col px-4 py-4 space-y-5">
+        {events.length > 1 && <MerchEventPicker events={events} value={event.id} />}
+
         {/* Summary */}
         <div className="grid grid-cols-3 gap-2">
           {[
@@ -98,7 +115,10 @@ export default async function OrganizerMobileMerchPage() {
             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
               <Package className="size-[48px] mb-3" />
               <p className="text-[14px] font-medium">No merchandise yet</p>
-              <p className="text-[12px] mt-1">Add products from the web organizer console</p>
+              <p className="text-[12px] mt-1">Add products from the full organizer view</p>
+              <Link href="/organizer/merch" className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium">
+                Manage merch
+              </Link>
             </div>
           ) : (
             <OrderTable orders={orders} />

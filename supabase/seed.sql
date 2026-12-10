@@ -14,7 +14,7 @@
 --   audit/event UPDATE noise already covered in SEED.md §5).
 --
 -- HOW TO RUN
---   Automatic:  `supabase db reset`  (runs migrations 001–098, then this file)
+--   Automatic:  `supabase db reset`  (runs migrations 001–097, then this file)
 --   Manual:     psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
 --                 -f supabase/seed.sql
 --
@@ -40,7 +40,7 @@
 --     `deactivate-expired-organizers` was unscheduled in migration 096.
 --
 -- KNOWN GAPS (no schema exists — NOT faked here)
---   • Promo codes / vouchers: no table anywhere in migrations 001–098.
+--   • Promo codes / vouchers: no table anywhere in migrations 001–097.
 --   • Official PHYSICAL race results: only `events.results_published` (gate)
 --     exists; no results table. Physical "results" are represented by
 --     registrations + bibs + check-ins; virtual results come from the
@@ -891,46 +891,32 @@ on conflict (event_id, size) do update
       organizer_id = excluded.organizer_id;
 
 -- ════════════════════════════════════════════════════════════════════════════
--- §10 MERCH PRODUCTS  (universal marketplace merch — event_id NULL, no image)
+-- §10 MERCH PRODUCTS  (E1 physical + E6 virtual — merch on both event types, no image)
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.merch_products
   (id, event_id, organizer_id, name, description, price, is_active, image_path, low_stock_threshold,
    platform_fee_pct, order_deadline, created_at)
 values
-  ('d0e5e000-0000-4000-8000-0000000000ad', null, 'd0e5e000-0000-4000-8000-000000000011',
-   'KL City Runners Official Finisher Tee', 'Cotton finisher tee with glow-print club logo.', 45.00, true,
+  ('d0e5e000-0000-4000-8000-0000000000ad', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
+   'KL Night Run Finisher Tee', 'Cotton finisher tee with glow-print logo.', 45.00, true,
    null, 5, null, now() - interval '5 days', now() - interval '80 days'),
-  ('d0e5e000-0000-4000-8000-0000000000ae', null, 'd0e5e000-0000-4000-8000-000000000011',
-   'KL City Runners Race Singlet', 'Lightweight breathable club race singlet.', 55.00, true,
+  ('d0e5e000-0000-4000-8000-0000000000ae', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
+   'Night Run Singlet', 'Lightweight race singlet.', 55.00, true,
    null, 5, 8.00, now() - interval '5 days', now() - interval '80 days'),
-  ('d0e5e000-0000-4000-8000-0000000000af', null, 'd0e5e000-0000-4000-8000-000000000011',
-   'Custom Medal Engraving Voucher', 'Personalised laser engraving voucher for any Pelikat finisher medal (one SKU, no size/colour).', 15.00, true,
+  ('d0e5e000-0000-4000-8000-0000000000af', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
+   'Finisher Medal Engraving', 'Personalised laser engraving on your finisher medal (one SKU, no size/colour).', 15.00, true,
    null, 10, null, now() - interval '5 days', now() - interval '80 days'),
-  ('d0e5e000-0000-4000-8000-0000000000b0', null, 'd0e5e000-0000-4000-8000-000000000012',
-   'Penang Pacers Dri-Fit Finisher Tee', 'Heather-grey dri-fit running tee.', 40.00, true,
+  ('d0e5e000-0000-4000-8000-0000000000b0', 'd0e5e000-0000-4000-8000-000000000026', 'd0e5e000-0000-4000-8000-000000000012',
+   'Virtual 21K Finisher Tee', 'Heather-grey finisher tee for the virtual challenge.', 40.00, true,
    null, 5, null, now() + interval '14 days', now() - interval '33 days'),
-  ('d0e5e000-0000-4000-8000-0000000000b1', null, 'd0e5e000-0000-4000-8000-000000000012',
-   'Penang Pacers Breathable Run Cap', 'Breathable running cap (one size).', 25.00, true,
-   null, 5, null, now() + interval '14 days', now() - interval '33 days'),
-  ('d0e5e000-0000-4000-8000-0000000000d1', null, 'd0e5e000-0000-4000-8000-000000000011',
-   'KL City Runners Insulated Flask 500ml', 'BPA-free soft running flask with bite valve.', 38.00, true,
-   null, 5, null, now() + interval '21 days', now() - interval '15 days'),
-  ('d0e5e000-0000-4000-8000-0000000000d2', null, 'd0e5e000-0000-4000-8000-000000000011',
-   'KL City Runners Performance Crew Socks', 'Anti-blister breathable running socks.', 22.00, true,
-   null, 5, null, now() + interval '30 days', now() - interval '10 days'),
-  ('d0e5e000-0000-4000-8000-0000000000d3', null, 'd0e5e000-0000-4000-8000-000000000012',
-   'Penang Pacers Hydration Waist Belt', 'Bounce-free waist belt with dual 250ml pockets.', 65.00, true,
-   null, 5, 7.00, now() + interval '25 days', now() - interval '12 days')
-on conflict (id) do update set
-  event_id       = excluded.event_id,
-  name           = excluded.name,
-  description    = excluded.description,
-  image_path     = excluded.image_path,
-  order_deadline = excluded.order_deadline;
+  ('d0e5e000-0000-4000-8000-0000000000b1', 'd0e5e000-0000-4000-8000-000000000026', 'd0e5e000-0000-4000-8000-000000000012',
+   'Run Cap', 'Breathable running cap (one size).', 25.00, true,
+   null, 5, null, now() + interval '14 days', now() - interval '33 days')
+on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- §11 MERCH VARIANTS  (★ (product_id, coalesce(size,''), coalesce(color,'')))
---      stock states: healthy / LOW below threshold (S=3, L=2, Black=4, Navy=3) / SOLD OUT (0)
+--      stock states: healthy / LOW below threshold (S=3, L=2) / SOLD OUT (0)
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.merch_variants (id, product_id, size, color, stock)
 values
@@ -944,13 +930,7 @@ values
   ('d0e5e000-0000-4000-8000-0000000000b9', 'd0e5e000-0000-4000-8000-0000000000b0', 'L',   'Grey',  2),    -- LOW
   ('d0e5e000-0000-4000-8000-0000000000ba', 'd0e5e000-0000-4000-8000-0000000000b0', 'XXL', 'Grey',  7),
   ('d0e5e000-0000-4000-8000-0000000000bb', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Black', 12),   -- one-size (size NULL)
-  ('d0e5e000-0000-4000-8000-0000000000c0', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Red',   0),    -- SOLD OUT
-  ('d0e5e000-0000-4000-8000-0000000000d4', 'd0e5e000-0000-4000-8000-0000000000d1', null,  'Teal',  18),
-  ('d0e5e000-0000-4000-8000-0000000000d5', 'd0e5e000-0000-4000-8000-0000000000d1', null,  'Black', 4),    -- LOW
-  ('d0e5e000-0000-4000-8000-0000000000d6', 'd0e5e000-0000-4000-8000-0000000000d2', 'S-M', 'White', 24),
-  ('d0e5e000-0000-4000-8000-0000000000d7', 'd0e5e000-0000-4000-8000-0000000000d2', 'L-XL','Black', 15),
-  ('d0e5e000-0000-4000-8000-0000000000d8', 'd0e5e000-0000-4000-8000-0000000000d3', 'One size', 'Charcoal', 14),
-  ('d0e5e000-0000-4000-8000-0000000000d9', 'd0e5e000-0000-4000-8000-0000000000d3', 'One size', 'Navy',     3)   -- LOW
+  ('d0e5e000-0000-4000-8000-0000000000c0', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Red',   0)     -- SOLD OUT
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -965,27 +945,27 @@ insert into public.merch_orders
    payment_ref, payment_method, expires_at, paid_at, ready_at, collected_at,
    cancelled_at, cancel_reason, created_at, updated_at)
 values
-  -- Universal merch orders (org1)
-  ('d0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-000000000051', 'd0e5e000-0000-4000-8000-000000000011', null,
+  -- E1 (org1)
+  ('d0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-000000000051', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000021',
    60.00, 'collected', 'PM-SEED001', 'seed-merch-pay-001', 'fpx', null,
    now() - interval '42 days', now() - interval '41 days', now() - interval '39 days', null, null, now() - interval '42 days', now() - interval '39 days'),
-  ('d0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-000000000052', 'd0e5e000-0000-4000-8000-000000000011', null,
+  ('d0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-000000000052', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000021',
    55.00, 'ready', 'PM-SEED002', 'seed-merch-pay-002', 'card', null,
    now() - interval '40 days', now() - interval '40 days', now() - interval '10 days', null, null, now() - interval '40 days', now() - interval '10 days'),
-  ('d0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000011', null,
+  ('d0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000021',
    15.00, 'confirmed', 'PM-SEED003', 'seed-merch-pay-003', 'fpx', null,
    now() - interval '8 days', now() - interval '8 days', null, null, null, now() - interval '8 days', now() - interval '8 days'),
-  ('d0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000011', null,
+  ('d0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000021',
    45.00, 'cancelled', 'PM-SEED004', null, null, null,
    null, null, null, now() - interval '7 days', 'cancelled_by_runner', now() - interval '8 days', now() - interval '7 days'),
-  -- Universal merch orders (org2)
-  ('d0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-000000000055', 'd0e5e000-0000-4000-8000-000000000012', null,
+  -- E6 (org2)
+  ('d0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-000000000055', 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000026',
    25.00, 'pending', 'PM-SEED005', null, 'fpx', now() + interval '15 minutes',
    null, null, null, null, null, now() - interval '5 minutes', now() - interval '5 minutes'),
-  ('d0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-000000000058', 'd0e5e000-0000-4000-8000-000000000012', null,
+  ('d0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-000000000058', 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000026',
    40.00, 'pending', 'PM-SEED006', null, null, null,
    null, null, null, null, null, now() - interval '2 days', now() - interval '2 days'),
-  ('d0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-000000000059', 'd0e5e000-0000-4000-8000-000000000012', null,
+  ('d0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-000000000059', 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000026',
    80.00, 'cancelled', 'PM-SEED007', null, null, null,
    null, null, null, now() - interval '1 day', 'expired', now() - interval '2 days', now() - interval '1 day')
 on conflict do nothing;
@@ -997,14 +977,14 @@ on conflict do nothing;
 insert into public.merch_order_items
   (id, order_id, variant_id, quantity, unit_price, product_name, variant_label)
 values
-  ('d0e5e000-0000-4000-8000-0000000000c4', 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-0000000000b2', 1, 45.00, 'KL City Runners Official Finisher Tee', 'M / Navy'),
-  ('d0e5e000-0000-4000-8000-0000000000c5', 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-0000000000b7', 1, 15.00, 'Custom Medal Engraving Voucher', 'One size'),
-  ('d0e5e000-0000-4000-8000-0000000000c6', 'd0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-0000000000b6', 1, 55.00, 'KL City Runners Race Singlet', 'S / Pink'),
-  ('d0e5e000-0000-4000-8000-0000000000c7', 'd0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-0000000000b7', 1, 15.00, 'Custom Medal Engraving Voucher', 'One size'),
-  ('d0e5e000-0000-4000-8000-0000000000c8', 'd0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-0000000000b7', 3, 15.00, 'Custom Medal Engraving Voucher', 'One size'),
-  ('d0e5e000-0000-4000-8000-0000000000c9', 'd0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-0000000000bb', 1, 25.00, 'Penang Pacers Breathable Run Cap', 'One size'),
-  ('d0e5e000-0000-4000-8000-0000000000ca', 'd0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-0000000000b8', 1, 40.00, 'Penang Pacers Dri-Fit Finisher Tee', 'M / Grey'),
-  ('d0e5e000-0000-4000-8000-0000000000cb', 'd0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-0000000000b9', 2, 40.00, 'Penang Pacers Dri-Fit Finisher Tee', 'L / Grey')
+  ('d0e5e000-0000-4000-8000-0000000000c4', 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-0000000000b2', 1, 45.00, 'KL Night Run Finisher Tee', 'M / Navy'),
+  ('d0e5e000-0000-4000-8000-0000000000c5', 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-0000000000b7', 1, 15.00, 'Finisher Medal Engraving', 'One size'),
+  ('d0e5e000-0000-4000-8000-0000000000c6', 'd0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-0000000000b6', 1, 55.00, 'Night Run Singlet', 'S / Pink'),
+  ('d0e5e000-0000-4000-8000-0000000000c7', 'd0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-0000000000b7', 1, 15.00, 'Finisher Medal Engraving', 'One size'),
+  ('d0e5e000-0000-4000-8000-0000000000c8', 'd0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-0000000000b7', 3, 15.00, 'Finisher Medal Engraving', 'One size'),
+  ('d0e5e000-0000-4000-8000-0000000000c9', 'd0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-0000000000bb', 1, 25.00, 'Run Cap', 'One size'),
+  ('d0e5e000-0000-4000-8000-0000000000ca', 'd0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-0000000000b8', 1, 40.00, 'Virtual 21K Finisher Tee', 'M / Grey'),
+  ('d0e5e000-0000-4000-8000-0000000000cb', 'd0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-0000000000b9', 2, 40.00, 'Virtual 21K Finisher Tee', 'L / Grey')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1378,7 +1358,7 @@ values
    jsonb_build_object('status', 'collected', 'order_ids', jsonb_build_array('d0e5e000-0000-4000-8000-0000000000bc')), now() - interval '39 days'),
   ('d0e5e000-0000-4000-8000-10000000000c', 'd0e5e000-0000-4000-8000-0000000000c3', 'runner3@pelikat.test', 'Tan Wei Ming',
    'merch.checkout', 'd0e5e000-0000-4000-8000-0000000000be',
-   jsonb_build_object('order_number', 'PM-SEED003', 'event_id', null, 'total', 15.00, 'payment_method', 'fpx'), now() - interval '8 days'),
+   jsonb_build_object('order_number', 'PM-SEED003', 'event_id', 'd0e5e000-0000-4000-8000-000000000021', 'total', 15.00, 'payment_method', 'fpx'), now() - interval '8 days'),
   ('d0e5e000-0000-4000-8000-10000000000d', 'd0e5e000-0000-4000-8000-0000000000c1', 'runner1@pelikat.test', 'Adam Faizal bin Harun',
    'payment_confirmed', 'd0e5e000-0000-4000-8000-00000000006a',
    jsonb_build_object('event_id', 'd0e5e000-0000-4000-8000-000000000023', 'bib_number', 'PH21-001'), now() - interval '18 days'),

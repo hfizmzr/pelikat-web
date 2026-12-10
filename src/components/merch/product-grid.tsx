@@ -34,7 +34,7 @@ const LEVEL_CHIP: Record<StockLevel, string> = {
 
 type ProductGridProps = {
   products: MerchProduct[]
-  eventId?: string | null
+  eventId: string
   organizerId: string
   defaultMerchFeePct?: number
 }
@@ -67,7 +67,7 @@ function ProductCard({
   defaultMerchFeePct,
 }: {
   product: MerchProduct
-  eventId?: string | null
+  eventId: string
   organizerId: string
   defaultMerchFeePct: number
 }) {
