@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/requireRole'
+import { COMMISSION_SETTING_KEYS, parseFeePct } from '@/lib/admin/commissions'
 import { NextResponse } from 'next/server'
 
 export async function GET() {
@@ -117,6 +118,39 @@ export async function PATCH(request: Request) {
         // updated means an unknown key (upsert is not an option: RLS
         // grants only SELECT + UPDATE — migration 073 — so an INSERT
         // would always be denied).
+        return NextResponse.json(
+          { success: false, error: `Unknown setting key: ${key}` },
+          { status: 404 }
+        )
+      }
+    } else if (COMMISSION_SETTING_KEYS.has(key)) {
+      const parsed = parseFeePct(value, { allowNull: false })
+      if (!parsed.ok) {
+        return NextResponse.json(
+          { success: false, error: parsed.error },
+          { status: 400 }
+        )
+      }
+
+      const { error, count } = await supabase
+        .from('platform_settings')
+        .update(
+          {
+            value: parsed.value,
+            updated_by: user.user.id,
+          },
+          { count: 'exact' }
+        )
+        .eq('key', key)
+
+      if (error) {
+        return NextResponse.json(
+          { success: false, error: error.message },
+          { status: 500 }
+        )
+      }
+
+      if (!count) {
         return NextResponse.json(
           { success: false, error: `Unknown setting key: ${key}` },
           { status: 404 }

@@ -1,0 +1,221 @@
+import { NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/lib/supabase/service-role'
+import { rowsToCsv } from '@/lib/utils'
+import { isValidUuid, requireAdmin } from '@/lib/admin/commissions'
+
+const VALID_STATUSES = new Set(['ready', 'processing', 'disbursed', 'failed'])
+
+type BatchRow = {
+  id: string
+  organizer_id: string
+  scope_type: 'event_registration' | 'merch_deadline' | 'photo_sales' | 'combined'
+  event_id: string | null
+  period_closed_at: string
+  gross_total: number | string
+  fee_total: number | string
+  net_payout: number | string
+  status: 'ready' | 'processing' | 'disbursed' | 'failed'
+  disbursed_at: string | null
+  disbursed_by: string | null
+  transfer_reference: string | null
+  notes: string | null
+  created_at: string
+  organizers: Record<string, unknown> | Record<string, unknown>[] | null
+  events: { id: string; name: string } | { id: string; name: string }[] | null
+  payout_items: { id: string }[] | null
+}
+
+function firstRel<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null
+  return Array.isArray(value) ? value[0] ?? null : value
+}
+
+function serializeBatch(row: BatchRow) {
+  const org = firstRel(row.organizers)
+  const ev = firstRel(row.events)
+  return {
+    id: row.id,
+    organizerId: row.organizer_id,
+    organizerName: typeof org?.name === 'string' ? org.name : 'Unknown organizer',
+    organizerEmail: typeof org?.contact_email === 'string' ? org.contact_email : null,
+    bankName: typeof org?.bank_name === 'string' ? org.bank_name : null,
+    bankAccountHolder:
+      typeof org?.bank_account_holder === 'string' ? org.bank_account_holder : null,
+    scopeType: row.scope_type,
+    eventId: row.event_id,
+    eventName: ev?.name ?? null,
+    periodClosedAt: row.period_closed_at,
+    grossTotal: Number(row.gross_total ?? 0),
+    feeTotal: Number(row.fee_total ?? 0),
+    netPayout: Number(row.net_payout ?? 0),
+    status: row.status,
+    disbursedAt: row.disbursed_at,
+    disbursedBy: row.disbursed_by,
+    transferReference: row.transfer_reference,
+    notes: row.notes,
+    createdAt: row.created_at,
+    itemCount: Array.isArray(row.payout_items) ? row.payout_items.length : 0,
+  }
+}
+
+async function fetchBatches(options: { status?: string | null; batchIds?: string[] }) {
+  let query = supabaseAdmin
+    .from('payout_batches')
+    .select(`
+      id,
+      organizer_id,
+      scope_type,
+      event_id,
+      period_closed_at,
+      gross_total,
+      fee_total,
+      net_payout,
+      status,
+      disbursed_at,
+      disbursed_by,
+      transfer_reference,
+      notes,
+      created_at,
+      organizers:organizer_id (*),
+      events:event_id (id, name),
+      payout_items (id)
+    `)
+    .order('created_at', { ascending: false })
+
+  if (options.status && options.status !== 'all') {
+    query = query.eq('status', options.status)
+  }
+  if (options.batchIds && options.batchIds.length > 0) {
+    query = query.in('id', options.batchIds)
+  }
+
+  return query
+}
+
+function buildPayoutCsvResponse(rows: BatchRow[]) {
+  const headers = [
+    'Batch ID',
+    'Organizer',
+    'Contact Email',
+    'Bank Name',
+    'Bank Account Holder',
+    'Scope',
+    'Event',
+    'Period Closed At',
+    'Gross Total (RM)',
+    'Fee Total (RM)',
+    'Net Payout (RM)',
+    'Status',
+    'Transfer Reference',
+  ]
+  const dataRows = rows.map((row) => {
+    const batch = serializeBatch(row)
+    return [
+      batch.id,
+      batch.organizerName,
+      batch.organizerEmail ?? '',
+      batch.bankName ?? '',
+      batch.bankAccountHolder ?? '',
+      batch.scopeType,
+      batch.eventName ?? batch.eventId ?? '',
+      batch.periodClosedAt,
+      Number(batch.grossTotal.toFixed(2)),
+      Number(batch.feeTotal.toFixed(2)),
+      Number(batch.netPayout.toFixed(2)),
+      batch.status,
+      batch.transferReference ?? '',
+    ]
+  })
+  const csv = rowsToCsv(headers, dataRows)
+  const dateTag = new Date().toISOString().slice(0, 10)
+  return new Response(csv, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="pelikat-payouts-${dateTag}.csv"`,
+    },
+  })
+}
+
+export async function GET(request: Request) {
+  const gate = await requireAdmin()
+  if (gate.error) return gate.error
+
+  const { searchParams } = new URL(request.url)
+  const format = searchParams.get('format')
+  const rawStatus = searchParams.get('status')
+  const status = rawStatus ?? (format === 'csv' ? 'ready' : 'all')
+
+  if (status !== 'all' && !VALID_STATUSES.has(status)) {
+    return NextResponse.json({ success: false, error: 'Invalid payout status filter' }, { status: 400 })
+  }
+
+  const { data, error } = await fetchBatches({ status })
+  if (error) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+  }
+
+  const rows = (data ?? []) as unknown as BatchRow[]
+  if (format === 'csv') {
+    return buildPayoutCsvResponse(rows)
+  }
+
+  return NextResponse.json({
+    success: true,
+    batches: rows.map(serializeBatch),
+  })
+}
+
+export async function POST(request: Request) {
+  const gate = await requireAdmin()
+  if (gate.error) return gate.error
+
+  const body = await request.json().catch(() => ({}))
+  const action = typeof body?.action === 'string' ? body.action : 'generate'
+
+  if (action === 'export_csv') {
+    const status = typeof body?.status === 'string' ? body.status : 'ready'
+    if (status !== 'all' && !VALID_STATUSES.has(status)) {
+      return NextResponse.json({ success: false, error: 'Invalid payout status filter' }, { status: 400 })
+    }
+    const rawIds = Array.isArray(body?.batchIds) ? body.batchIds : undefined
+    if (rawIds && !rawIds.every((id: unknown) => isValidUuid(id))) {
+      return NextResponse.json({ success: false, error: 'Invalid batchIds' }, { status: 400 })
+    }
+    const { data, error } = await fetchBatches({ status, batchIds: rawIds })
+    if (error) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+    }
+    return buildPayoutCsvResponse((data ?? []) as unknown as BatchRow[])
+  }
+
+  if (action !== 'generate') {
+    return NextResponse.json(
+      { success: false, error: "action must be 'generate' or 'export_csv'" },
+      { status: 400 }
+    )
+  }
+
+  const { data: created, error: rpcError } = await supabaseAdmin.rpc('generate_ready_payouts')
+  if (rpcError) {
+    return NextResponse.json({ success: false, error: rpcError.message }, { status: 500 })
+  }
+
+  const createdRows = Array.isArray(created) ? created : created ? [created] : []
+  const createdIds = createdRows.map((b: { id: string }) => b.id).filter(Boolean)
+
+  if (createdIds.length === 0) {
+    return NextResponse.json({ success: true, createdCount: 0, batches: [] })
+  }
+
+  const { data: hydrated, error: hydrateError } = await fetchBatches({ batchIds: createdIds })
+  if (hydrateError) {
+    return NextResponse.json({ success: false, error: hydrateError.message }, { status: 500 })
+  }
+
+  return NextResponse.json({
+    success: true,
+    createdCount: createdIds.length,
+    batches: ((hydrated ?? []) as unknown as BatchRow[]).map(serializeBatch),
+  })
+}

@@ -1,0 +1,377 @@
+// Covers: Track 2 Admin API routes auth, validation, CSV formula safety, audit & Resend fallback
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+const { createClient, supabaseAdmin, logAudit } = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  supabaseAdmin: { from: vi.fn(), rpc: vi.fn() },
+  logAudit: vi.fn(async () => ({ error: null })),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({ createClient }))
+vi.mock('@/lib/supabase/service-role', () => ({ supabaseAdmin }))
+vi.mock('@/lib/audit', () => ({ logAudit }))
+
+const ADMIN_USER = { id: '11111111-1111-1111-1111-111111111111', app_metadata: { role: 'admin' } }
+const RUNNER_USER = { id: '22222222-2222-2222-2222-222222222222', app_metadata: { role: 'runner' } }
+const EVENT_ID = '33333333-3333-3333-3333-333333333333'
+const BATCH_ID = '44444444-4444-4444-4444-444444444444'
+const ORG_ID = '55555555-5555-5555-5555-555555555555'
+
+const settingsEq = vi.fn(async () => ({ error: null, count: 1 }))
+const settingsUpdate = vi.fn(() => ({ eq: settingsEq }))
+const mockSsrSupabase = {
+  auth: { getUser: vi.fn() },
+  from: vi.fn(() => ({ update: settingsUpdate })),
+}
+
+import { PATCH as settingsPATCH } from '@/app/api/admin/settings/route'
+import { GET as billingGET } from '@/app/api/admin/billing/route'
+import { GET as commissionsGET, PATCH as commissionsPATCH } from '@/app/api/admin/commissions/route'
+import { GET as payoutsGET, POST as payoutsPOST } from '@/app/api/admin/payouts/route'
+import { POST as disbursePOST } from '@/app/api/admin/payouts/[id]/disburse/route'
+
+function chain(result: unknown) {
+  const promise = Promise.resolve(result)
+  const proxy: Record<string, unknown> = {}
+  for (const m of ['select', 'eq', 'in', 'order', 'limit', 'update']) {
+    proxy[m] = vi.fn(() => proxy)
+  }
+  proxy.maybeSingle = vi.fn(async () => result)
+  proxy.then = promise.then.bind(promise)
+  return proxy
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  createClient.mockResolvedValue(mockSsrSupabase)
+  mockSsrSupabase.auth.getUser.mockResolvedValue({ data: { user: ADMIN_USER } })
+})
+
+afterEach(() => {
+  delete process.env.RESEND_API_KEY
+  delete process.env.EMAILS_DISABLED
+  vi.unstubAllGlobals()
+})
+
+describe('Security & Validation: /api/admin/settings commission pct keys', () => {
+  it('validates 0..100 and rounds to 2dp', async () => {
+    const res = await settingsPATCH(
+      new Request('http://localhost/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          settings: { default_registration_fee_pct: 6.789, default_photo_fee_pct: 12 },
+        }),
+      })
+    )
+    expect(res.status).toBe(200)
+    expect(settingsUpdate.mock.calls[0][0].value).toBe(6.79)
+    expect(settingsUpdate.mock.calls[1][0].value).toBe(12)
+  })
+
+  it('rejects out-of-range or non-numeric commission percentages', async () => {
+    for (const bad of [-1, 100.5, 'abc', true, null]) {
+      const res = await settingsPATCH(
+        new Request('http://localhost/api/admin/settings', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ settings: { default_merch_fee_pct: bad } }),
+        })
+      )
+      expect(res.status).toBe(400)
+    }
+    expect(settingsUpdate).not.toHaveBeenCalled()
+  })
+})
+
+describe('Security & Totals: /api/admin/billing', () => {
+  it('401s unauthenticated and 403s non-admin callers', async () => {
+    mockSsrSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: null } })
+    expect((await billingGET()).status).toBe(401)
+
+    mockSsrSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: RUNNER_USER } })
+    expect((await billingGET()).status).toBe(403)
+  })
+
+  it('aggregates Gross Volume, Commission Earned, Pending Payable, and Disbursed Payouts', async () => {
+    supabaseAdmin.from.mockImplementation((table: string) => {
+      if (table === 'payments') {
+        const selectMock = vi.fn((_cols: string, opts?: { head?: boolean }) => {
+          if (opts?.head) return chain({ count: 2, error: null })
+          return chain({
+            data: [
+              {
+                id: 'p1',
+                order_type: 'registration',
+                organizer_id: ORG_ID,
+                amount: 100,
+                gross_amount: 100,
+                fee_pct_applied: 5,
+                platform_fee_amount: 5,
+                net_organizer_amount: 95,
+                settlement_status: 'unsettled',
+                status: 'completed',
+                created_at: '2026-12-10T01:00:00Z',
+                organizers: { id: ORG_ID, name: 'Klub Lari' },
+                registrations: { id: 'r1', bib_number: 'A001', events: { id: EVENT_ID, name: 'KL Run' } },
+                merch_orders: null,
+              },
+              {
+                id: 'p2',
+                order_type: 'merch',
+                organizer_id: ORG_ID,
+                amount: 50,
+                gross_amount: 50,
+                fee_pct_applied: 10,
+                platform_fee_amount: 5,
+                net_organizer_amount: 45,
+                settlement_status: 'disbursed',
+                status: 'completed',
+                created_at: '2026-12-09T01:00:00Z',
+                organizers: { id: ORG_ID, name: 'Klub Lari' },
+                registrations: null,
+                merch_orders: { id: 'm1', order_number: 'PM-000001' },
+              },
+            ],
+            error: null,
+          })
+        })
+        return { select: selectMock }
+      }
+      if (table === 'payout_batches') {
+        return chain({ data: [{ id: BATCH_ID, status: 'ready', net_payout: 95 }], error: null })
+      }
+      throw new Error(`Unexpected table ${table}`)
+    })
+
+    const res = await billingGET()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.summary).toMatchObject({
+      rawGrossVolume: 150,
+      rawCommissionEarned: 10,
+      rawPendingPayoutsPayable: 95,
+      rawDisbursedPayouts: 45,
+      pendingCount: 2,
+      readyBatchCount: 1,
+    })
+    expect(body.ledger).toHaveLength(2)
+    expect(body.ledger[0].description).toBe('KL Run (BIB #A001)')
+  })
+})
+
+describe('Security & Validation: /api/admin/commissions', () => {
+  it('403s non-admin on GET and PATCH', async () => {
+    mockSsrSupabase.auth.getUser.mockResolvedValue({ data: { user: RUNNER_USER } })
+    expect((await commissionsGET(new Request('http://localhost/api/admin/commissions'))).status).toBe(403)
+    expect(
+      (
+        await commissionsPATCH(
+          new Request('http://localhost/api/admin/commissions', {
+            method: 'PATCH',
+            body: JSON.stringify({ targetType: 'event', targetId: EVENT_ID, platformFeePct: 4 }),
+          })
+        )
+      ).status
+    ).toBe(403)
+  })
+
+  it('rejects photoFeePct on non-event targets and updates valid event override with audit', async () => {
+    const badRes = await commissionsPATCH(
+      new Request('http://localhost/api/admin/commissions', {
+        method: 'PATCH',
+        body: JSON.stringify({ targetType: 'category', targetId: EVENT_ID, photoFeePct: 5 }),
+      })
+    )
+    expect(badRes.status).toBe(400)
+
+    supabaseAdmin.from.mockReturnValue(chain({ data: { id: EVENT_ID }, error: null }))
+    const okRes = await commissionsPATCH(
+      new Request('http://localhost/api/admin/commissions', {
+        method: 'PATCH',
+        body: JSON.stringify({ targetType: 'event', targetId: EVENT_ID, platformFeePct: 4.5, photoFeePct: null }),
+      })
+    )
+    expect(okRes.status).toBe(200)
+    const body = await okRes.json()
+    expect(body.updated).toEqual({
+      targetType: 'event',
+      targetId: EVENT_ID,
+      platformFeePct: 4.5,
+      photoFeePct: null,
+    })
+    expect(logAudit).toHaveBeenCalledWith(mockSsrSupabase, 'commission_rate_updated', EVENT_ID, {
+      target_type: 'event',
+      platform_fee_pct: 4.5,
+      photo_fee_pct: null,
+    })
+  })
+})
+
+describe('Security & Behavior: /api/admin/payouts & /disburse', () => {
+  it('exports formula-safe bulk settlement CSV on GET ?format=csv', async () => {
+    supabaseAdmin.from.mockReturnValue(
+      chain({
+        data: [
+          {
+            id: BATCH_ID,
+            organizer_id: ORG_ID,
+            scope_type: 'event_registration',
+            event_id: EVENT_ID,
+            period_closed_at: '2026-12-01T00:00:00Z',
+            gross_total: 100,
+            fee_total: 5,
+            net_payout: 95,
+            status: 'ready',
+            disbursed_at: null,
+            disbursed_by: null,
+            transfer_reference: null,
+            notes: null,
+            created_at: '2026-12-02T00:00:00Z',
+            organizers: { name: '=EVIL()', contact_email: 'org@test.com', bank_name: 'Maybank' },
+            events: { id: EVENT_ID, name: 'KL Run' },
+            payout_items: [{ id: 'i1' }],
+          },
+        ],
+        error: null,
+      })
+    )
+
+    const res = await payoutsGET(new Request('http://localhost/api/admin/payouts?format=csv'))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toContain('text/csv')
+    const csv = await res.text()
+    expect(csv).toContain("\"'=EVIL()\"")
+    expect(csv).toContain('"95"')
+  })
+
+  it('generates ready payout batches via RPC on POST', async () => {
+    supabaseAdmin.rpc.mockResolvedValue({ data: [{ id: BATCH_ID }], error: null })
+    supabaseAdmin.from.mockReturnValue(
+      chain({
+        data: [
+          {
+            id: BATCH_ID,
+            organizer_id: ORG_ID,
+            scope_type: 'event_registration',
+            event_id: EVENT_ID,
+            period_closed_at: '2026-12-01T00:00:00Z',
+            gross_total: 100,
+            fee_total: 5,
+            net_payout: 95,
+            status: 'ready',
+            disbursed_at: null,
+            disbursed_by: null,
+            transfer_reference: null,
+            notes: null,
+            created_at: '2026-12-02T00:00:00Z',
+            organizers: { name: 'Klub Lari', contact_email: 'org@test.com' },
+            events: { id: EVENT_ID, name: 'KL Run' },
+            payout_items: [{ id: 'i1' }],
+          },
+        ],
+        error: null,
+      })
+    )
+
+    const res = await payoutsPOST(
+      new Request('http://localhost/api/admin/payouts', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'generate' }),
+      })
+    )
+    expect(res.status).toBe(200)
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('generate_ready_payouts')
+    const body = await res.json()
+    expect(body.createdCount).toBe(1)
+  })
+
+  it('disburses batch, writes audit_log, and degrades gracefully without RESEND_API_KEY', async () => {
+    supabaseAdmin.rpc.mockResolvedValue({
+      data: {
+        id: BATCH_ID,
+        organizer_id: ORG_ID,
+        scope_type: 'event_registration',
+        event_id: EVENT_ID,
+        gross_total: 100,
+        fee_total: 5,
+        net_payout: 95,
+        status: 'disbursed',
+        transfer_reference: 'REF-123',
+        notes: 'Paid',
+        disbursed_at: '2026-12-10T06:00:00Z',
+        disbursed_by: ADMIN_USER.id,
+      },
+      error: null,
+    })
+    supabaseAdmin.from.mockReturnValue(
+      chain({ data: { name: 'Klub Lari', contact_email: 'org@test.com' }, error: null })
+    )
+
+    const res = await disbursePOST(
+      new Request(`http://localhost/api/admin/payouts/${BATCH_ID}/disburse`, {
+        method: 'POST',
+        body: JSON.stringify({ transferReference: 'REF-123', notes: 'Paid' }),
+      }),
+      { params: Promise.resolve({ id: BATCH_ID }) }
+    )
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.batch.status).toBe('disbursed')
+    expect(body.emailStatus).toBe('skipped')
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('disburse_payout_batch', {
+      p_batch_id: BATCH_ID,
+      p_transfer_ref: 'REF-123',
+      p_notes: 'Paid',
+      p_disbursed_by: ADMIN_USER.id,
+    })
+    expect(logAudit).toHaveBeenCalledWith(
+      mockSsrSupabase,
+      'payout_batch_disbursed',
+      BATCH_ID,
+      expect.objectContaining({ transfer_reference: 'REF-123', net_payout: 95 })
+    )
+  })
+
+  it('sends Resend payout statement email when RESEND_API_KEY is configured', async () => {
+    process.env.RESEND_API_KEY = 're_test_123'
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    supabaseAdmin.rpc.mockResolvedValue({
+      data: {
+        id: BATCH_ID,
+        organizer_id: ORG_ID,
+        scope_type: 'event_registration',
+        event_id: EVENT_ID,
+        gross_total: 100,
+        fee_total: 5,
+        net_payout: 95,
+        status: 'disbursed',
+        transfer_reference: 'REF-456',
+        notes: null,
+        disbursed_at: '2026-12-10T06:00:00Z',
+        disbursed_by: ADMIN_USER.id,
+      },
+      error: null,
+    })
+    supabaseAdmin.from.mockReturnValue(
+      chain({ data: { name: 'Klub Lari', contact_email: 'org@test.com' }, error: null })
+    )
+
+    const res = await disbursePOST(
+      new Request(`http://localhost/api/admin/payouts/${BATCH_ID}/disburse`, {
+        method: 'POST',
+        body: JSON.stringify({ transferReference: 'REF-456' }),
+      }),
+      { params: Promise.resolve({ id: BATCH_ID }) }
+    )
+    expect(res.status).toBe(200)
+    expect((await res.json()).emailStatus).toBe('sent')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.resend.com/emails',
+      expect.objectContaining({ method: 'POST' })
+    )
+  })
+})
