@@ -1,83 +1,160 @@
-import { createClient } from '@/lib/supabase/server'
-import { supabaseAdmin } from '@/lib/supabase/service-role'
-import { getUserRole } from '@/lib/auth/requireRole'
 import { NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/lib/supabase/service-role'
+import { formatMYR, requireAdmin } from '@/lib/admin/commissions'
+
+type PaymentRow = {
+  id: string
+  order_type: 'registration' | 'merch' | 'organizer_subscription'
+  organizer_id: string | null
+  amount: number | string
+  gross_amount: number | string | null
+  fee_pct_applied: number | string | null
+  platform_fee_amount: number | string | null
+  net_organizer_amount: number | string | null
+  settlement_status: 'unsettled' | 'queued' | 'disbursed' | 'not_applicable'
+  status: string
+  created_at: string
+  organizers: { id: string; name: string } | { id: string; name: string }[] | null
+  registrations:
+    | {
+        id: string
+        bib_number: string | null
+        events: { id: string; name: string } | { id: string; name: string }[] | null
+      }
+    | {
+        id: string
+        bib_number: string | null
+        events: { id: string; name: string } | { id: string; name: string }[] | null
+      }[]
+    | null
+  merch_orders: { id: string; order_number: string | null } | { id: string; order_number: string | null }[] | null
+}
+
+function firstRel<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null
+  return Array.isArray(value) ? value[0] ?? null : value
+}
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
+  const gate = await requireAdmin()
+  if (gate.error) return gate.error
 
-  if (!authData.user) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
+  const [
+    { data: payments, error: paymentsError },
+    { count: pendingCount, error: pendingError },
+    { data: batches, error: batchesError },
+  ] = await Promise.all([
+    supabaseAdmin
+      .from('payments')
+      .select(`
+        id,
+        order_type,
+        organizer_id,
+        amount,
+        gross_amount,
+        fee_pct_applied,
+        platform_fee_amount,
+        net_organizer_amount,
+        settlement_status,
+        status,
+        created_at,
+        organizers:organizer_id (id, name),
+        registrations:registration_id (id, bib_number, events:event_id (id, name)),
+        merch_orders:merch_order_id (id, order_number)
+      `)
+      .in('status', ['completed', 'partially_refunded', 'refunded'])
+      .order('created_at', { ascending: false })
+      .limit(200),
+    supabaseAdmin
+      .from('payments')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending'),
+    supabaseAdmin
+      .from('payout_batches')
+      .select('id, status, net_payout'),
+  ])
+
+  if (paymentsError || pendingError || batchesError) {
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          paymentsError?.message ||
+          pendingError?.message ||
+          batchesError?.message ||
+          'Failed to load billing summary',
+      },
+      { status: 500 }
+    )
   }
 
-  const role = getUserRole(authData.user)
-  if (role !== 'admin') {
-    return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
-  }
+  let rawGrossVolume = 0
+  let rawCommissionEarned = 0
+  let rawPendingPayoutsPayable = 0
+  let rawDisbursedPayouts = 0
 
-  // 1. Fetch organizers for active/inactive account counts
-  const { data: organizers } = await supabaseAdmin
-    .from('organizers')
-    .select('id, is_active')
+  const ledger = ((payments ?? []) as unknown as PaymentRow[]).map((row) => {
+    const gross = Number(row.gross_amount ?? row.amount ?? 0)
+    const feePct = Number(row.fee_pct_applied ?? 0)
+    const feeAmount = Number(row.platform_fee_amount ?? 0)
+    const netAmount = Number(row.net_organizer_amount ?? Math.max(gross - feeAmount, 0))
+    const org = firstRel(row.organizers)
+    const reg = firstRel(row.registrations)
+    const regEvent = firstRel(reg?.events)
+    const merch = firstRel(row.merch_orders)
 
-  const activeOrganizers = organizers?.filter((o) => o.is_active) ?? []
-  const totalOrganizers = organizers?.length ?? 0
+    if (row.status === 'completed') {
+      rawGrossVolume += gross
+      rawCommissionEarned += feeAmount
+      if (row.settlement_status === 'unsettled' || row.settlement_status === 'queued') {
+        rawPendingPayoutsPayable += netAmount
+      } else if (row.settlement_status === 'disbursed') {
+        rawDisbursedPayouts += netAmount
+      }
+    }
 
-  // 2. Fetch paid registrations with categories to calculate GPV (Gross Platform Volume)
-  const { data: paidRegs } = await supabaseAdmin
-    .from('registrations')
-    .select(`
-      id,
-      bib_number,
-      payment_status,
-      created_at,
-      events:event_id (id, name),
-      race_categories:category_id (id, name, price),
-      organizers:organizer_id (id, name, slug)
-    `)
-    .eq('payment_status', 'paid')
-    .order('created_at', { ascending: false })
-    .limit(100)
+    let description = 'Platform payment'
+    if (row.order_type === 'registration') {
+      const eventLabel = regEvent?.name || 'Event Registration'
+      description = reg?.bib_number ? `${eventLabel} (BIB #${reg.bib_number})` : eventLabel
+    } else if (row.order_type === 'merch') {
+      description = merch?.order_number ? `Merch Order ${merch.order_number}` : 'Merch Order'
+    } else if (row.order_type === 'organizer_subscription') {
+      description = 'Organizer Subscription (Historical)'
+    }
 
-  // 3. Pending registrations
-  const { count: pendingCount } = await supabaseAdmin
-    .from('registrations')
-    .select('id', { count: 'exact', head: true })
-    .eq('payment_status', 'pending')
-
-  let grossPlatformVolume = 0
-  for (const reg of paidRegs || []) {
-    const price = Number((reg.race_categories as { price?: number } | null)?.price || 0)
-    grossPlatformVolume += price
-  }
-
-  // 4. Recent paid registration transactions
-  const transactions = (paidRegs || []).slice(0, 20).map((reg) => {
-    const price = Number((reg.race_categories as { price?: number } | null)?.price || 0)
-    const eventName = (reg.events as { name?: string } | null)?.name || 'Event Registration'
-    const orgName = (reg.organizers as { name?: string } | null)?.name || 'Platform Tenant'
     return {
-      id: reg.id,
-      tenant: orgName,
-      description: `${eventName} (BIB #${reg.bib_number})`,
-      plan: 'Registration Fee',
-      amount: `RM ${price.toFixed(2)}`,
-      rawAmount: price,
-      date: new Date(reg.created_at).toISOString().slice(0, 10),
-      status: 'paid',
+      id: row.id,
+      orderType: row.order_type,
+      organizerId: row.organizer_id,
+      organizerName: org?.name || 'Platform',
+      description,
+      grossAmount: Number(gross.toFixed(2)),
+      feePctApplied: Number(feePct.toFixed(2)),
+      platformFeeAmount: Number(feeAmount.toFixed(2)),
+      netOrganizerAmount: Number(netAmount.toFixed(2)),
+      settlementStatus: row.settlement_status,
+      paymentStatus: row.status,
+      createdAt: row.created_at,
     }
   })
+
+  const readyBatchCount = (batches ?? []).filter((b) => b.status === 'ready').length
 
   return NextResponse.json({
     success: true,
     summary: {
-      activeOrganizers: activeOrganizers.length,
-      totalTenants: totalOrganizers,
-      grossVolume: `RM ${grossPlatformVolume.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      grossVolume: formatMYR(rawGrossVolume),
+      rawGrossVolume: Number(rawGrossVolume.toFixed(2)),
+      commissionEarned: formatMYR(rawCommissionEarned),
+      rawCommissionEarned: Number(rawCommissionEarned.toFixed(2)),
+      pendingPayoutsPayable: formatMYR(rawPendingPayoutsPayable),
+      rawPendingPayoutsPayable: Number(rawPendingPayoutsPayable.toFixed(2)),
+      disbursedPayouts: formatMYR(rawDisbursedPayouts),
+      rawDisbursedPayouts: Number(rawDisbursedPayouts.toFixed(2)),
       pendingCount: pendingCount ?? 0,
-      overdueCount: organizers?.filter((o) => !o.is_active).length ?? 0,
+      readyBatchCount,
     },
-    invoices: transactions,
+    ledger: ledger.slice(0, 50),
   })
 }
