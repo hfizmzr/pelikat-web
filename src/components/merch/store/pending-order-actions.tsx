@@ -15,7 +15,7 @@ export function PendingOrderActions({
   expiresAt,
 }: {
   orderId: string
-  eventId: string
+  eventId: string | null
   expiresAt: string | null
 }) {
   const router = useRouter()
@@ -71,7 +71,10 @@ export function PendingOrderActions({
     return (
       <Notice tone="error" icon={TimerOff}>
         The reservation expired and the items were released.{' '}
-        <Link href={`/runner/events/${eventId}/merch`} className="font-medium underline underline-offset-2">
+        <Link
+          href={eventId ? `/runner/events/${eventId}/merch` : '/runner/merch'}
+          className="font-medium underline underline-offset-2"
+        >
           Check out again
         </Link>
         .

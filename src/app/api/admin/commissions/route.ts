@@ -31,14 +31,14 @@ export async function GET(request: Request) {
 
   let eventsQuery = supabaseAdmin
     .from('events')
-    .select('id, name, organizer_id, platform_fee_pct, photo_fee_pct, organizers:organizer_id (id, name)')
+    .select('id, name, event_type, organizer_id, platform_fee_pct, photo_fee_pct, organizers:organizer_id (id, name)')
     .order('event_date', { ascending: false })
   if (eventId) eventsQuery = eventsQuery.eq('id', eventId)
   if (organizerId) eventsQuery = eventsQuery.eq('organizer_id', organizerId)
 
   let categoriesQuery = supabaseAdmin
     .from('race_categories')
-    .select('id, event_id, organizer_id, name, price, platform_fee_pct, events:event_id (id, name, platform_fee_pct)')
+    .select('id, event_id, organizer_id, name, price, platform_fee_pct, events:event_id (id, name, event_type, platform_fee_pct, photo_fee_pct)')
     .order('name', { ascending: true })
   if (eventId) categoriesQuery = categoriesQuery.eq('event_id', eventId)
   if (organizerId) categoriesQuery = categoriesQuery.eq('organizer_id', organizerId)
@@ -84,37 +84,56 @@ export async function GET(request: Request) {
 
   const events = (eventsRes.data ?? []).map((ev) => {
     const org = firstRel(ev.organizers as { id: string; name: string } | { id: string; name: string }[] | null)
+    const isVirtual = ev.event_type === 'virtual'
     const platformFeePct = toNumOrNull(ev.platform_fee_pct)
-    const photoFeePct = toNumOrNull(ev.photo_fee_pct)
+    const photoFeePct = isVirtual ? null : toNumOrNull(ev.photo_fee_pct)
     return {
       id: ev.id,
       name: ev.name,
+      eventType: ev.event_type ?? null,
       organizerId: ev.organizer_id,
       organizerName: org?.name ?? 'Unknown organizer',
       platformFeePct,
       photoFeePct,
       effectiveRegistrationPct: platformFeePct ?? defaults.registration,
-      effectivePhotoPct: photoFeePct ?? defaults.photo,
+      effectivePhotoPct: isVirtual ? null : (photoFeePct ?? defaults.photo),
     }
   })
 
   const categories = (categoriesRes.data ?? []).map((cat) => {
     const ev = firstRel(
       cat.events as
-        | { id: string; name: string; platform_fee_pct: number | null }
-        | { id: string; name: string; platform_fee_pct: number | null }[]
+        | {
+            id: string
+            name: string
+            event_type: string | null
+            platform_fee_pct: number | null
+            photo_fee_pct: number | null
+          }
+        | {
+            id: string
+            name: string
+            event_type: string | null
+            platform_fee_pct: number | null
+            photo_fee_pct: number | null
+          }[]
         | null
     )
+    const isVirtual = ev?.event_type === 'virtual'
     const platformFeePct = toNumOrNull(cat.platform_fee_pct)
     const eventPct = toNumOrNull(ev?.platform_fee_pct)
+    const photoFeePct = isVirtual ? null : toNumOrNull(ev?.photo_fee_pct)
     return {
       id: cat.id,
       eventId: cat.event_id,
       eventName: ev?.name ?? 'Unknown event',
+      eventType: ev?.event_type ?? null,
       name: cat.name,
       price: Number(cat.price ?? 0),
       platformFeePct,
       effectiveFeePct: platformFeePct ?? eventPct ?? defaults.registration,
+      photoFeePct,
+      effectivePhotoPct: isVirtual ? null : (photoFeePct ?? defaults.photo),
     }
   })
 
@@ -197,6 +216,27 @@ export async function PATCH(request: Request) {
     }
     updateFields.photo_fee_pct = parsed.value
     responseFields.photoFeePct = parsed.value
+  }
+
+  if (targetType === 'event' && hasPhotoFee && updateFields.photo_fee_pct !== null) {
+    const { data: eventRow, error: eventLookupError } = await supabaseAdmin
+      .from('events')
+      .select('id, event_type')
+      .eq('id', targetId.trim())
+      .maybeSingle()
+
+    if (eventLookupError) {
+      return NextResponse.json({ success: false, error: eventLookupError.message }, { status: 500 })
+    }
+    if (!eventRow) {
+      return NextResponse.json({ success: false, error: 'Target record not found' }, { status: 404 })
+    }
+    if (eventRow.event_type === 'virtual') {
+      return NextResponse.json(
+        { success: false, error: 'Photo commission is only applicable to physical events' },
+        { status: 400 }
+      )
+    }
   }
 
   const table =

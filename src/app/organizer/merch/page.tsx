@@ -1,20 +1,18 @@
 import { Plus, Store } from "lucide-react"
-import Link from 'next/link'
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { MerchEventPicker } from '@/components/merch/event-picker'
 import { ProductFormDialog } from '@/components/merch/product-form-dialog'
 import { ProductGrid } from '@/components/merch/product-grid'
 import { InventoryTable } from '@/components/merch/inventory-table'
 import { OrderTable } from '@/components/merch/order-table'
 import { SalesSummary } from '@/components/merch/sales-summary'
-import { getMerchHubData, getOrganizerMerchEvents, pickDefaultEvent } from '@/components/merch/queries'
+import { getMerchHubData } from '@/components/merch/queries'
 import { formatRM, stockLevel } from '@/lib/merch'
 
 export const metadata: Metadata = {
   title: 'Merch - Pelikat',
-  description: 'Manage event merchandise, stock, orders and sales',
+  description: 'Manage universal merchandise, stock, orders and sales across your store',
 }
 
 const TABS = ['products', 'inventory', 'orders', 'sales'] as const
@@ -23,31 +21,23 @@ type Tab = (typeof TABS)[number]
 export default async function OrganizerMerchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ event?: string; tab?: string }>
+  searchParams: Promise<{ tab?: string }>
 }) {
   const [params, supabase] = await Promise.all([searchParams, createClient()])
   const { data: { user } } = await supabase.auth.getUser()
   const organizerId = user?.app_metadata?.organizer_id as string | undefined
 
-  const events = organizerId ? await getOrganizerMerchEvents(supabase, organizerId) : []
-  const event = pickDefaultEvent(events, params.event)
   const initialTab: Tab = TABS.includes(params.tab as Tab) ? (params.tab as Tab) : 'products'
 
-  if (!organizerId || !event) {
+  if (!organizerId) {
     return (
       <div className="w-full min-h-full px-6 py-8 bg-background">
         <div className="bg-card rounded-xl border border-border p-16 flex flex-col items-center text-center">
           <Store className="size-[48px] text-primary mb-4" />
-          <h1 className="text-[22px] font-medium text-foreground mb-2">Create an event first</h1>
-          <p className="text-[14px] text-muted-foreground mb-6 max-w-sm">
-            Merchandise is sold per event. Create an event to start listing products.
+          <h1 className="text-[22px] font-medium text-foreground mb-2">Organizer account required</h1>
+          <p className="text-[14px] text-muted-foreground max-w-sm">
+            Sign in with an organizer account to manage your universal merch store.
           </p>
-          <Link
-            href="/organizer/events/new"
-            className="px-5 py-2.5 bg-primary text-primary-foreground text-[14px] font-medium rounded-lg hover:opacity-90 transition-[color,background-color,border-color,opacity]"
-          >
-            Create event
-          </Link>
         </div>
       </div>
     )
@@ -55,7 +45,7 @@ export default async function OrganizerMerchPage({
 
   const [{ products, orders, sales, paidOrders, pendingOrders, error }, merchFeeSettingRes] =
     await Promise.all([
-      getMerchHubData(supabase, event.id),
+      getMerchHubData(supabase, organizerId),
       supabase
         .from('platform_settings')
         .select('value')
@@ -75,7 +65,6 @@ export default async function OrganizerMerchPage({
 
   const addProductButton = (
     <ProductFormDialog
-      eventId={event.id}
       organizerId={organizerId}
       trigger={
         <button className="h-10 px-4 bg-primary text-primary-foreground text-[14px] font-medium rounded-lg flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap">
@@ -95,11 +84,10 @@ export default async function OrganizerMerchPage({
           <div className="flex flex-col gap-1">
             <h1 className="text-[28px] leading-9 font-medium text-foreground">Merch</h1>
             <p className="text-[14px] text-muted-foreground">
-              Products, stock, orders and sales for each event. Runners collect at kit collection
+              Manage universal merchandise, stock, orders and sales across your store
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
-            <MerchEventPicker events={events} value={event.id} />
             {addProductButton}
           </div>
         </div>
@@ -147,7 +135,6 @@ export default async function OrganizerMerchPage({
             {products.length > 0 ? (
               <ProductGrid
                 products={products}
-                eventId={event.id}
                 organizerId={organizerId}
                 defaultMerchFeePct={defaultMerchFeePct}
               />
@@ -155,7 +142,7 @@ export default async function OrganizerMerchPage({
               <div className="bg-card rounded-xl border border-border p-16 flex flex-col items-center justify-center text-center">
                 <h3 className="text-[18px] font-medium text-foreground mb-2">No merch yet</h3>
                 <p className="text-[14px] text-muted-foreground mb-6 max-w-sm">
-                  Add finisher tees, caps and tumblers for {event.name}. Runners collect them with their race kit.
+                  Add finisher tees, caps and accessories to your universal merch store.
                 </p>
                 {addProductButton}
               </div>

@@ -207,6 +207,120 @@ describe('Security & Validation: /api/admin/commissions', () => {
       photo_fee_pct: null,
     })
   })
+
+  it('returns eventType and suppresses photo commission fields on virtual events while allowing physical photo overrides', async () => {
+    supabaseAdmin.from.mockImplementation((table: string) => {
+      if (table === 'platform_settings') {
+        return chain({
+          data: [
+            { key: 'default_registration_fee_pct', value: 5 },
+            { key: 'default_merch_fee_pct', value: 6 },
+            { key: 'default_photo_fee_pct', value: 10 },
+          ],
+          error: null,
+        })
+      }
+      if (table === 'events') {
+        return chain({
+          data: [
+            {
+              id: EVENT_ID,
+              name: 'KL Physical Run',
+              event_type: 'physical',
+              organizer_id: ORG_ID,
+              platform_fee_pct: 4,
+              photo_fee_pct: 12,
+              organizers: { id: ORG_ID, name: 'Klub Lari' },
+            },
+            {
+              id: '66666666-6666-6666-6666-666666666666',
+              name: 'Virtual 5K',
+              event_type: 'virtual',
+              organizer_id: ORG_ID,
+              platform_fee_pct: null,
+              photo_fee_pct: 9,
+              organizers: { id: ORG_ID, name: 'Klub Lari' },
+            },
+          ],
+          error: null,
+        })
+      }
+      if (table === 'race_categories') {
+        return chain({
+          data: [
+            {
+              id: 'cat-phys',
+              event_id: EVENT_ID,
+              organizer_id: ORG_ID,
+              name: '10K',
+              price: 80,
+              platform_fee_pct: null,
+              events: {
+                id: EVENT_ID,
+                name: 'KL Physical Run',
+                event_type: 'physical',
+                platform_fee_pct: 4,
+                photo_fee_pct: 12,
+              },
+            },
+            {
+              id: 'cat-virt',
+              event_id: '66666666-6666-6666-6666-666666666666',
+              organizer_id: ORG_ID,
+              name: '5K Virtual',
+              price: 45,
+              platform_fee_pct: null,
+              events: {
+                id: '66666666-6666-6666-6666-666666666666',
+                name: 'Virtual 5K',
+                event_type: 'virtual',
+                platform_fee_pct: null,
+                photo_fee_pct: 9,
+              },
+            },
+          ],
+          error: null,
+        })
+      }
+      if (table === 'merch_products') {
+        return chain({ data: [], error: null })
+      }
+      throw new Error(`Unexpected table ${table}`)
+    })
+
+    const getRes = await commissionsGET(new Request('http://localhost/api/admin/commissions'))
+    expect(getRes.status).toBe(200)
+    const getBody = await getRes.json()
+    expect(getBody.events[0]).toMatchObject({
+      eventType: 'physical',
+      photoFeePct: 12,
+      effectivePhotoPct: 12,
+    })
+    expect(getBody.events[1]).toMatchObject({
+      eventType: 'virtual',
+      photoFeePct: null,
+      effectivePhotoPct: null,
+    })
+    expect(getBody.categories[0]).toMatchObject({
+      eventType: 'physical',
+      photoFeePct: 12,
+      effectivePhotoPct: 12,
+    })
+    expect(getBody.categories[1]).toMatchObject({
+      eventType: 'virtual',
+      photoFeePct: null,
+      effectivePhotoPct: null,
+    })
+
+    supabaseAdmin.from.mockReturnValue(chain({ data: { id: EVENT_ID, event_type: 'virtual' }, error: null }))
+    const virtualPatchRes = await commissionsPATCH(
+      new Request('http://localhost/api/admin/commissions', {
+        method: 'PATCH',
+        body: JSON.stringify({ targetType: 'event', targetId: EVENT_ID, photoFeePct: 10 }),
+      })
+    )
+    expect(virtualPatchRes.status).toBe(400)
+  })
 })
 
 describe('Security & Behavior: /api/admin/payouts & /disburse', () => {

@@ -281,6 +281,7 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
       {
         id: 'evt-1',
         name: 'Kuala Lumpur Run',
+        eventType: 'physical',
         organizerId: 'org-1',
         organizerName: 'Pelikat Run Club',
         platformFeePct: 4.5,
@@ -288,16 +289,42 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
         effectiveRegistrationPct: 4.5,
         effectivePhotoPct: 10,
       },
+      {
+        id: 'evt-2',
+        name: 'Virtual 5K Challenge',
+        eventType: 'virtual',
+        organizerId: 'org-1',
+        organizerName: 'Pelikat Run Club',
+        platformFeePct: null,
+        photoFeePct: null,
+        effectiveRegistrationPct: 5,
+        effectivePhotoPct: null,
+      },
     ],
     categories: [
       {
         id: 'cat-1',
         eventId: 'evt-1',
         eventName: 'Kuala Lumpur Run',
+        eventType: 'physical',
         name: '21K Half',
         price: 120,
         platformFeePct: null,
         effectiveFeePct: 4.5,
+        photoFeePct: null,
+        effectivePhotoPct: 10,
+      },
+      {
+        id: 'cat-2',
+        eventId: 'evt-2',
+        eventName: 'Virtual 5K Challenge',
+        eventType: 'virtual',
+        name: '5K Virtual',
+        price: 45,
+        platformFeePct: null,
+        effectiveFeePct: 5,
+        photoFeePct: null,
+        effectivePhotoPct: null,
       },
     ],
     merchProducts: [
@@ -315,7 +342,7 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
     ],
   }
 
-  it('validates 0..100 commission defaults, saves settings, and updates event/category/merch overrides', async () => {
+  it('validates 0..100 commission defaults, hides Events tab, shows Photo % only for physical runs, and updates overrides', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url === '/api/admin/settings' && (!init || init.method !== 'PATCH')) {
@@ -371,30 +398,20 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
       )
     })
 
-    // Save event override
-    await screen.findByText('Kuala Lumpur Run')
-    fireEvent.change(screen.getByLabelText('Photo %'), { target: { value: '12' } })
-    fireEvent.click(screen.getAllByRole('button', { name: /^Save$/i })[0])
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/admin/commissions',
-        expect.objectContaining({
-          method: 'PATCH',
-          body: JSON.stringify({
-            targetType: 'event',
-            targetId: 'evt-1',
-            platformFeePct: 4.5,
-            photoFeePct: 12,
-          }),
-        }),
-      )
-    })
+    // Events tab is removed, top event filter stays, and Categories is active by default
+    await screen.findByText('21K Half')
+    expect(screen.queryByRole('tab', { name: /^Events/i })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Filter overrides by event')).toBeInTheDocument()
 
-    // Switch to Categories tab and save override
-    activateTab(screen.getByRole('tab', { name: /Categories/i }))
-    const catInput = await screen.findByLabelText(/Commission % for category 21K Half/i)
-    fireEvent.change(catInput, { target: { value: '3.25' } })
-    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }))
+    // Physical category has Reg % and Photo %; virtual category has Reg % only
+    const catRegInput = screen.getByLabelText(/Commission % for category 21K Half/i)
+    const catPhotoInput = screen.getByLabelText(/Photo % for category 21K Half/i)
+    expect(screen.getByLabelText(/Commission % for category 5K Virtual/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Photo % for category 5K Virtual/i)).not.toBeInTheDocument()
+
+    fireEvent.change(catRegInput, { target: { value: '3.25' } })
+    fireEvent.change(catPhotoInput, { target: { value: '12' } })
+    fireEvent.click(screen.getAllByRole('button', { name: /^Save$/i })[0])
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/admin/commissions',
@@ -404,6 +421,17 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
             targetType: 'category',
             targetId: 'cat-1',
             platformFeePct: 3.25,
+          }),
+        }),
+      )
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/admin/commissions',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({
+            targetType: 'event',
+            targetId: 'evt-1',
+            photoFeePct: 12,
           }),
         }),
       )

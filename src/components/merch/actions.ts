@@ -22,7 +22,7 @@ export type MerchVariantInput = {
 
 export type MerchProductInput = {
   id?: string
-  eventId: string
+  eventId?: string | null
   name: string
   description: string | null
   price: number
@@ -101,7 +101,7 @@ export async function saveMerchProduct(
   if (!input.id) {
     const { data: product, error } = await supabase
       .from('merch_products')
-      .insert({ ...productFields, event_id: input.eventId, organizer_id: organizerId })
+      .insert({ ...productFields, event_id: input.eventId ?? null, organizer_id: organizerId })
       .select('id')
       .single()
 

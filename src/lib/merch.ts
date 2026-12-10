@@ -39,7 +39,7 @@ export type MerchVariant = {
 
 export type MerchProduct = {
   id: string
-  event_id: string
+  event_id: string | null
   name: string
   description: string | null
   price: number
@@ -201,7 +201,7 @@ export type RunnerMerchOrder = {
   cancel_reason: string | null
   payment_method: MerchPaymentMethod | null
   payment_ref: string | null
-  event_id: string
+  event_id: string | null
   events: { id: string; name: string; event_date: string; location: string | null } | null
   merch_order_items: RunnerMerchOrderItem[]
 }

@@ -14,7 +14,7 @@
 --   audit/event UPDATE noise already covered in SEED.md §5).
 --
 -- HOW TO RUN
---   Automatic:  `supabase db reset`  (runs migrations 001–083, then this file)
+--   Automatic:  `supabase db reset`  (runs migrations 001–098, then this file)
 --   Manual:     psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
 --                 -f supabase/seed.sql
 --
@@ -37,10 +37,10 @@
 --   • pg_cron notes: `merch_release_expired_orders` (every minute) cancels
 --     pending merch orders past `expires_at` and restocks — the seeded pending
 --     orders use `expires_at = now() + 15 min` or NULL and survive.
---     `deactivate-expired-organizers` (daily) matches the seeded org5 state.
+--     `deactivate-expired-organizers` was unscheduled in migration 096.
 --
 -- KNOWN GAPS (no schema exists — NOT faked here)
---   • Promo codes / vouchers: no table anywhere in migrations 001–083.
+--   • Promo codes / vouchers: no table anywhere in migrations 001–098.
 --   • Official PHYSICAL race results: only `events.results_published` (gate)
 --     exists; no results table. Physical "results" are represented by
 --     registrations + bibs + check-ins; virtual results come from the
@@ -50,9 +50,9 @@
 --   storage.buckets → auth.users → auth.identities → organizers → events →
 --   race_categories → runner_profiles → registrations → event_shirt_inventory
 --   → merch_products → merch_variants → merch_orders → merch_order_items →
---   payments + webhook_events → repc_consent_codes → repc_collections →
---   run_logs → runner_streaks fix-up → runner_badges → photo_tags →
---   audit_log → platform_settings
+--   payments + webhook_events → payout_batches → payout_items →
+--   repc_consent_codes → repc_collections → run_logs → runner_streaks fix-up
+--   → runner_badges → photo_tags → audit_log → platform_settings
 --
 -- UUID CONVENTION: all rows use fixed UUIDs
 --   'd0e5e000-0000-4000-8000-<12-hex>'  (12-hex ends with a 2-char per-row
@@ -76,7 +76,8 @@ values
   ('receipts',      'receipts',      false),
   ('certificates',  'certificates',  false),
   ('avatars',       'avatars',       true),
-  ('merch-images',  'merch-images',  true)
+  ('merch-images',  'merch-images',  true),
+  ('run-cards',     'run-cards',     true)
 on conflict (id) do nothing;
 
 -- Event Themes P1: `event-themes` bucket with FULL config (size + mime
@@ -303,26 +304,47 @@ on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- §4 ORGANIZERS  (one per lifecycle state; ★ slug + contact_email unique)
---    11 KL City Runners     active + approved + paid subscription
---    12 Penang Pacers       active + approved, subscription expiring in 12d
+--    11 KL City Runners     active + approved + T&C & payout bank details
+--    12 Penang Pacers       active + approved + T&C & payout bank details
 --    13 JB Ultras           pending approval (approved_at NULL)
 --    14 Borneo Trail Crew   rejected (rejected_at set, inactive)
---    15 Putrajaya Striders  lapsed subscription → inactive
+--    15 Putrajaya Striders  deactivated by admin → inactive
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.organizers
-  (id, name, slug, contact_email, is_active, approved_at, rejected_at, sub_expires_at, created_at)
+  (id, name, slug, contact_email, is_active, approved_at, rejected_at, sub_expires_at,
+   terms_accepted_at, terms_version, bank_name, bank_account_holder, bank_account_no_encrypted, created_at)
 values
   ('d0e5e000-0000-4000-8000-000000000011', 'KL City Runners', 'kl-city-runners',
-   'klcityrunners@pelikat.test', true, now() - interval '210 days', null, now() + interval '155 days', now() - interval '215 days'),
+   'klcityrunners@pelikat.test', true, now() - interval '210 days', null, null,
+   now() - interval '215 days', '2026-12-08-v1', 'Maybank', 'KL City Runners Club',
+   '{"ver":2,"iv":"c2VudGluZWwtaXY=","ct":"c2VudGluZWwtb3JnLTExLWJhbmtfYWNjb3VudA==","tag":"c2VudGluZWwtdGFn"}',
+   now() - interval '215 days'),
   ('d0e5e000-0000-4000-8000-000000000012', 'Penang Pacers', 'penang-pacers',
-   'penangpacers@pelikat.test', true, now() - interval '115 days', null, now() + interval '12 days', now() - interval '120 days'),
+   'penangpacers@pelikat.test', true, now() - interval '115 days', null, null,
+   now() - interval '120 days', '2026-12-08-v1', 'CIMB Bank', 'Penang Pacers Athletics',
+   '{"ver":2,"iv":"c2VudGluZWwtaXY=","ct":"c2VudGluZWwtb3JnLTEyLWJhbmtfYWNjb3VudA==","tag":"c2VudGluZWwtdGFn"}',
+   now() - interval '120 days'),
   ('d0e5e000-0000-4000-8000-000000000013', 'JB Ultras', 'jb-ultras',
-   'jbultras@pelikat.test', true, null, null, null, now() - interval '30 days'),
+   'jbultras@pelikat.test', true, null, null, null,
+   now() - interval '30 days', '2026-12-08-v1', 'Public Bank', 'JB Ultras Events Sdn Bhd',
+   '{"ver":2,"iv":"c2VudGluZWwtaXY=","ct":"c2VudGluZWwtb3JnLTEzLWJhbmtfYWNjb3VudA==","tag":"c2VudGluZWwtdGFn"}',
+   now() - interval '30 days'),
   ('d0e5e000-0000-4000-8000-000000000014', 'Borneo Trail Crew', 'borneo-trail-crew',
-   'borneotrailcrew@pelikat.test', false, null, now() - interval '20 days', null, now() - interval '40 days'),
+   'borneotrailcrew@pelikat.test', false, null, now() - interval '20 days', null,
+   now() - interval '40 days', '2026-12-08-v1', 'RHB Bank', 'Borneo Trail Crew',
+   '{"ver":2,"iv":"c2VudGluZWwtaXY=","ct":"c2VudGluZWwtb3JnLTE0LWJhbmtfYWNjb3VudA==","tag":"c2VudGluZWwtdGFn"}',
+   now() - interval '40 days'),
   ('d0e5e000-0000-4000-8000-000000000015', 'Putrajaya Striders', 'putrajaya-striders',
-   'putrajayastriders@pelikat.test', false, now() - interval '400 days', null, now() - interval '65 days', now() - interval '410 days')
-on conflict do nothing;
+   'putrajayastriders@pelikat.test', false, now() - interval '400 days', null, null,
+   now() - interval '410 days', '2026-12-08-v1', 'Hong Leong Bank', 'Putrajaya Striders',
+   '{"ver":2,"iv":"c2VudGluZWwtaXY=","ct":"c2VudGluZWwtb3JnLTE1LWJhbmtfYWNjb3VudA==","tag":"c2VudGluZWwtdGFn"}',
+   now() - interval '410 days')
+on conflict (id) do update set
+  terms_accepted_at         = coalesce(public.organizers.terms_accepted_at, excluded.terms_accepted_at),
+  terms_version             = coalesce(public.organizers.terms_version, excluded.terms_version),
+  bank_name                 = coalesce(public.organizers.bank_name, excluded.bank_name),
+  bank_account_holder       = coalesce(public.organizers.bank_account_holder, excluded.bank_account_holder),
+  bank_account_no_encrypted = coalesce(public.organizers.bank_account_no_encrypted, excluded.bank_account_no_encrypted);
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- §5 EVENTS  (10 — no unique key exists, fixed UUIDs make re-runs idempotent)
@@ -332,61 +354,61 @@ on conflict do nothing;
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.events
   (id, organizer_id, name, description, event_date, location, status,
-   event_type, target_distance_km, reg_open, reg_close, results_published, created_at)
+   event_type, target_distance_km, reg_open, reg_close, results_published, photo_fee_pct, created_at)
 values
   -- ── PAST ──
   ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
    'KL City Night Run 2026',
    'Flagship 10K night run around Dataran Merdeka. Completed, results published.',
    current_date - 45, 'Dataran Merdeka, Kuala Lumpur', 'closed',
-   'physical', null, now() - interval '75 days', now() - interval '50 days', true, now() - interval '90 days'),
+   'physical', null, now() - interval '75 days', now() - interval '50 days', true, 12.00, now() - interval '90 days'),
   ('d0e5e000-0000-4000-8000-000000000022', 'd0e5e000-0000-4000-8000-000000000012',
    'Merdeka Virtual Run Challenge',
    'Run 42 km anywhere in Malaysia within the challenge window. Completed.',
    current_date - 20, null, 'closed',
-   'virtual', 42.00, now() - interval '70 days', now() - interval '25 days', true, now() - interval '85 days'),
+   'virtual', 42.00, now() - interval '70 days', now() - interval '25 days', true, null, now() - interval '85 days'),
   -- ── ACTIVE ──
   ('d0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000011',
    'Putrajaya Heritage Half Marathon',
    'Half marathon + 10K through Putrajaya heritage quarters. Race is tomorrow — REPC kit collection in progress.',
    current_date + 1, 'Dataran Putrajaya, Presint 3', 'published',
-   'physical', null, now() - interval '20 days', now() + interval '18 hours', false, now() - interval '60 days'),
+   'physical', null, now() - interval '20 days', now() + interval '18 hours', false, 8.00, now() - interval '60 days'),
   ('d0e5e000-0000-4000-8000-000000000024', 'd0e5e000-0000-4000-8000-000000000012',
    'Cyberjaya Green Run',
    'Eco-themed 10K and 3K kids run. Registration open.',
    current_date + 30, 'Cyberjaya Lake Gardens', 'published',
-   'physical', null, now() - interval '5 days', current_date + 23, false, now() - interval '50 days'),
+   'physical', null, now() - interval '5 days', current_date + 23, false, null, now() - interval '50 days'),
   ('d0e5e000-0000-4000-8000-000000000025', 'd0e5e000-0000-4000-8000-000000000011',
    'Virtual 60K Straits Challenge',
    'Log 60 km anywhere before the window closes. In progress.',
    current_date + 25, null, 'published',
-   'virtual', 60.00, now() - interval '15 days', now() + interval '25 days', false, now() - interval '40 days'),
+   'virtual', 60.00, now() - interval '15 days', now() + interval '25 days', false, null, now() - interval '40 days'),
   ('d0e5e000-0000-4000-8000-000000000026', 'd0e5e000-0000-4000-8000-000000000012',
    'Virtual 21K Speed Challenge',
    'Complete 21.1 km within two weeks. In progress.',
    current_date + 14, null, 'published',
-   'virtual', 21.10, now() - interval '12 days', now() + interval '14 days', false, now() - interval '35 days'),
+   'virtual', 21.10, now() - interval '12 days', now() + interval '14 days', false, null, now() - interval '35 days'),
   -- ── FUTURE ──
   ('d0e5e000-0000-4000-8000-000000000027', 'd0e5e000-0000-4000-8000-000000000011',
    'JB Ultra Marathon 2027',
    'Full + half marathon in Johor Bahru. Registration window open.',
    current_date + 120, 'Dataran Bandaraya Johor Bahru', 'published',
-   'physical', null, now() - interval '2 days', current_date + 100, false, now() - interval '30 days'),
+   'physical', null, now() - interval '2 days', current_date + 100, false, null, now() - interval '30 days'),
   ('d0e5e000-0000-4000-8000-000000000028', 'd0e5e000-0000-4000-8000-000000000012',
    'Borneo Highland Trail Festival',
    'Trail 30K and 15K in the Crocker Range. Registration window open.',
    current_date + 150, 'Penampang, Sabah', 'published',
-   'physical', null, now() - interval '1 day', current_date + 135, false, now() - interval '25 days'),
+   'physical', null, now() - interval '1 day', current_date + 135, false, null, now() - interval '25 days'),
   ('d0e5e000-0000-4000-8000-000000000029', 'd0e5e000-0000-4000-8000-000000000011',
    '100K New Year Virtual Challenge',
    'Log 100 km to welcome the new year. Milestone badges planned.',
    current_date + 75, null, 'published',
-   'virtual', 100.00, now() - interval '1 day', current_date + 75, false, now() - interval '20 days'),
+   'virtual', 100.00, now() - interval '1 day', current_date + 75, false, null, now() - interval '20 days'),
   ('d0e5e000-0000-4000-8000-00000000002a', 'd0e5e000-0000-4000-8000-000000000012',
    '30K Streak & Stride Virtual',
    'Log 30 km across at least 10 activities. Milestone badges planned.',
    current_date + 40, null, 'published',
-   'virtual', 30.00, now() - interval '1 day', current_date + 40, false, now() - interval '18 days')
+   'virtual', 30.00, now() - interval '1 day', current_date + 40, false, null, now() - interval '18 days')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -584,54 +606,54 @@ update public.events set theme_preset_id = '04b5923b-d10d-49fe-ad74-7c5705f92179
 --    matches that format. Bibs are unique per EVENT.
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.race_categories
-  (id, event_id, organizer_id, name, gender, min_age, max_age, bib_prefix, bib_start, max_slots, price)
+  (id, event_id, organizer_id, name, gender, min_age, max_age, bib_prefix, bib_start, max_slots, price, platform_fee_pct)
 values
   -- E1 KL City Night Run (past physical)
   ('d0e5e000-0000-4000-8000-000000000031', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
-   '10K Competitive', null, null, null, 'N10-', 1, 500, 55.00),   -- N10-001..N10-500
+   '10K Competitive', null, null, null, 'N10-', 1, 500, 55.00, 6.00),   -- N10-001..N10-500
   ('d0e5e000-0000-4000-8000-000000000032', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
-   '5K Fun Run', null, null, null, 'N05-', 1, 300, 35.00),        -- N05-001..N05-300
+   '5K Fun Run', null, null, null, 'N05-', 1, 300, 35.00, null),        -- N05-001..N05-300
   -- E2 Merdeka Virtual (past virtual — no bibs)
   ('d0e5e000-0000-4000-8000-000000000033', 'd0e5e000-0000-4000-8000-000000000022', 'd0e5e000-0000-4000-8000-000000000012',
-   '42K Virtual Full', null, null, null, null, 1, 1000, 25.00),
+   '42K Virtual Full', null, null, null, null, 1, 1000, 25.00, null),
   -- E3 Putrajaya Half (active physical)
   ('d0e5e000-0000-4000-8000-000000000034', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000011',
-   '21K Individual', null, 16, null, 'PH21-', 1, 800, 95.00),     -- PH21-001..PH21-800
+   '21K Individual', null, 16, null, 'PH21-', 1, 800, 95.00, 4.50),     -- PH21-001..PH21-800
   ('d0e5e000-0000-4000-8000-000000000035', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000011',
-   '10K Open', null, 13, null, 'PH10-', 1, 400, 65.00),           -- PH10-001..PH10-400
+   '10K Open', null, 13, null, 'PH10-', 1, 400, 65.00, null),           -- PH10-001..PH10-400
   ('d0e5e000-0000-4000-8000-000000000036', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000011',
-   'VIP Invitation', null, null, null, 'PHV-', 1, 50, 0.00),      -- PHV-01..PHV-50
+   'VIP Invitation', null, null, null, 'PHV-', 1, 50, 0.00, null),      -- PHV-01..PHV-50
   -- E4 Cyberjaya Green Run (active physical — early-bird vs standard tier, free kids)
   ('d0e5e000-0000-4000-8000-000000000037', 'd0e5e000-0000-4000-8000-000000000024', 'd0e5e000-0000-4000-8000-000000000012',
-   '10K Early Bird', null, null, null, 'CG10-', 1, 200, 49.00),   -- CG10-001..CG10-200
+   '10K Early Bird', null, null, null, 'CG10-', 1, 200, 49.00, null),   -- CG10-001..CG10-200
   ('d0e5e000-0000-4000-8000-000000000038', 'd0e5e000-0000-4000-8000-000000000024', 'd0e5e000-0000-4000-8000-000000000012',
-   '10K Standard', null, null, null, 'CG10-', 201, 400, 65.00),   -- CG10-201..CG10-600
+   '10K Standard', null, null, null, 'CG10-', 201, 400, 65.00, null),   -- CG10-201..CG10-600
   ('d0e5e000-0000-4000-8000-000000000039', 'd0e5e000-0000-4000-8000-000000000024', 'd0e5e000-0000-4000-8000-000000000012',
-   '3K Kids (Free)', null, 5, 12, 'CGK-', 1, 100, 0.00),          -- CGK-001..CGK-100
+   '3K Kids (Free)', null, 5, 12, 'CGK-', 1, 100, 0.00, null),          -- CGK-001..CGK-100
   -- E5 / E6 (active virtual)
   ('d0e5e000-0000-4000-8000-00000000003a', 'd0e5e000-0000-4000-8000-000000000025', 'd0e5e000-0000-4000-8000-000000000011',
-   '60K Challenge', null, null, null, null, 1, 500, 40.00),
+   '60K Challenge', null, null, null, null, 1, 500, 40.00, null),
   ('d0e5e000-0000-4000-8000-00000000003b', 'd0e5e000-0000-4000-8000-000000000026', 'd0e5e000-0000-4000-8000-000000000012',
-   '21.1K Challenge', null, null, null, null, 1, 500, 30.00),
+   '21.1K Challenge', null, null, null, null, 1, 500, 30.00, null),
   -- E7 JB Ultra (future physical — HitPay paid + pacer comp)
   ('d0e5e000-0000-4000-8000-00000000003c', 'd0e5e000-0000-4000-8000-000000000027', 'd0e5e000-0000-4000-8000-000000000011',
-   'Full Marathon', null, 18, null, 'JBM-', 1, 1000, 129.00),     -- JBM-0001..JBM-1000
+   'Full Marathon', null, 18, null, 'JBM-', 1, 1000, 129.00, 4.00),     -- JBM-0001..JBM-1000
   ('d0e5e000-0000-4000-8000-00000000003d', 'd0e5e000-0000-4000-8000-000000000027', 'd0e5e000-0000-4000-8000-000000000011',
-   'Half Marathon', null, 16, null, 'JBH-', 1, 800, 89.00),       -- JBH-001..JBH-800
+   'Half Marathon', null, 16, null, 'JBH-', 1, 800, 89.00, null),       -- JBH-001..JBH-800
   ('d0e5e000-0000-4000-8000-00000000003e', 'd0e5e000-0000-4000-8000-000000000027', 'd0e5e000-0000-4000-8000-000000000011',
-   'Official Pacer', null, null, null, 'JBP-', 1, 30, 0.00),      -- JBP-01..JBP-30
+   'Official Pacer', null, null, null, 'JBP-', 1, 30, 0.00, null),      -- JBP-01..JBP-30
   -- E8 Borneo Trail (future physical)
   ('d0e5e000-0000-4000-8000-00000000003f', 'd0e5e000-0000-4000-8000-000000000028', 'd0e5e000-0000-4000-8000-000000000012',
-   'Trail 30K', null, 18, null, 'BT30-', 1, 300, 149.00),         -- BT30-001..BT30-300
+   'Trail 30K', null, 18, null, 'BT30-', 1, 300, 149.00, null),         -- BT30-001..BT30-300
   ('d0e5e000-0000-4000-8000-000000000041', 'd0e5e000-0000-4000-8000-000000000028', 'd0e5e000-0000-4000-8000-000000000012',
-   'Trail 15K', null, 16, null, 'BT15-', 1, 500, 99.00),          -- BT15-001..BT15-500
+   'Trail 15K', null, 16, null, 'BT15-', 1, 500, 99.00, null),          -- BT15-001..BT15-500
   ('d0e5e000-0000-4000-8000-000000000042', 'd0e5e000-0000-4000-8000-000000000028', 'd0e5e000-0000-4000-8000-000000000012',
-   'VIP Guest', null, null, null, 'BTV-', 1, 40, 0.00),           -- BTV-01..BTV-40
+   'VIP Guest', null, null, null, 'BTV-', 1, 40, 0.00, null),           -- BTV-01..BTV-40
   -- E9 / E10 (future virtual)
   ('d0e5e000-0000-4000-8000-000000000043', 'd0e5e000-0000-4000-8000-000000000029', 'd0e5e000-0000-4000-8000-000000000011',
-   '100K Virtual Challenge', null, null, null, null, 1, 300, 55.00),
+   '100K Virtual Challenge', null, null, null, null, 1, 300, 55.00, null),
   ('d0e5e000-0000-4000-8000-000000000044', 'd0e5e000-0000-4000-8000-00000000002a', 'd0e5e000-0000-4000-8000-000000000012',
-   '30K Virtual Streak', null, null, null, null, 1, 300, 35.00)
+   '30K Virtual Streak', null, null, null, null, 1, 300, 35.00, null)
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -869,31 +891,46 @@ on conflict (event_id, size) do update
       organizer_id = excluded.organizer_id;
 
 -- ════════════════════════════════════════════════════════════════════════════
--- §10 MERCH PRODUCTS  (E1 physical + E6 virtual — merch on both event types)
+-- §10 MERCH PRODUCTS  (universal marketplace merch — event_id NULL, no image)
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.merch_products
-  (id, event_id, organizer_id, name, description, price, is_active, image_path, low_stock_threshold, created_at)
+  (id, event_id, organizer_id, name, description, price, is_active, image_path, low_stock_threshold,
+   platform_fee_pct, order_deadline, created_at)
 values
-  ('d0e5e000-0000-4000-8000-0000000000ad', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
-   'KL Night Run Finisher Tee', 'Cotton finisher tee with glow-print logo.', 45.00, true,
-   'd0e5e000-0000-4000-8000-000000000011/d0e5e000-0000-4000-8000-000000000021/finisher-tee.png', 5, now() - interval '80 days'),
-  ('d0e5e000-0000-4000-8000-0000000000ae', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
-   'Night Run Singlet', 'Lightweight race singlet.', 55.00, true,
-   'd0e5e000-0000-4000-8000-000000000011/d0e5e000-0000-4000-8000-000000000021/singlet.png', 5, now() - interval '80 days'),
-  ('d0e5e000-0000-4000-8000-0000000000af', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
-   'Finisher Medal Engraving', 'Personalised laser engraving on your finisher medal (one SKU, no size/colour).', 15.00, true,
-   'd0e5e000-0000-4000-8000-000000000011/d0e5e000-0000-4000-8000-000000000021/engraving.png', 10, now() - interval '80 days'),
-  ('d0e5e000-0000-4000-8000-0000000000b0', 'd0e5e000-0000-4000-8000-000000000026', 'd0e5e000-0000-4000-8000-000000000012',
-   'Virtual 21K Finisher Tee', 'Heather-grey finisher tee for the virtual challenge.', 40.00, true,
-   'd0e5e000-0000-4000-8000-000000000012/d0e5e000-0000-4000-8000-000000000026/virtual-tee.png', 5, now() - interval '33 days'),
-  ('d0e5e000-0000-4000-8000-0000000000b1', 'd0e5e000-0000-4000-8000-000000000026', 'd0e5e000-0000-4000-8000-000000000012',
-   'Run Cap', 'Breathable running cap (one size).', 25.00, true,
-   'd0e5e000-0000-4000-8000-000000000012/d0e5e000-0000-4000-8000-000000000026/run-cap.png', 5, now() - interval '33 days')
-on conflict do nothing;
+  ('d0e5e000-0000-4000-8000-0000000000ad', null, 'd0e5e000-0000-4000-8000-000000000011',
+   'KL City Runners Official Finisher Tee', 'Cotton finisher tee with glow-print club logo.', 45.00, true,
+   null, 5, null, now() - interval '5 days', now() - interval '80 days'),
+  ('d0e5e000-0000-4000-8000-0000000000ae', null, 'd0e5e000-0000-4000-8000-000000000011',
+   'KL City Runners Race Singlet', 'Lightweight breathable club race singlet.', 55.00, true,
+   null, 5, 8.00, now() - interval '5 days', now() - interval '80 days'),
+  ('d0e5e000-0000-4000-8000-0000000000af', null, 'd0e5e000-0000-4000-8000-000000000011',
+   'Custom Medal Engraving Voucher', 'Personalised laser engraving voucher for any Pelikat finisher medal (one SKU, no size/colour).', 15.00, true,
+   null, 10, null, now() - interval '5 days', now() - interval '80 days'),
+  ('d0e5e000-0000-4000-8000-0000000000b0', null, 'd0e5e000-0000-4000-8000-000000000012',
+   'Penang Pacers Dri-Fit Finisher Tee', 'Heather-grey dri-fit running tee.', 40.00, true,
+   null, 5, null, now() + interval '14 days', now() - interval '33 days'),
+  ('d0e5e000-0000-4000-8000-0000000000b1', null, 'd0e5e000-0000-4000-8000-000000000012',
+   'Penang Pacers Breathable Run Cap', 'Breathable running cap (one size).', 25.00, true,
+   null, 5, null, now() + interval '14 days', now() - interval '33 days'),
+  ('d0e5e000-0000-4000-8000-0000000000d1', null, 'd0e5e000-0000-4000-8000-000000000011',
+   'KL City Runners Insulated Flask 500ml', 'BPA-free soft running flask with bite valve.', 38.00, true,
+   null, 5, null, now() + interval '21 days', now() - interval '15 days'),
+  ('d0e5e000-0000-4000-8000-0000000000d2', null, 'd0e5e000-0000-4000-8000-000000000011',
+   'KL City Runners Performance Crew Socks', 'Anti-blister breathable running socks.', 22.00, true,
+   null, 5, null, now() + interval '30 days', now() - interval '10 days'),
+  ('d0e5e000-0000-4000-8000-0000000000d3', null, 'd0e5e000-0000-4000-8000-000000000012',
+   'Penang Pacers Hydration Waist Belt', 'Bounce-free waist belt with dual 250ml pockets.', 65.00, true,
+   null, 5, 7.00, now() + interval '25 days', now() - interval '12 days')
+on conflict (id) do update set
+  event_id       = excluded.event_id,
+  name           = excluded.name,
+  description    = excluded.description,
+  image_path     = excluded.image_path,
+  order_deadline = excluded.order_deadline;
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- §11 MERCH VARIANTS  (★ (product_id, coalesce(size,''), coalesce(color,'')))
---      stock states: healthy / LOW below threshold (S=3, L=2) / SOLD OUT (0)
+--      stock states: healthy / LOW below threshold (S=3, L=2, Black=4, Navy=3) / SOLD OUT (0)
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.merch_variants (id, product_id, size, color, stock)
 values
@@ -907,7 +944,13 @@ values
   ('d0e5e000-0000-4000-8000-0000000000b9', 'd0e5e000-0000-4000-8000-0000000000b0', 'L',   'Grey',  2),    -- LOW
   ('d0e5e000-0000-4000-8000-0000000000ba', 'd0e5e000-0000-4000-8000-0000000000b0', 'XXL', 'Grey',  7),
   ('d0e5e000-0000-4000-8000-0000000000bb', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Black', 12),   -- one-size (size NULL)
-  ('d0e5e000-0000-4000-8000-0000000000c0', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Red',   0)     -- SOLD OUT
+  ('d0e5e000-0000-4000-8000-0000000000c0', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Red',   0),    -- SOLD OUT
+  ('d0e5e000-0000-4000-8000-0000000000d4', 'd0e5e000-0000-4000-8000-0000000000d1', null,  'Teal',  18),
+  ('d0e5e000-0000-4000-8000-0000000000d5', 'd0e5e000-0000-4000-8000-0000000000d1', null,  'Black', 4),    -- LOW
+  ('d0e5e000-0000-4000-8000-0000000000d6', 'd0e5e000-0000-4000-8000-0000000000d2', 'S-M', 'White', 24),
+  ('d0e5e000-0000-4000-8000-0000000000d7', 'd0e5e000-0000-4000-8000-0000000000d2', 'L-XL','Black', 15),
+  ('d0e5e000-0000-4000-8000-0000000000d8', 'd0e5e000-0000-4000-8000-0000000000d3', 'One size', 'Charcoal', 14),
+  ('d0e5e000-0000-4000-8000-0000000000d9', 'd0e5e000-0000-4000-8000-0000000000d3', 'One size', 'Navy',     3)   -- LOW
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -922,27 +965,27 @@ insert into public.merch_orders
    payment_ref, payment_method, expires_at, paid_at, ready_at, collected_at,
    cancelled_at, cancel_reason, created_at, updated_at)
 values
-  -- E1 (org1)
-  ('d0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-000000000051', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000021',
+  -- Universal merch orders (org1)
+  ('d0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-000000000051', 'd0e5e000-0000-4000-8000-000000000011', null,
    60.00, 'collected', 'PM-SEED001', 'seed-merch-pay-001', 'fpx', null,
    now() - interval '42 days', now() - interval '41 days', now() - interval '39 days', null, null, now() - interval '42 days', now() - interval '39 days'),
-  ('d0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-000000000052', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000021',
+  ('d0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-000000000052', 'd0e5e000-0000-4000-8000-000000000011', null,
    55.00, 'ready', 'PM-SEED002', 'seed-merch-pay-002', 'card', null,
    now() - interval '40 days', now() - interval '40 days', now() - interval '10 days', null, null, now() - interval '40 days', now() - interval '10 days'),
-  ('d0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000021',
+  ('d0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000011', null,
    15.00, 'confirmed', 'PM-SEED003', 'seed-merch-pay-003', 'fpx', null,
    now() - interval '8 days', now() - interval '8 days', null, null, null, now() - interval '8 days', now() - interval '8 days'),
-  ('d0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000021',
+  ('d0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000011', null,
    45.00, 'cancelled', 'PM-SEED004', null, null, null,
    null, null, null, now() - interval '7 days', 'cancelled_by_runner', now() - interval '8 days', now() - interval '7 days'),
-  -- E6 (org2)
-  ('d0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-000000000055', 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000026',
+  -- Universal merch orders (org2)
+  ('d0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-000000000055', 'd0e5e000-0000-4000-8000-000000000012', null,
    25.00, 'pending', 'PM-SEED005', null, 'fpx', now() + interval '15 minutes',
    null, null, null, null, null, now() - interval '5 minutes', now() - interval '5 minutes'),
-  ('d0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-000000000058', 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000026',
+  ('d0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-000000000058', 'd0e5e000-0000-4000-8000-000000000012', null,
    40.00, 'pending', 'PM-SEED006', null, null, null,
    null, null, null, null, null, now() - interval '2 days', now() - interval '2 days'),
-  ('d0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-000000000059', 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000026',
+  ('d0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-000000000059', 'd0e5e000-0000-4000-8000-000000000012', null,
    80.00, 'cancelled', 'PM-SEED007', null, null, null,
    null, null, null, now() - interval '1 day', 'expired', now() - interval '2 days', now() - interval '1 day')
 on conflict do nothing;
@@ -954,77 +997,77 @@ on conflict do nothing;
 insert into public.merch_order_items
   (id, order_id, variant_id, quantity, unit_price, product_name, variant_label)
 values
-  ('d0e5e000-0000-4000-8000-0000000000c4', 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-0000000000b2', 1, 45.00, 'KL Night Run Finisher Tee', 'M / Navy'),
-  ('d0e5e000-0000-4000-8000-0000000000c5', 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-0000000000b7', 1, 15.00, 'Finisher Medal Engraving', 'One size'),
-  ('d0e5e000-0000-4000-8000-0000000000c6', 'd0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-0000000000b6', 1, 55.00, 'Night Run Singlet', 'S / Pink'),
-  ('d0e5e000-0000-4000-8000-0000000000c7', 'd0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-0000000000b7', 1, 15.00, 'Finisher Medal Engraving', 'One size'),
-  ('d0e5e000-0000-4000-8000-0000000000c8', 'd0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-0000000000b7', 3, 15.00, 'Finisher Medal Engraving', 'One size'),
-  ('d0e5e000-0000-4000-8000-0000000000c9', 'd0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-0000000000bb', 1, 25.00, 'Run Cap', 'One size'),
-  ('d0e5e000-0000-4000-8000-0000000000ca', 'd0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-0000000000b8', 1, 40.00, 'Virtual 21K Finisher Tee', 'M / Grey'),
-  ('d0e5e000-0000-4000-8000-0000000000cb', 'd0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-0000000000b9', 2, 40.00, 'Virtual 21K Finisher Tee', 'L / Grey')
+  ('d0e5e000-0000-4000-8000-0000000000c4', 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-0000000000b2', 1, 45.00, 'KL City Runners Official Finisher Tee', 'M / Navy'),
+  ('d0e5e000-0000-4000-8000-0000000000c5', 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-0000000000b7', 1, 15.00, 'Custom Medal Engraving Voucher', 'One size'),
+  ('d0e5e000-0000-4000-8000-0000000000c6', 'd0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-0000000000b6', 1, 55.00, 'KL City Runners Race Singlet', 'S / Pink'),
+  ('d0e5e000-0000-4000-8000-0000000000c7', 'd0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-0000000000b7', 1, 15.00, 'Custom Medal Engraving Voucher', 'One size'),
+  ('d0e5e000-0000-4000-8000-0000000000c8', 'd0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-0000000000b7', 3, 15.00, 'Custom Medal Engraving Voucher', 'One size'),
+  ('d0e5e000-0000-4000-8000-0000000000c9', 'd0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-0000000000bb', 1, 25.00, 'Penang Pacers Breathable Run Cap', 'One size'),
+  ('d0e5e000-0000-4000-8000-0000000000ca', 'd0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-0000000000b8', 1, 40.00, 'Penang Pacers Dri-Fit Finisher Tee', 'M / Grey'),
+  ('d0e5e000-0000-4000-8000-0000000000cb', 'd0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-0000000000b9', 2, 40.00, 'Penang Pacers Dri-Fit Finisher Tee', 'L / Grey')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- §14 PAYMENTS + WEBHOOK EVENTS
 --    ★ provider_request_id unique — 'seed-*' values, NEVER the reserved
---    'pending:' sentinel prefix. order_type exclusivity: exactly one of
---    registration_id / merch_order_id / organizer_id is set per row.
---    completed ⇔ registration paid + bib issued; pending ⇔ registration
---    pending + bib NULL; refunded row mirrors registration 'refunded'.
+--    'pending:' sentinel prefix. All completed rows include Track 2 immutable
+--    commission snapshot columns and organizer_id for post-close payouts.
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.payments
   (id, order_type, registration_id, merch_order_id, organizer_id, runner_id,
    provider, provider_request_id, provider_payment_id, amount, currency, status,
-   payment_rail, refunded_amount, created_at, updated_at)
+   payment_rail, refunded_amount,
+   gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, settlement_status,
+   created_at, updated_at)
 values
-  -- E1 completed
-  ('d0e5e000-0000-4000-8000-000000000087', 'registration', 'd0e5e000-0000-4000-8000-000000000061', null, null, 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-61', 'hp-pay-61001', 55.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '70 days', now() - interval '70 days'),
-  ('d0e5e000-0000-4000-8000-000000000088', 'registration', 'd0e5e000-0000-4000-8000-000000000062', null, null, 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-62', 'hp-pay-62001', 55.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '69 days', now() - interval '69 days'),
-  ('d0e5e000-0000-4000-8000-000000000089', 'registration', 'd0e5e000-0000-4000-8000-000000000063', null, null, 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-63', 'hp-pay-63001', 55.00, 'MYR', 'completed', 'card',  0,     now() - interval '68 days', now() - interval '68 days'),
-  ('d0e5e000-0000-4000-8000-00000000008a', 'registration', 'd0e5e000-0000-4000-8000-000000000064', null, null, 'd0e5e000-0000-4000-8000-000000000054', 'hitpay', 'seed-reg-64', 'hp-pay-64001', 35.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '67 days', now() - interval '67 days'),
-  ('d0e5e000-0000-4000-8000-00000000008b', 'registration', 'd0e5e000-0000-4000-8000-000000000065', null, null, 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-65', 'hp-pay-65001', 35.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '66 days', now() - interval '66 days'),
+  -- E1 completed (10K Competitive @ 6%, 5K Fun Run @ 5% — disbursed via Batch 1)
+  ('d0e5e000-0000-4000-8000-000000000087', 'registration', 'd0e5e000-0000-4000-8000-000000000061', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-61', 'hp-pay-61001', 55.00, 'MYR', 'completed', 'fpx',   0,     55.00, 6.00, 3.30, 51.70, 'disbursed',      now() - interval '70 days', now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-000000000088', 'registration', 'd0e5e000-0000-4000-8000-000000000062', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-62', 'hp-pay-62001', 55.00, 'MYR', 'completed', 'fpx',   0,     55.00, 6.00, 3.30, 51.70, 'disbursed',      now() - interval '69 days', now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-000000000089', 'registration', 'd0e5e000-0000-4000-8000-000000000063', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-63', 'hp-pay-63001', 55.00, 'MYR', 'completed', 'card',  0,     55.00, 6.00, 3.30, 51.70, 'disbursed',      now() - interval '68 days', now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-00000000008a', 'registration', 'd0e5e000-0000-4000-8000-000000000064', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000054', 'hitpay', 'seed-reg-64', 'hp-pay-64001', 35.00, 'MYR', 'completed', 'fpx',   0,     35.00, 5.00, 1.75, 33.25, 'disbursed',      now() - interval '67 days', now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-00000000008b', 'registration', 'd0e5e000-0000-4000-8000-000000000065', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-65', 'hp-pay-65001', 35.00, 'MYR', 'completed', 'fpx',   0,     35.00, 5.00, 1.75, 33.25, 'disbursed',      now() - interval '66 days', now() - interval '40 days'),
   -- E1 refunded registration
-  ('d0e5e000-0000-4000-8000-00000000008c', 'registration', 'd0e5e000-0000-4000-8000-000000000066', null, null, 'd0e5e000-0000-4000-8000-000000000056', 'hitpay', 'seed-reg-66', 'hp-pay-66001', 35.00, 'MYR', 'refunded',  'fpx',   35.00, now() - interval '65 days', now() - interval '55 days'),
-  -- E3 completed
-  ('d0e5e000-0000-4000-8000-00000000008d', 'registration', 'd0e5e000-0000-4000-8000-00000000006a', null, null, 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-6a', 'hp-pay-6a001', 95.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '18 days', now() - interval '18 days'),
-  ('d0e5e000-0000-4000-8000-00000000008e', 'registration', 'd0e5e000-0000-4000-8000-00000000006b', null, null, 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-6b', 'hp-pay-6b001', 95.00, 'MYR', 'completed', 'card',  0,     now() - interval '17 days', now() - interval '17 days'),
-  ('d0e5e000-0000-4000-8000-00000000008f', 'registration', 'd0e5e000-0000-4000-8000-00000000006c', null, null, 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-6c', 'hp-pay-6c001', 95.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '16 days', now() - interval '16 days'),
-  ('d0e5e000-0000-4000-8000-000000000090', 'registration', 'd0e5e000-0000-4000-8000-00000000006d', null, null, 'd0e5e000-0000-4000-8000-000000000054', 'hitpay', 'seed-reg-6d', 'hp-pay-6d001', 65.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '15 days', now() - interval '15 days'),
-  -- E4 (2 completed, 1 pending, 1 free waived)
-  ('d0e5e000-0000-4000-8000-000000000091', 'registration', 'd0e5e000-0000-4000-8000-000000000071', null, null, 'd0e5e000-0000-4000-8000-000000000056', 'hitpay', 'seed-reg-71', 'hp-pay-71001', 49.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '4 days', now() - interval '4 days'),
-  ('d0e5e000-0000-4000-8000-000000000092', 'registration', 'd0e5e000-0000-4000-8000-000000000072', null, null, 'd0e5e000-0000-4000-8000-000000000058', 'hitpay', 'seed-reg-72', 'hp-pay-72001', 49.00, 'MYR', 'completed', 'card',  0,     now() - interval '4 days', now() - interval '4 days'),
-  ('d0e5e000-0000-4000-8000-000000000093', 'registration', 'd0e5e000-0000-4000-8000-000000000073', null, null, 'd0e5e000-0000-4000-8000-000000000059', 'hitpay', 'seed-reg-73', null,           65.00, 'MYR', 'pending',   'fpx',   0,     now() - interval '2 days', now() - interval '2 days'),
-  -- E7 (1 completed, 1 pending, comps waived)
-  ('d0e5e000-0000-4000-8000-000000000094', 'registration', 'd0e5e000-0000-4000-8000-000000000075', null, null, 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-75', 'hp-pay-75001', 129.00, 'MYR', 'completed', 'fpx',  0,     now() - interval '1 day', now() - interval '1 day'),
-  ('d0e5e000-0000-4000-8000-000000000095', 'registration', 'd0e5e000-0000-4000-8000-000000000076', null, null, 'd0e5e000-0000-4000-8000-000000000054', 'hitpay', 'seed-reg-76', null,           89.00, 'MYR', 'pending',   'card',  0,     now() - interval '1 day', now() - interval '1 day'),
-  -- E8 completed
-  ('d0e5e000-0000-4000-8000-000000000096', 'registration', 'd0e5e000-0000-4000-8000-000000000079', null, null, 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-79', 'hp-pay-79001', 149.00, 'MYR', 'completed', 'fpx',  0,     now() - interval '20 hours', now() - interval '20 hours'),
-  ('d0e5e000-0000-4000-8000-000000000097', 'registration', 'd0e5e000-0000-4000-8000-00000000007a', null, null, 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-7a', 'hp-pay-7a001', 99.00, 'MYR', 'completed', 'card',  0,     now() - interval '16 hours', now() - interval '16 hours'),
-  -- E5 virtual completed (40.00)
-  ('d0e5e000-0000-4000-8000-000000000098', 'registration', 'd0e5e000-0000-4000-8000-00000000007c', null, null, 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-7c', 'hp-pay-7c001', 40.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '14 days', now() - interval '14 days'),
-  ('d0e5e000-0000-4000-8000-000000000099', 'registration', 'd0e5e000-0000-4000-8000-00000000007d', null, null, 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-7d', 'hp-pay-7d001', 40.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '14 days', now() - interval '14 days'),
-  ('d0e5e000-0000-4000-8000-00000000009a', 'registration', 'd0e5e000-0000-4000-8000-00000000007e', null, null, 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-7e', 'hp-pay-7e001', 40.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '13 days', now() - interval '13 days'),
-  -- E6 virtual completed (30.00)
-  ('d0e5e000-0000-4000-8000-00000000009b', 'registration', 'd0e5e000-0000-4000-8000-00000000007f', null, null, 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-7f', 'hp-pay-7f001', 30.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '11 days', now() - interval '11 days'),
-  ('d0e5e000-0000-4000-8000-00000000009c', 'registration', 'd0e5e000-0000-4000-8000-000000000080', null, null, 'd0e5e000-0000-4000-8000-000000000058', 'hitpay', 'seed-reg-80', 'hp-pay-80001', 30.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '10 days', now() - interval '10 days'),
-  ('d0e5e000-0000-4000-8000-00000000009d', 'registration', 'd0e5e000-0000-4000-8000-000000000081', null, null, 'd0e5e000-0000-4000-8000-000000000059', 'hitpay', 'seed-reg-81', 'hp-pay-81001', 30.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '10 days', now() - interval '10 days'),
-  -- E2 virtual completed (25.00)
-  ('d0e5e000-0000-4000-8000-00000000009e', 'registration', 'd0e5e000-0000-4000-8000-000000000082', null, null, 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-82', 'hp-pay-82001', 25.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '65 days', now() - interval '65 days'),
-  ('d0e5e000-0000-4000-8000-00000000009f', 'registration', 'd0e5e000-0000-4000-8000-000000000083', null, null, 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-83', 'hp-pay-83001', 25.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '64 days', now() - interval '64 days'),
-  ('d0e5e000-0000-4000-8000-0000000000a0', 'registration', 'd0e5e000-0000-4000-8000-000000000084', null, null, 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-84', 'hp-pay-84001', 25.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '63 days', now() - interval '63 days'),
-  ('d0e5e000-0000-4000-8000-0000000000a1', 'registration', 'd0e5e000-0000-4000-8000-000000000085', null, null, 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-85', 'hp-pay-85001', 25.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '62 days', now() - interval '62 days'),
-  ('d0e5e000-0000-4000-8000-0000000000a2', 'registration', 'd0e5e000-0000-4000-8000-000000000086', null, null, 'd0e5e000-0000-4000-8000-000000000058', 'hitpay', 'seed-reg-86', 'hp-pay-86001', 25.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '61 days', now() - interval '61 days'),
-  -- E9 / E10 virtual completed
-  ('d0e5e000-0000-4000-8000-0000000000a3', 'registration', 'd0e5e000-0000-4000-8000-000000000087', null, null, 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-87', 'hp-pay-87001', 55.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '20 hours', now() - interval '20 hours'),
-  ('d0e5e000-0000-4000-8000-0000000000a4', 'registration', 'd0e5e000-0000-4000-8000-000000000088', null, null, 'd0e5e000-0000-4000-8000-000000000056', 'hitpay', 'seed-reg-88', 'hp-pay-88001', 55.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '16 hours', now() - interval '16 hours'),
-  ('d0e5e000-0000-4000-8000-0000000000a5', 'registration', 'd0e5e000-0000-4000-8000-000000000089', null, null, 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-89', 'hp-pay-89001', 35.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '15 hours', now() - interval '15 hours'),
-  ('d0e5e000-0000-4000-8000-0000000000a6', 'registration', 'd0e5e000-0000-4000-8000-00000000008a', null, null, 'd0e5e000-0000-4000-8000-000000000059', 'hitpay', 'seed-reg-8a', 'hp-pay-8a001', 35.00, 'MYR', 'completed', 'fpx',   0,     now() - interval '14 hours', now() - interval '14 hours'),
-  -- Merch payments (paid orders only: PM-SEED001/002/003)
-  ('d0e5e000-0000-4000-8000-0000000000a7', 'merch', null, 'd0e5e000-0000-4000-8000-0000000000bc', null, 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-merch-pay-001', 'hp-pay-m0001', 60.00, 'MYR', 'completed', 'fpx',  0, now() - interval '42 days', now() - interval '42 days'),
-  ('d0e5e000-0000-4000-8000-0000000000a8', 'merch', null, 'd0e5e000-0000-4000-8000-0000000000bd', null, 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-merch-pay-002', 'hp-pay-m0002', 55.00, 'MYR', 'completed', 'card', 0, now() - interval '40 days', now() - interval '40 days'),
-  ('d0e5e000-0000-4000-8000-0000000000a9', 'merch', null, 'd0e5e000-0000-4000-8000-0000000000be', null, 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-merch-pay-003', 'hp-pay-m0003', 15.00, 'MYR', 'completed', 'fpx',  0, now() - interval '8 days', now() - interval '8 days'),
-  -- Organizer subscription payment (org1, ~210 days ago)
-  ('d0e5e000-0000-4000-8000-0000000000aa', 'organizer_subscription', null, null, 'd0e5e000-0000-4000-8000-000000000011', null, 'hitpay', 'seed-org-sub-101', 'hp-pay-os001', 499.00, 'MYR', 'completed', 'fpx', 0, now() - interval '210 days', now() - interval '210 days')
+  ('d0e5e000-0000-4000-8000-00000000008c', 'registration', 'd0e5e000-0000-4000-8000-000000000066', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000056', 'hitpay', 'seed-reg-66', 'hp-pay-66001', 35.00, 'MYR', 'refunded',  'fpx',   35.00, 35.00, 5.00, 1.75, 33.25, 'not_applicable', now() - interval '65 days', now() - interval '55 days'),
+  -- E3 completed (21K Individual @ 4.5%, 10K Open @ 5%)
+  ('d0e5e000-0000-4000-8000-00000000008d', 'registration', 'd0e5e000-0000-4000-8000-00000000006a', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-6a', 'hp-pay-6a001', 95.00, 'MYR', 'completed', 'fpx',   0,     95.00, 4.50, 4.28, 90.72, 'unsettled',      now() - interval '18 days', now() - interval '18 days'),
+  ('d0e5e000-0000-4000-8000-00000000008e', 'registration', 'd0e5e000-0000-4000-8000-00000000006b', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-6b', 'hp-pay-6b001', 95.00, 'MYR', 'completed', 'card',  0,     95.00, 4.50, 4.28, 90.72, 'unsettled',      now() - interval '17 days', now() - interval '17 days'),
+  ('d0e5e000-0000-4000-8000-00000000008f', 'registration', 'd0e5e000-0000-4000-8000-00000000006c', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-6c', 'hp-pay-6c001', 95.00, 'MYR', 'completed', 'fpx',   0,     95.00, 4.50, 4.28, 90.72, 'unsettled',      now() - interval '16 days', now() - interval '16 days'),
+  ('d0e5e000-0000-4000-8000-000000000090', 'registration', 'd0e5e000-0000-4000-8000-00000000006d', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000054', 'hitpay', 'seed-reg-6d', 'hp-pay-6d001', 65.00, 'MYR', 'completed', 'fpx',   0,     65.00, 5.00, 3.25, 61.75, 'unsettled',      now() - interval '15 days', now() - interval '15 days'),
+  -- E4 (2 completed @ 5%, 1 pending, 1 free waived)
+  ('d0e5e000-0000-4000-8000-000000000091', 'registration', 'd0e5e000-0000-4000-8000-000000000071', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000056', 'hitpay', 'seed-reg-71', 'hp-pay-71001', 49.00, 'MYR', 'completed', 'fpx',   0,     49.00, 5.00, 2.45, 46.55, 'unsettled',      now() - interval '4 days', now() - interval '4 days'),
+  ('d0e5e000-0000-4000-8000-000000000092', 'registration', 'd0e5e000-0000-4000-8000-000000000072', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000058', 'hitpay', 'seed-reg-72', 'hp-pay-72001', 49.00, 'MYR', 'completed', 'card',  0,     49.00, 5.00, 2.45, 46.55, 'unsettled',      now() - interval '4 days', now() - interval '4 days'),
+  ('d0e5e000-0000-4000-8000-000000000093', 'registration', 'd0e5e000-0000-4000-8000-000000000073', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000059', 'hitpay', 'seed-reg-73', null,           65.00, 'MYR', 'pending',   'fpx',   0,     null,  null, null, null,  'unsettled',      now() - interval '2 days', now() - interval '2 days'),
+  -- E7 (1 completed @ 4%, 1 pending, comps waived)
+  ('d0e5e000-0000-4000-8000-000000000094', 'registration', 'd0e5e000-0000-4000-8000-000000000075', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-75', 'hp-pay-75001', 129.00, 'MYR', 'completed', 'fpx',  0,     129.00, 4.00, 5.16, 123.84, 'unsettled',    now() - interval '1 day', now() - interval '1 day'),
+  ('d0e5e000-0000-4000-8000-000000000095', 'registration', 'd0e5e000-0000-4000-8000-000000000076', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000054', 'hitpay', 'seed-reg-76', null,           89.00, 'MYR', 'pending',   'card',  0,     null,   null, null, null,   'unsettled',    now() - interval '1 day', now() - interval '1 day'),
+  -- E8 completed (@ 5%)
+  ('d0e5e000-0000-4000-8000-000000000096', 'registration', 'd0e5e000-0000-4000-8000-000000000079', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-79', 'hp-pay-79001', 149.00, 'MYR', 'completed', 'fpx',  0,     149.00, 5.00, 7.45, 141.55, 'unsettled',    now() - interval '20 hours', now() - interval '20 hours'),
+  ('d0e5e000-0000-4000-8000-000000000097', 'registration', 'd0e5e000-0000-4000-8000-00000000007a', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-7a', 'hp-pay-7a001', 99.00, 'MYR', 'completed', 'card',  0,     99.00,  5.00, 4.95, 94.05,  'unsettled',    now() - interval '16 hours', now() - interval '16 hours'),
+  -- E5 virtual completed (40.00 @ 5%)
+  ('d0e5e000-0000-4000-8000-000000000098', 'registration', 'd0e5e000-0000-4000-8000-00000000007c', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-7c', 'hp-pay-7c001', 40.00, 'MYR', 'completed', 'fpx',   0,     40.00, 5.00, 2.00, 38.00, 'unsettled',      now() - interval '14 days', now() - interval '14 days'),
+  ('d0e5e000-0000-4000-8000-000000000099', 'registration', 'd0e5e000-0000-4000-8000-00000000007d', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-7d', 'hp-pay-7d001', 40.00, 'MYR', 'completed', 'fpx',   0,     40.00, 5.00, 2.00, 38.00, 'unsettled',      now() - interval '14 days', now() - interval '14 days'),
+  ('d0e5e000-0000-4000-8000-00000000009a', 'registration', 'd0e5e000-0000-4000-8000-00000000007e', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-7e', 'hp-pay-7e001', 40.00, 'MYR', 'completed', 'fpx',   0,     40.00, 5.00, 2.00, 38.00, 'unsettled',      now() - interval '13 days', now() - interval '13 days'),
+  -- E6 virtual completed (30.00 @ 5%)
+  ('d0e5e000-0000-4000-8000-00000000009b', 'registration', 'd0e5e000-0000-4000-8000-00000000007f', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-7f', 'hp-pay-7f001', 30.00, 'MYR', 'completed', 'fpx',   0,     30.00, 5.00, 1.50, 28.50, 'unsettled',      now() - interval '11 days', now() - interval '11 days'),
+  ('d0e5e000-0000-4000-8000-00000000009c', 'registration', 'd0e5e000-0000-4000-8000-000000000080', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000058', 'hitpay', 'seed-reg-80', 'hp-pay-80001', 30.00, 'MYR', 'completed', 'fpx',   0,     30.00, 5.00, 1.50, 28.50, 'unsettled',      now() - interval '10 days', now() - interval '10 days'),
+  ('d0e5e000-0000-4000-8000-00000000009d', 'registration', 'd0e5e000-0000-4000-8000-000000000081', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000059', 'hitpay', 'seed-reg-81', 'hp-pay-81001', 30.00, 'MYR', 'completed', 'fpx',   0,     30.00, 5.00, 1.50, 28.50, 'unsettled',      now() - interval '10 days', now() - interval '10 days'),
+  -- E2 virtual completed (25.00 @ 5% — queued in Batch 2, ready for Blast Payout)
+  ('d0e5e000-0000-4000-8000-00000000009e', 'registration', 'd0e5e000-0000-4000-8000-000000000082', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-82', 'hp-pay-82001', 25.00, 'MYR', 'completed', 'fpx',   0,     25.00, 5.00, 1.25, 23.75, 'queued',         now() - interval '65 days', now() - interval '25 days'),
+  ('d0e5e000-0000-4000-8000-00000000009f', 'registration', 'd0e5e000-0000-4000-8000-000000000083', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-83', 'hp-pay-83001', 25.00, 'MYR', 'completed', 'fpx',   0,     25.00, 5.00, 1.25, 23.75, 'queued',         now() - interval '64 days', now() - interval '25 days'),
+  ('d0e5e000-0000-4000-8000-0000000000a0', 'registration', 'd0e5e000-0000-4000-8000-000000000084', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-84', 'hp-pay-84001', 25.00, 'MYR', 'completed', 'fpx',   0,     25.00, 5.00, 1.25, 23.75, 'queued',         now() - interval '63 days', now() - interval '25 days'),
+  ('d0e5e000-0000-4000-8000-0000000000a1', 'registration', 'd0e5e000-0000-4000-8000-000000000085', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-85', 'hp-pay-85001', 25.00, 'MYR', 'completed', 'fpx',   0,     25.00, 5.00, 1.25, 23.75, 'queued',         now() - interval '62 days', now() - interval '25 days'),
+  ('d0e5e000-0000-4000-8000-0000000000a2', 'registration', 'd0e5e000-0000-4000-8000-000000000086', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000058', 'hitpay', 'seed-reg-86', 'hp-pay-86001', 25.00, 'MYR', 'completed', 'fpx',   0,     25.00, 5.00, 1.25, 23.75, 'queued',         now() - interval '61 days', now() - interval '25 days'),
+  -- E9 / E10 virtual completed (@ 5%)
+  ('d0e5e000-0000-4000-8000-0000000000a3', 'registration', 'd0e5e000-0000-4000-8000-000000000087', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-87', 'hp-pay-87001', 55.00, 'MYR', 'completed', 'fpx',   0,     55.00, 5.00, 2.75, 52.25, 'unsettled',      now() - interval '20 hours', now() - interval '20 hours'),
+  ('d0e5e000-0000-4000-8000-0000000000a4', 'registration', 'd0e5e000-0000-4000-8000-000000000088', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000056', 'hitpay', 'seed-reg-88', 'hp-pay-88001', 55.00, 'MYR', 'completed', 'fpx',   0,     55.00, 5.00, 2.75, 52.25, 'unsettled',      now() - interval '16 hours', now() - interval '16 hours'),
+  ('d0e5e000-0000-4000-8000-0000000000a5', 'registration', 'd0e5e000-0000-4000-8000-000000000089', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-89', 'hp-pay-89001', 35.00, 'MYR', 'completed', 'fpx',   0,     35.00, 5.00, 1.75, 33.25, 'unsettled',      now() - interval '15 hours', now() - interval '15 hours'),
+  ('d0e5e000-0000-4000-8000-0000000000a6', 'registration', 'd0e5e000-0000-4000-8000-00000000008a', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000059', 'hitpay', 'seed-reg-8a', 'hp-pay-8a001', 35.00, 'MYR', 'completed', 'fpx',   0,     35.00, 5.00, 1.75, 33.25, 'unsettled',      now() - interval '14 hours', now() - interval '14 hours'),
+  -- Merch payments (paid orders only: PM-SEED001/002/003 — unsettled, ready for generate_ready_payouts())
+  ('d0e5e000-0000-4000-8000-0000000000a7', 'merch', null, 'd0e5e000-0000-4000-8000-0000000000bc', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-merch-pay-001', 'hp-pay-m0001', 60.00, 'MYR', 'completed', 'fpx',  0, 60.00, 5.00, 3.00, 57.00, 'unsettled', now() - interval '42 days', now() - interval '42 days'),
+  ('d0e5e000-0000-4000-8000-0000000000a8', 'merch', null, 'd0e5e000-0000-4000-8000-0000000000bd', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-merch-pay-002', 'hp-pay-m0002', 55.00, 'MYR', 'completed', 'card', 0, 55.00, 8.00, 4.40, 50.60, 'unsettled', now() - interval '40 days', now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-0000000000a9', 'merch', null, 'd0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-merch-pay-003', 'hp-pay-m0003', 15.00, 'MYR', 'completed', 'fpx',  0, 15.00, 5.00, 0.75, 14.25, 'unsettled', now() - interval '8 days', now() - interval '8 days'),
+  -- Historical organizer subscription payment (org1, ~210 days ago — retained for audit history)
+  ('d0e5e000-0000-4000-8000-0000000000aa', 'organizer_subscription', null, null, 'd0e5e000-0000-4000-8000-000000000011', null, 'hitpay', 'seed-org-sub-101', 'hp-pay-os001', 499.00, 'MYR', 'completed', 'fpx', 0, 499.00, 0.00, 499.00, 0.00, 'not_applicable', now() - interval '210 days', now() - interval '210 days')
 on conflict do nothing;
 
 -- Webhook log (★ payload_hash unique)
@@ -1039,6 +1082,45 @@ values
   ('d0e5e000-0000-4000-8000-0000000000b2', 'hitpay', 'payment.refunded', 'seed-reg-66',
    jsonb_build_object('provider', 'hitpay', 'event', 'payment.refunded', 'payment_request_id', 'seed-reg-66', 'status', 'refunded', 'amount', 35.00),
    repeat('c3d4e5f6', 8), now() - interval '55 days')
+on conflict do nothing;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- §14.1 PAYOUT BATCHES & ITEMS (migration 097 — post-close blast settlements)
+--    Batch 1: E1 KL City Night Run (disbursed, DUITNOW-SEED-E1-001)
+--    Batch 2: E2 Merdeka Virtual Run (ready for Blast Payout in /admin/billing)
+--    (E1 closed merch payments a7/a8/a9 stay unsettled so generate_ready_payouts()
+--     can also be demoed live.)
+-- ════════════════════════════════════════════════════════════════════════════
+insert into public.payout_batches
+  (id, organizer_id, scope_type, event_id, period_closed_at,
+   gross_total, fee_total, net_payout, status, disbursed_at, disbursed_by,
+   transfer_reference, notes, created_at, updated_at)
+values
+  ('d0e5e000-0000-4000-8000-200000000001', 'd0e5e000-0000-4000-8000-000000000011',
+   'event_registration', 'd0e5e000-0000-4000-8000-000000000021', now() - interval '50 days',
+   235.00, 13.40, 221.60, 'disbursed', now() - interval '40 days', 'd0e5e000-0000-4000-8000-0000000000a1',
+   'DUITNOW-SEED-E1-001', 'Post-close settlement for KL City Night Run 2026',
+   now() - interval '45 days', now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-200000000002', 'd0e5e000-0000-4000-8000-000000000012',
+   'event_registration', 'd0e5e000-0000-4000-8000-000000000022', now() - interval '25 days',
+   125.00, 6.25, 118.75, 'ready', null, null,
+   null, null,
+   now() - interval '24 days', now() - interval '24 days')
+on conflict do nothing;
+
+insert into public.payout_items
+  (id, payout_batch_id, payment_id, gross_amount, fee_amount, net_amount, created_at)
+values
+  ('d0e5e000-0000-4000-8000-210000000001', 'd0e5e000-0000-4000-8000-200000000001', 'd0e5e000-0000-4000-8000-000000000087', 55.00, 3.30, 51.70, now() - interval '45 days'),
+  ('d0e5e000-0000-4000-8000-210000000002', 'd0e5e000-0000-4000-8000-200000000001', 'd0e5e000-0000-4000-8000-000000000088', 55.00, 3.30, 51.70, now() - interval '45 days'),
+  ('d0e5e000-0000-4000-8000-210000000003', 'd0e5e000-0000-4000-8000-200000000001', 'd0e5e000-0000-4000-8000-000000000089', 55.00, 3.30, 51.70, now() - interval '45 days'),
+  ('d0e5e000-0000-4000-8000-210000000004', 'd0e5e000-0000-4000-8000-200000000001', 'd0e5e000-0000-4000-8000-00000000008a', 35.00, 1.75, 33.25, now() - interval '45 days'),
+  ('d0e5e000-0000-4000-8000-210000000005', 'd0e5e000-0000-4000-8000-200000000001', 'd0e5e000-0000-4000-8000-00000000008b', 35.00, 1.75, 33.25, now() - interval '45 days'),
+  ('d0e5e000-0000-4000-8000-210000000006', 'd0e5e000-0000-4000-8000-200000000002', 'd0e5e000-0000-4000-8000-00000000009e', 25.00, 1.25, 23.75, now() - interval '24 days'),
+  ('d0e5e000-0000-4000-8000-210000000007', 'd0e5e000-0000-4000-8000-200000000002', 'd0e5e000-0000-4000-8000-00000000009f', 25.00, 1.25, 23.75, now() - interval '24 days'),
+  ('d0e5e000-0000-4000-8000-210000000008', 'd0e5e000-0000-4000-8000-200000000002', 'd0e5e000-0000-4000-8000-0000000000a0', 25.00, 1.25, 23.75, now() - interval '24 days'),
+  ('d0e5e000-0000-4000-8000-210000000009', 'd0e5e000-0000-4000-8000-200000000002', 'd0e5e000-0000-4000-8000-0000000000a1', 25.00, 1.25, 23.75, now() - interval '24 days'),
+  ('d0e5e000-0000-4000-8000-210000000010', 'd0e5e000-0000-4000-8000-200000000002', 'd0e5e000-0000-4000-8000-0000000000a2', 25.00, 1.25, 23.75, now() - interval '24 days')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1296,29 +1378,33 @@ values
    jsonb_build_object('status', 'collected', 'order_ids', jsonb_build_array('d0e5e000-0000-4000-8000-0000000000bc')), now() - interval '39 days'),
   ('d0e5e000-0000-4000-8000-10000000000c', 'd0e5e000-0000-4000-8000-0000000000c3', 'runner3@pelikat.test', 'Tan Wei Ming',
    'merch.checkout', 'd0e5e000-0000-4000-8000-0000000000be',
-   jsonb_build_object('order_number', 'PM-SEED003', 'event_id', 'd0e5e000-0000-4000-8000-000000000021', 'total', 15.00, 'payment_method', 'fpx'), now() - interval '8 days'),
+   jsonb_build_object('order_number', 'PM-SEED003', 'event_id', null, 'total', 15.00, 'payment_method', 'fpx'), now() - interval '8 days'),
   ('d0e5e000-0000-4000-8000-10000000000d', 'd0e5e000-0000-4000-8000-0000000000c1', 'runner1@pelikat.test', 'Adam Faizal bin Harun',
    'payment_confirmed', 'd0e5e000-0000-4000-8000-00000000006a',
    jsonb_build_object('event_id', 'd0e5e000-0000-4000-8000-000000000023', 'bib_number', 'PH21-001'), now() - interval '18 days'),
   ('d0e5e000-0000-4000-8000-10000000000e', 'd0e5e000-0000-4000-8000-0000000000b2', 'penangpacers@pelikat.test', 'Penang Pacers',
    'merch.order_status', 'd0e5e000-0000-4000-8000-0000000000c3',
-   jsonb_build_object('status', 'cancelled', 'order_ids', jsonb_build_array('d0e5e000-0000-4000-8000-0000000000c3')), now() - interval '1 day')
+   jsonb_build_object('status', 'cancelled', 'order_ids', jsonb_build_array('d0e5e000-0000-4000-8000-0000000000c3')), now() - interval '1 day'),
+  ('d0e5e000-0000-4000-8000-10000000000f', 'd0e5e000-0000-4000-8000-0000000000a1', 'admin1@pelikat.test', 'Pelikat Admin Satu',
+   'payout_batch_disbursed', 'd0e5e000-0000-4000-8000-200000000001',
+   jsonb_build_object('transfer_reference', 'DUITNOW-SEED-E1-001', 'net_payout', 221.60), now() - interval '40 days')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
--- §22 PLATFORM SETTINGS  (migration 053 pre-seeds 6 keys — idempotent top-up,
+-- §22 PLATFORM SETTINGS  (migrations 053 + 097 — idempotent top-up,
 --      do nothing so admin edits are preserved)
 -- ════════════════════════════════════════════════════════════════════════════
 insert into public.platform_settings (key, value)
 values
-  ('platform_name',            '"Pelikat Running Platform"'::jsonb),
-  ('support_email',            '"support@pelikat.com"'::jsonb),
-  ('feature_virtual_run',      'true'::jsonb),
-  ('feature_photo_ai',         'true'::jsonb),
-  ('feature_repc_collection',  'true'::jsonb),
-  ('maintenance_mode',         'false'::jsonb),
-  ('organizer_subscription_price',
-   '{"amount": 99.00, "currency": "MYR", "period": "year", "duration_days": 365}'::jsonb)
+  ('platform_name',                '"Pelikat Running Platform"'::jsonb),
+  ('support_email',                '"support@pelikat.com"'::jsonb),
+  ('feature_virtual_run',          'true'::jsonb),
+  ('feature_photo_ai',             'true'::jsonb),
+  ('feature_repc_collection',      'true'::jsonb),
+  ('maintenance_mode',             'false'::jsonb),
+  ('default_registration_fee_pct', '5.00'::jsonb),
+  ('default_merch_fee_pct',        '5.00'::jsonb),
+  ('default_photo_fee_pct',        '5.00'::jsonb)
 on conflict (key) do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1363,46 +1449,53 @@ $$;
 -- organizer/admin can upload to their own event path (Storage upload)
 -- ⚠ Drop-guards: whole-file replay after `supabase db reset` must survive a
 -- SECOND execution (P1 Task 14 failure mode) — same 041/069 bookend style.
-drop policy if exists "organizer uploads own event theme assets" on storage.objects;
-create policy "organizer uploads own event theme assets" on storage.objects
-  for insert to authenticated
-  with check (
-    bucket_id = 'event-themes' and
-    can_manage_theme_path(name)
-  );
+-- Wrapped in an insufficient_privilege handler so hosted Supabase cloud resets
+-- (where `postgres` does not own `storage.objects`) succeed cleanly.
+do $$
+begin
+  drop policy if exists "organizer uploads own event theme assets" on storage.objects;
+  create policy "organizer uploads own event theme assets" on storage.objects
+    for insert to authenticated
+    with check (
+      bucket_id = 'event-themes' and
+      can_manage_theme_path(name)
+    );
 
--- organizer/admin list/download only (public serving is bucket-level and
--- never consults RLS; anon matches no policy → not publicly listable)
-drop policy if exists "organizer reads own event theme assets" on storage.objects;
-create policy "organizer reads own event theme assets" on storage.objects
-  for select to authenticated
-  using (
-    bucket_id = 'event-themes' and
-    can_manage_theme_path(name)
-  );
+  -- organizer/admin list/download only (public serving is bucket-level and
+  -- never consults RLS; anon matches no policy → not publicly listable)
+  drop policy if exists "organizer reads own event theme assets" on storage.objects;
+  create policy "organizer reads own event theme assets" on storage.objects
+    for select to authenticated
+    using (
+      bucket_id = 'event-themes' and
+      can_manage_theme_path(name)
+    );
 
--- update covers Storage API upsert: true (insert-or-update replacement)
-drop policy if exists "organizer updates own event theme assets" on storage.objects;
-create policy "organizer updates own event theme assets" on storage.objects
-  for update to authenticated
-  using (
-    bucket_id = 'event-themes' and
-    can_manage_theme_path(name)
-  )
-  with check (
-    bucket_id = 'event-themes' and
-    can_manage_theme_path(name)
-  );
+  -- update covers Storage API upsert: true (insert-or-update replacement)
+  drop policy if exists "organizer updates own event theme assets" on storage.objects;
+  create policy "organizer updates own event theme assets" on storage.objects
+    for update to authenticated
+    using (
+      bucket_id = 'event-themes' and
+      can_manage_theme_path(name)
+    )
+    with check (
+      bucket_id = 'event-themes' and
+      can_manage_theme_path(name)
+    );
 
--- delete via Storage API as owner/admin (hosted Supabase blocks direct SQL
--- deletes on storage.objects; the storage API applies these same policies)
-drop policy if exists "organizer deletes own event theme assets" on storage.objects;
-create policy "organizer deletes own event theme assets" on storage.objects
-  for delete to authenticated
-  using (
-    bucket_id = 'event-themes' and
-    can_manage_theme_path(name)
-  );
+  -- delete via Storage API as owner/admin (hosted Supabase blocks direct SQL
+  -- deletes on storage.objects; the storage API applies these same policies)
+  drop policy if exists "organizer deletes own event theme assets" on storage.objects;
+  create policy "organizer deletes own event theme assets" on storage.objects
+    for delete to authenticated
+    using (
+      bucket_id = 'event-themes' and
+      can_manage_theme_path(name)
+    );
+exception when insufficient_privilege then
+  null;
+end $$;
 
 commit;
 

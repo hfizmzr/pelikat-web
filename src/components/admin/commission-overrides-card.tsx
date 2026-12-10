@@ -17,22 +17,26 @@ import {
 interface CommissionEvent {
   id: string
   name: string
+  eventType?: string | null
   organizerId: string | null
   organizerName: string
   platformFeePct: number | null
   photoFeePct: number | null
   effectiveRegistrationPct: number
-  effectivePhotoPct: number
+  effectivePhotoPct: number | null
 }
 
 interface CommissionCategory {
   id: string
   eventId: string
   eventName: string
+  eventType?: string | null
   name: string
   price: number
   platformFeePct: number | null
   effectiveFeePct: number
+  photoFeePct?: number | null
+  effectivePhotoPct?: number | null
 }
 
 interface CommissionMerch {
@@ -75,7 +79,6 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
   const [savingKey, setSavingKey] = useState<string | null>(null)
 
   // Local draft string maps keyed by target ID
-  const [eventRegDrafts, setEventRegDrafts] = useState<Record<string, string>>({})
   const [eventPhotoDrafts, setEventPhotoDrafts] = useState<Record<string, string>>({})
   const [categoryDrafts, setCategoryDrafts] = useState<Record<string, string>>({})
   const [merchDrafts, setMerchDrafts] = useState<Record<string, string>>({})
@@ -92,12 +95,18 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
           merchProducts: json.merchProducts ?? [],
         }
         setData(payload)
-        setEventRegDrafts(
-          Object.fromEntries(payload.events.map((e) => [e.id, fmtInput(e.platformFeePct)])),
-        )
-        setEventPhotoDrafts(
-          Object.fromEntries(payload.events.map((e) => [e.id, fmtInput(e.photoFeePct)])),
-        )
+        const photoDrafts: Record<string, string> = {}
+        for (const cat of payload.categories) {
+          if (cat.eventType !== 'virtual' && !(cat.eventId in photoDrafts)) {
+            photoDrafts[cat.eventId] = fmtInput(cat.photoFeePct)
+          }
+        }
+        for (const evt of payload.events) {
+          if (evt.eventType !== 'virtual') {
+            photoDrafts[evt.id] = fmtInput(evt.photoFeePct)
+          }
+        }
+        setEventPhotoDrafts(photoDrafts)
         setCategoryDrafts(
           Object.fromEntries(payload.categories.map((c) => [c.id, fmtInput(c.platformFeePct)])),
         )
@@ -118,27 +127,27 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
     fetchCommissions()
   }, [fetchCommissions, refreshKey])
 
-  const patchOverride = async (
-    key: string,
-    body: {
-      targetType: 'event' | 'category' | 'merch'
-      targetId: string
-      platformFeePct?: number | null
-      photoFeePct?: number | null
-    },
-    successMsg: string,
-  ) => {
+  type OverridePatchBody = {
+    targetType: 'event' | 'category' | 'merch'
+    targetId: string
+    platformFeePct?: number | null
+    photoFeePct?: number | null
+  }
+
+  const runPatches = async (key: string, bodies: OverridePatchBody[], successMsg: string) => {
     setSavingKey(key)
     try {
-      const res = await fetch('/api/admin/commissions', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const json = await res.json()
-      if (!res.ok || !json.success) {
-        toast.error(json.error || 'Failed to update commission override')
-        return
+      for (const body of bodies) {
+        const res = await fetch('/api/admin/commissions', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        const json = await res.json()
+        if (!res.ok || !json.success) {
+          toast.error(json.error || 'Failed to update commission override')
+          return
+        }
       }
       toast.success(successMsg)
       await fetchCommissions()
@@ -149,46 +158,50 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
     }
   }
 
-  const saveEvent = (evt: CommissionEvent) => {
-    const regParsed = parseOptionalPct(eventRegDrafts[evt.id] ?? '')
+  const saveCategory = (cat: CommissionCategory) => {
+    const isPhysical = cat.eventType !== 'virtual'
+    const regParsed = parseOptionalPct(categoryDrafts[cat.id] ?? '')
     if (!regParsed.ok) return toast.error(regParsed.error)
-    const photoParsed = parseOptionalPct(eventPhotoDrafts[evt.id] ?? '')
-    if (!photoParsed.ok) return toast.error(photoParsed.error)
-    return patchOverride(
-      `event-${evt.id}`,
-      {
-        targetType: 'event',
-        targetId: evt.id,
-        platformFeePct: regParsed.value,
-        photoFeePct: photoParsed.value,
-      },
-      `Updated commission override for ${evt.name}`,
-    )
+    const photoParsed = isPhysical ? parseOptionalPct(eventPhotoDrafts[cat.eventId] ?? '') : null
+    if (photoParsed && !photoParsed.ok) return toast.error(photoParsed.error)
+
+    const regChanged = regParsed.value !== (cat.platformFeePct ?? null)
+    const photoChanged =
+      isPhysical && photoParsed != null && photoParsed.ok && photoParsed.value !== (cat.photoFeePct ?? null)
+
+    const requests: OverridePatchBody[] = []
+    if (regChanged || !photoChanged) {
+      requests.push({ targetType: 'category', targetId: cat.id, platformFeePct: regParsed.value })
+    }
+    if (photoChanged && photoParsed?.ok) {
+      requests.push({ targetType: 'event', targetId: cat.eventId, photoFeePct: photoParsed.value })
+    }
+    return runPatches(`category-${cat.id}`, requests, `Updated commission override for ${cat.name}`)
   }
 
-  const saveCategory = (cat: CommissionCategory) => {
-    const parsed = parseOptionalPct(categoryDrafts[cat.id] ?? '')
-    if (!parsed.ok) return toast.error(parsed.error)
-    return patchOverride(
-      `category-${cat.id}`,
-      { targetType: 'category', targetId: cat.id, platformFeePct: parsed.value },
-      `Updated commission override for ${cat.name}`,
-    )
+  const resetCategory = (cat: CommissionCategory) => {
+    const isPhysical = cat.eventType !== 'virtual'
+    const requests: OverridePatchBody[] = []
+    if (cat.platformFeePct != null) {
+      requests.push({ targetType: 'category', targetId: cat.id, platformFeePct: null })
+    }
+    if (isPhysical && cat.photoFeePct != null) {
+      requests.push({ targetType: 'event', targetId: cat.eventId, photoFeePct: null })
+    }
+    return runPatches(`category-${cat.id}`, requests, `Cleared override for ${cat.name}`)
   }
 
   const saveMerch = (item: CommissionMerch) => {
     const parsed = parseOptionalPct(merchDrafts[item.id] ?? '')
     if (!parsed.ok) return toast.error(parsed.error)
-    return patchOverride(
+    return runPatches(
       `merch-${item.id}`,
-      { targetType: 'merch', targetId: item.id, platformFeePct: parsed.value },
+      [{ targetType: 'merch', targetId: item.id, platformFeePct: parsed.value }],
       `Updated commission override for ${item.name}`,
     )
   }
 
   const events = data?.events ?? []
-  const filteredEvents =
-    eventFilter === 'all' ? events : events.filter((e) => e.id === eventFilter)
   const filteredCategories =
     eventFilter === 'all'
       ? data?.categories ?? []
@@ -208,8 +221,7 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
               Commission overrides
             </h2>
             <p className="text-[11px] text-muted-foreground font-inter">
-              Most specific rate wins: Category &rarr; Event &rarr; Platform default. Leave blank to
-              inherit.
+              Leave blank to inherit platform defaults. Photo % applies to physical runs only.
             </p>
           </div>
         </div>
@@ -235,122 +247,11 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           </div>
         ) : (
-          <Tabs defaultValue="events" className="gap-4">
+          <Tabs defaultValue="categories" className="gap-4">
             <TabsList className="w-full sm:w-fit overflow-x-auto justify-start">
-              <TabsTrigger value="events">Events ({filteredEvents.length})</TabsTrigger>
               <TabsTrigger value="categories">Categories ({filteredCategories.length})</TabsTrigger>
               <TabsTrigger value="merch">Merch ({filteredMerch.length})</TabsTrigger>
             </TabsList>
-
-            <TabsContent value="events">
-              {filteredEvents.length === 0 ? (
-                <p className="text-[13px] text-muted-foreground py-6 text-center">No events found.</p>
-              ) : (
-                <div className="divide-y divide-border/40">
-                  {filteredEvents.map((evt) => {
-                    const busy = savingKey === `event-${evt.id}`
-                    const hasOverride = evt.platformFeePct != null || evt.photoFeePct != null
-                    return (
-                      <div
-                        key={evt.id}
-                        className="py-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-medium text-foreground truncate">
-                            {evt.name}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {evt.organizerName} · Effective: Reg {evt.effectiveRegistrationPct}% ·
-                            Photo {evt.effectivePhotoPct}%
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <label
-                              htmlFor={`evt-reg-${evt.id}`}
-                              className="text-[11px] text-muted-foreground"
-                            >
-                              Reg %
-                            </label>
-                            <Input
-                              id={`evt-reg-${evt.id}`}
-                              type="number"
-                              min="0"
-                              max="100"
-                              step="0.01"
-                              placeholder={`${data?.defaults.registration ?? 5}`}
-                              value={eventRegDrafts[evt.id] ?? ''}
-                              onChange={(e) =>
-                                setEventRegDrafts((p) => ({ ...p, [evt.id]: e.target.value }))
-                              }
-                              className="w-24 h-8 text-[12px]"
-                              disabled={busy}
-                            />
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <label
-                              htmlFor={`evt-photo-${evt.id}`}
-                              className="text-[11px] text-muted-foreground"
-                            >
-                              Photo %
-                            </label>
-                            <Input
-                              id={`evt-photo-${evt.id}`}
-                              type="number"
-                              min="0"
-                              max="100"
-                              step="0.01"
-                              placeholder={`${data?.defaults.photo ?? 5}`}
-                              value={eventPhotoDrafts[evt.id] ?? ''}
-                              onChange={(e) =>
-                                setEventPhotoDrafts((p) => ({ ...p, [evt.id]: e.target.value }))
-                              }
-                              className="w-24 h-8 text-[12px]"
-                              disabled={busy}
-                            />
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => saveEvent(evt)}
-                            disabled={busy}
-                          >
-                            {busy ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              <Save className="size-3.5" />
-                            )}
-                            <span>Save</span>
-                          </Button>
-                          {hasOverride && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() =>
-                                patchOverride(
-                                  `event-${evt.id}`,
-                                  {
-                                    targetType: 'event',
-                                    targetId: evt.id,
-                                    platformFeePct: null,
-                                    photoFeePct: null,
-                                  },
-                                  `Cleared overrides for ${evt.name}`,
-                                )
-                              }
-                              disabled={busy}
-                              aria-label={`Reset overrides for ${evt.name}`}
-                            >
-                              <RotateCcw className="size-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </TabsContent>
 
             <TabsContent value="categories">
               {filteredCategories.length === 0 ? (
@@ -361,10 +262,14 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                 <div className="divide-y divide-border/40">
                   {filteredCategories.map((cat) => {
                     const busy = savingKey === `category-${cat.id}`
+                    const isPhysical = cat.eventType !== 'virtual'
+                    const effectivePhoto = cat.effectivePhotoPct ?? data?.defaults.photo ?? 5
+                    const hasOverride =
+                      cat.platformFeePct != null || (isPhysical && cat.photoFeePct != null)
                     return (
                       <div
                         key={cat.id}
-                        className="py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                        className="py-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
                       >
                         <div className="min-w-0">
                           <p className="text-[13px] font-medium text-foreground truncate">
@@ -374,24 +279,63 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                             </span>
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            {cat.eventName} · Effective: {cat.effectiveFeePct}%
+                            {isPhysical
+                              ? `${cat.eventName} · Effective: Reg ${cat.effectiveFeePct}% · Photo ${effectivePhoto}%`
+                              : `${cat.eventName} · Virtual · Effective: Reg ${cat.effectiveFeePct}%`}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            aria-label={`Commission % for category ${cat.name}`}
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.01"
-                            placeholder={`${cat.effectiveFeePct}`}
-                            value={categoryDrafts[cat.id] ?? ''}
-                            onChange={(e) =>
-                              setCategoryDrafts((p) => ({ ...p, [cat.id]: e.target.value }))
-                            }
-                            className="w-24 h-8 text-[12px]"
-                            disabled={busy}
-                          />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <label
+                              htmlFor={`cat-reg-${cat.id}`}
+                              className="text-[11px] text-muted-foreground"
+                            >
+                              Reg %
+                            </label>
+                            <Input
+                              id={`cat-reg-${cat.id}`}
+                              aria-label={`Commission % for category ${cat.name}`}
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              placeholder={`${cat.effectiveFeePct}`}
+                              value={categoryDrafts[cat.id] ?? ''}
+                              onChange={(e) =>
+                                setCategoryDrafts((p) => ({ ...p, [cat.id]: e.target.value }))
+                              }
+                              className="w-24 h-8 text-[12px]"
+                              disabled={busy}
+                            />
+                          </div>
+                          {isPhysical && (
+                            <div className="flex items-center gap-1.5">
+                              <label
+                                htmlFor={`cat-photo-${cat.id}`}
+                                className="text-[11px] text-muted-foreground"
+                              >
+                                Photo %
+                              </label>
+                              <Input
+                                id={`cat-photo-${cat.id}`}
+                                aria-label={`Photo % for category ${cat.name}`}
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                placeholder={`${effectivePhoto}`}
+                                value={eventPhotoDrafts[cat.eventId] ?? ''}
+                                onChange={(e) =>
+                                  setEventPhotoDrafts((p) => ({
+                                    ...p,
+                                    [cat.eventId]: e.target.value,
+                                  }))
+                                }
+                                className="w-24 h-8 text-[12px]"
+                                disabled={busy}
+                              />
+                            </div>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
@@ -405,21 +349,11 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                             )}
                             <span>Save</span>
                           </Button>
-                          {cat.platformFeePct != null && (
+                          {hasOverride && (
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() =>
-                                patchOverride(
-                                  `category-${cat.id}`,
-                                  {
-                                    targetType: 'category',
-                                    targetId: cat.id,
-                                    platformFeePct: null,
-                                  },
-                                  `Cleared override for ${cat.name}`,
-                                )
-                              }
+                              onClick={() => resetCategory(cat)}
                               disabled={busy}
                               aria-label={`Reset override for ${cat.name}`}
                             >
@@ -493,13 +427,15 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                               size="sm"
                               variant="ghost"
                               onClick={() =>
-                                patchOverride(
+                                runPatches(
                                   `merch-${item.id}`,
-                                  {
-                                    targetType: 'merch',
-                                    targetId: item.id,
-                                    platformFeePct: null,
-                                  },
+                                  [
+                                    {
+                                      targetType: 'merch',
+                                      targetId: item.id,
+                                      platformFeePct: null,
+                                    },
+                                  ],
                                   `Cleared override for ${item.name}`,
                                 )
                               }
