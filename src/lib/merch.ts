@@ -46,6 +46,7 @@ export type MerchProduct = {
   is_active: boolean
   image_path: string | null
   low_stock_threshold: number
+  platform_fee_pct?: number | null
   merch_variants: MerchVariant[]
 }
 

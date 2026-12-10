@@ -1,71 +1,195 @@
 import { createClient } from '@/lib/supabase/server'
 import { ExportCsvButton } from '@/components/organizer/export-csv-button'
+import { StatusTag, statusLabel, type StatusTone } from '@/components/ui/status-tag'
 import type { Metadata } from 'next'
 
-type FinancialRegistration = {
+type FinancialPaymentRow = {
   id: string
-  payment_status: string
+  order_type: 'registration' | 'merch' | 'photo_unlock' | string
+  amount: number | string | null
+  gross_amount: number | string | null
+  fee_pct_applied: number | string | null
+  platform_fee_amount: number | string | null
+  net_organizer_amount: number | string | null
+  settlement_status: string | null
+  status: string
   created_at: string
-  race_categories: { price: number | null } | null
-  events: { id: string; name: string } | null
+}
+
+type PayoutBatchRow = {
+  id: string
+  scope_type: string
+  event_id: string | null
+  period_closed_at: string | null
+  gross_total: number | string | null
+  fee_total: number | string | null
+  net_payout: number | string | null
+  status: string
+  disbursed_at: string | null
+  transfer_reference: string | null
+  notes: string | null
+  created_at: string
+  events: { name: string | null } | null
+}
+
+const STREAM_LABELS: Record<string, string> = {
+  registration: 'Registrations',
+  merch: 'Merchandise',
+  photo_unlock: 'Photos',
+}
+
+const SCOPE_LABELS: Record<string, string> = {
+  event_registration: 'Event registration',
+  merch_deadline: 'Merch deadline',
+  photo_sales: 'Photo sales',
+  combined: 'Combined',
+}
+
+function batchTone(status: string): StatusTone {
+  if (status === 'disbursed') return 'success'
+  if (status === 'ready' || status === 'queued') return 'primary'
+  if (status === 'failed') return 'destructive'
+  if (status === 'processing' || status === 'unsettled') return 'warning'
+  return 'neutral'
 }
 
 export const metadata: Metadata = {
   title: 'Finance - Pelikat',
-  description: 'Revenue overview, payment gateway status, and financial reporting for your events',
+  description: 'Gross earnings, Pelikat commissions, net payouts, and settlement batches',
 }
 
 export default async function OrganizerFinancialPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  const organizerId = user?.app_metadata?.organizer_id
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const organizerId = user?.app_metadata?.organizer_id as string | undefined
 
-  const { data: registrations } = await supabase
-    .from('registrations')
-    .select(`
-      id, payment_status, created_at,
-      race_categories(price),
-      events(id, name)
-    `)
-    .eq('organizer_id', organizerId)
-    .order('created_at', { ascending: true })
+  const [paymentsRes, batchesRes] = organizerId
+    ? await Promise.all([
+        supabase
+          .from('payments')
+          .select(
+            'id, order_type, amount, gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, settlement_status, status, created_at',
+          )
+          .eq('organizer_id', organizerId)
+          .neq('order_type', 'organizer_subscription')
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('payout_batches')
+          .select(
+            'id, scope_type, event_id, period_closed_at, gross_total, fee_total, net_payout, status, disbursed_at, transfer_reference, notes, created_at, events(name)',
+          )
+          .eq('organizer_id', organizerId)
+          .order('created_at', { ascending: false }),
+      ])
+    : [{ data: [] }, { data: [] }]
 
-  const regs = (registrations ?? []) as unknown as FinancialRegistration[]
+  const rawPayments = Array.isArray(paymentsRes?.data)
+    ? (paymentsRes.data as unknown as FinancialPaymentRow[])
+    : []
+  const batches = Array.isArray(batchesRes?.data)
+    ? (batchesRes.data as unknown as PayoutBatchRow[])
+    : []
 
-  // Revenue aggregation
-  const paidRegs = regs.filter(r => r.payment_status === 'paid')
-  const grossRevenue = paidRegs.reduce((a, r) => a + Number(r.race_categories?.price || 0), 0)
-  const pendingRevenue = regs
-    .filter(r => r.payment_status === 'pending')
-    .reduce((a, r) => a + Number(r.race_categories?.price || 0), 0)
+  const completedPayments = rawPayments
+    .filter((p) => p.status === 'completed' && p.settlement_status !== 'not_applicable')
+    .map((p) => {
+      const gross = Number(p.gross_amount ?? p.amount ?? 0)
+      const fee = Number(p.platform_fee_amount ?? 0)
+      const net = Number(p.net_organizer_amount ?? gross - fee)
+      const feePct =
+        p.fee_pct_applied != null
+          ? Number(p.fee_pct_applied)
+          : gross > 0
+            ? Number(((fee / gross) * 100).toFixed(2))
+            : 0
+      return {
+        ...p,
+        gross,
+        fee,
+        net,
+        feePct,
+      }
+    })
 
-  // Monthly breakdown (last 6 months)
+  const pendingRevenue = rawPayments
+    .filter((p) => p.status === 'pending')
+    .reduce((sum, p) => sum + Number(p.gross_amount ?? p.amount ?? 0), 0)
+
+  const totalGross = completedPayments.reduce((sum, p) => sum + p.gross, 0)
+  const totalFee = completedPayments.reduce((sum, p) => sum + p.fee, 0)
+  const totalNet = completedPayments.reduce((sum, p) => sum + p.net, 0)
+  const weightedFeePct = totalGross > 0 ? (totalFee / totalGross) * 100 : 0
+
+  const disbursedBatches = batches.filter((b) => b.status === 'disbursed')
+  const readyBatches = batches.filter((b) => b.status === 'ready')
+  const disbursedNet = disbursedBatches.reduce((sum, b) => sum + Number(b.net_payout ?? 0), 0)
+
+  // Stream breakdown across Registrations, Merch, and Org Photos
+  const streams = (['registration', 'merch', 'photo_unlock'] as const).map((type) => {
+    const items = completedPayments.filter((p) => p.order_type === type)
+    const gross = items.reduce((sum, p) => sum + p.gross, 0)
+    const fee = items.reduce((sum, p) => sum + p.fee, 0)
+    const net = items.reduce((sum, p) => sum + p.net, 0)
+    const avgPct = gross > 0 ? (fee / gross) * 100 : 0
+    return {
+      type,
+      label: STREAM_LABELS[type],
+      count: items.length,
+      gross,
+      fee,
+      net,
+      avgPct,
+    }
+  })
+
+  // Monthly gross breakdown (last 6 months)
   const now = new Date()
   const monthlyData = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
     const label = d.toLocaleDateString('en-MY', { month: 'short', year: '2-digit' })
-    const revenue = paidRegs
-      .filter(r => {
-        const rd = new Date(r.created_at)
-        return rd.getMonth() === d.getMonth() && rd.getFullYear() === d.getFullYear()
+    const revenue = completedPayments
+      .filter((p) => {
+        const pd = new Date(p.created_at)
+        return pd.getMonth() === d.getMonth() && pd.getFullYear() === d.getFullYear()
       })
-      .reduce((a, r) => a + Number(r.race_categories?.price || 0), 0)
+      .reduce((sum, p) => sum + p.gross, 0)
     return { label, revenue }
   })
-  const maxMonthly = Math.max(...monthlyData.map(m => m.revenue), 1)
+  const maxMonthly = Math.max(...monthlyData.map((m) => m.revenue), 1)
 
-  // Per-event revenue
-  const eventRevMap: Record<string, { name: string; revenue: number; count: number }> = {}
-  paidRegs.forEach(r => {
-    const eid = r.events?.id || 'unknown'
-    const ename = r.events?.name || 'Unknown event'
-    if (!eventRevMap[eid]) eventRevMap[eid] = { name: ename, revenue: 0, count: 0 }
-    eventRevMap[eid].revenue += Number(r.race_categories?.price || 0)
-    eventRevMap[eid].count++
-  })
-  const eventRevList = Object.values(eventRevMap).sort((a, b) => b.revenue - a.revenue)
+  const recentPayments = [...completedPayments].reverse().slice(0, 25)
 
-  const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const rm = (n: number) =>
+    `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+  const csvRows = [
+    ...completedPayments.map((p) => [
+      'Payment',
+      STREAM_LABELS[p.order_type] ?? statusLabel(p.order_type),
+      p.settlement_status ?? 'unsettled',
+      Number(p.gross.toFixed(2)),
+      Number(p.feePct.toFixed(2)),
+      Number(p.fee.toFixed(2)),
+      Number(p.net.toFixed(2)),
+      '—',
+      p.created_at.slice(0, 10),
+    ]),
+    ...batches.map((b) => [
+      'Payout Batch',
+      `${SCOPE_LABELS[b.scope_type] ?? statusLabel(b.scope_type)}${b.events?.name ? ` (${b.events.name})` : ''}`,
+      b.status,
+      Number(Number(b.gross_total ?? 0).toFixed(2)),
+      Number(b.gross_total) > 0
+        ? Number(((Number(b.fee_total ?? 0) / Number(b.gross_total)) * 100).toFixed(2))
+        : 0,
+      Number(Number(b.fee_total ?? 0).toFixed(2)),
+      Number(Number(b.net_payout ?? 0).toFixed(2)),
+      b.transfer_reference ?? '—',
+      (b.disbursed_at ?? b.period_closed_at ?? b.created_at).slice(0, 10),
+    ]),
+  ]
 
   return (
     <div className="mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-8">
@@ -73,54 +197,196 @@ export default async function OrganizerFinancialPage() {
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <h1 className="text-[28px] leading-9 font-medium text-foreground">Finance</h1>
-            <p className="mt-1 text-[14px] text-muted-foreground">Entry fee revenue across your events</p>
+            <p className="mt-1 text-[14px] text-muted-foreground">
+              Gross revenue, Pelikat commission, net organizer payouts, and bank settlement status
+            </p>
           </div>
-          {/* Audit #8: Export Report was dead — real CSV download via the
-          shared ExportCsvButton (per-event revenue + monthly trend). */}
           <ExportCsvButton
             filename={`financial-report-${new Date().toISOString().slice(0, 10)}.csv`}
-            headers={['Period', 'Type', 'Name', 'Paid registrations', 'Revenue (RM)']}
-            rows={[
-              ...monthlyData.map(m => ['monthly', 'Monthly revenue', m.label, null, Number(m.revenue.toFixed(2))] as const),
-              ...eventRevList.map(e => ['per-event', 'Revenue by event', e.name, e.count, Number(e.revenue.toFixed(2))] as const),
+            headers={[
+              'Record Type',
+              'Stream / Scope',
+              'Status',
+              'Gross (RM)',
+              'Pelikat Commission (%)',
+              'Pelikat Commission (RM)',
+              'Net Organizer Payout (RM)',
+              'Transfer Reference',
+              'Date',
             ]}
+            rows={csvRows}
           >
             Export report
           </ExportCsvButton>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {/* ── KPI Summary Cards ───────────────────────────────────────────── */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">Received</p>
-            <p className="mt-2 text-[32px] leading-none font-medium tabular-nums text-foreground">{rm(grossRevenue)}</p>
-            <p className="mt-2 text-[13px] text-muted-foreground">{paidRegs.length} paid registrations</p>
+            <p className="text-[13px] text-muted-foreground">Gross</p>
+            <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
+              {rm(totalGross)}
+            </p>
+            <p className="mt-2 text-[13px] text-muted-foreground">
+              {completedPayments.length} completed payment{completedPayments.length === 1 ? '' : 's'}
+            </p>
           </div>
+
           <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">Awaiting payment</p>
-            <p className="mt-2 text-[32px] leading-none font-medium tabular-nums text-foreground">{rm(pendingRevenue)}</p>
-            <p className="mt-2 text-[13px] text-muted-foreground">Registrations not yet confirmed</p>
+            <p className="text-[13px] text-muted-foreground">Pelikat Commission (%)</p>
+            <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
+              {rm(totalFee)}
+            </p>
+            <p className="mt-2 text-[13px] text-muted-foreground">
+              {weightedFeePct.toFixed(2)}% weighted average (no tax)
+            </p>
           </div>
+
           <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">Payment methods</p>
-            <p className="mt-2 text-[15px] text-foreground">DuitNow QR · FPX · Card</p>
-            <p className="mt-2 text-[13px] text-muted-foreground">Processed through HitPay and confirmed automatically</p>
+            <p className="text-[13px] text-muted-foreground">Net Organizer Payout</p>
+            <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
+              {rm(totalNet)}
+            </p>
+            <p className="mt-2 text-[13px] text-muted-foreground">
+              {rm(pendingRevenue)} awaiting runner payment
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-5">
+            <p className="text-[13px] text-muted-foreground">Disbursed Payouts</p>
+            <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
+              {rm(disbursedNet)}
+            </p>
+            <p className="mt-2 text-[13px] text-muted-foreground">
+              {disbursedBatches.length} disbursed · {readyBatches.length} ready
+            </p>
           </div>
         </div>
 
+        {/* ── Revenue by Stream (Registrations + Merch + Photos) ──────────── */}
+        <section className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="flex items-baseline justify-between border-b border-border px-5 py-3">
+            <h2 className="text-[16px] font-medium text-foreground">Revenue by stream</h2>
+            <span className="text-[12px] text-muted-foreground">
+              Commission deducted from listed price
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border text-[12px] text-muted-foreground">
+                  <th className="py-3 px-5 font-medium">Stream</th>
+                  <th className="py-3 px-5 font-medium text-right">Payments</th>
+                  <th className="py-3 px-5 font-medium text-right">Gross</th>
+                  <th className="py-3 px-5 font-medium text-right">Pelikat Commission (%)</th>
+                  <th className="py-3 px-5 font-medium text-right">Commission</th>
+                  <th className="py-3 px-5 font-medium text-right">Net Organizer Payout</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border text-[13px]">
+                {streams.map((s) => (
+                  <tr key={s.type}>
+                    <td className="py-3 px-5 font-medium text-foreground">{s.label}</td>
+                    <td className="py-3 px-5 text-right tabular-nums text-muted-foreground">
+                      {s.count}
+                    </td>
+                    <td className="py-3 px-5 text-right font-mono tabular-nums text-foreground">
+                      {rm(s.gross)}
+                    </td>
+                    <td className="py-3 px-5 text-right font-mono tabular-nums text-muted-foreground">
+                      {s.avgPct.toFixed(2)}%
+                    </td>
+                    <td className="py-3 px-5 text-right font-mono tabular-nums text-muted-foreground">
+                      {rm(s.fee)}
+                    </td>
+                    <td className="py-3 px-5 text-right font-mono tabular-nums font-medium text-foreground">
+                      {rm(s.net)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* ── Payout Batches & Transfer References ────────────────────────── */}
+        <section className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="flex items-baseline justify-between border-b border-border px-5 py-3">
+            <h2 className="text-[16px] font-medium text-foreground">Payout batches</h2>
+            <span className="text-[12px] text-muted-foreground">
+              Post-close settlements blasted by Pelikat Admin
+            </span>
+          </div>
+          {batches.length === 0 ? (
+            <p className="px-5 py-8 text-center text-[13px] text-muted-foreground">
+              No payout batches yet. Batches are generated after event registration closes or
+              merch order deadlines pass.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border text-[12px] text-muted-foreground">
+                    <th className="py-3 px-5 font-medium">Scope</th>
+                    <th className="py-3 px-5 font-medium text-right">Gross</th>
+                    <th className="py-3 px-5 font-medium text-right">Commission</th>
+                    <th className="py-3 px-5 font-medium text-right">Net Payout</th>
+                    <th className="py-3 px-5 font-medium">Payout Batch Status</th>
+                    <th className="py-3 px-5 font-medium">Transfer Reference</th>
+                    <th className="py-3 px-5 font-medium">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border text-[13px]">
+                  {batches.map((b) => (
+                    <tr key={b.id}>
+                      <td className="py-3 px-5">
+                        <div className="font-medium text-foreground">
+                          {SCOPE_LABELS[b.scope_type] ?? statusLabel(b.scope_type)}
+                        </div>
+                        {b.events?.name && (
+                          <div className="text-[12px] text-muted-foreground">{b.events.name}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono tabular-nums text-foreground">
+                        {rm(Number(b.gross_total ?? 0))}
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono tabular-nums text-muted-foreground">
+                        {rm(Number(b.fee_total ?? 0))}
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono tabular-nums font-medium text-foreground">
+                        {rm(Number(b.net_payout ?? 0))}
+                      </td>
+                      <td className="py-3 px-5">
+                        <StatusTag tone={batchTone(b.status)} status={b.status} />
+                      </td>
+                      <td className="py-3 px-5 font-mono text-[12px] text-foreground">
+                        {b.transfer_reference ?? '—'}
+                      </td>
+                      <td className="py-3 px-5 font-mono text-[12px] text-muted-foreground whitespace-nowrap">
+                        {(b.disbursed_at ?? b.period_closed_at ?? b.created_at).slice(0, 10)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* ── Monthly Gross Revenue Chart ─────────────────────────────────── */}
         <section className="rounded-xl border border-border bg-card p-6">
-          <h2 className="text-[16px] font-medium text-foreground">Monthly revenue</h2>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">Last 6 months</p>
+          <h2 className="text-[16px] font-medium text-foreground">Monthly gross revenue</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">Last 6 months across all streams</p>
           <div className="mt-6 flex h-48 items-end justify-between gap-3 border-b border-border">
             {monthlyData.map(({ label, revenue }) => {
               const pct = Math.round((revenue / maxMonthly) * 100)
               const isBest = revenue === maxMonthly && revenue > 0
-              // Percentage heights resolve to 0 inside the auto-height flex
-              // columns below (audit #13: bars never mounted), so size the
-              // bars in px against the fixed plot area.
               const barHeight = Math.max(Math.round((pct / 100) * 150), 3)
               return (
                 <div key={label} className="flex flex-1 flex-col items-center justify-end gap-1.5">
-                  <span className={`font-mono text-[11px] tabular-nums ${isBest ? 'text-foreground' : 'text-muted-foreground'}`}>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${isBest ? 'text-foreground' : 'text-muted-foreground'}`}
+                  >
                     {revenue > 0 ? revenue.toLocaleString('en-MY', { maximumFractionDigits: 0 }) : ''}
                   </span>
                   <div
@@ -133,26 +399,63 @@ export default async function OrganizerFinancialPage() {
           </div>
           <div className="mt-2 flex justify-between gap-3">
             {monthlyData.map(({ label }) => (
-              <span key={label} className="flex-1 text-center font-mono text-[11px] text-muted-foreground">{label}</span>
+              <span key={label} className="flex-1 text-center font-mono text-[11px] text-muted-foreground">
+                {label}
+              </span>
             ))}
           </div>
         </section>
 
-        {eventRevList.length > 0 && (
+        {/* ── Recent Payments Breakdown ───────────────────────────────────── */}
+        {recentPayments.length > 0 && (
           <section className="overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex items-baseline justify-between border-b border-border px-5 py-3">
-              <h2 className="text-[16px] font-medium text-foreground">Revenue by event</h2>
-              <span className="text-[12px] text-muted-foreground">Paid registrations</span>
+              <h2 className="text-[16px] font-medium text-foreground">Recent payments</h2>
+              <span className="text-[12px] text-muted-foreground">
+                Latest {recentPayments.length} completed payments
+              </span>
             </div>
-            <ul className="divide-y divide-border">
-              {eventRevList.map(({ name, revenue, count }) => (
-                <li key={name} className="grid grid-cols-[1fr_auto_120px] items-center gap-6 px-5 py-3">
-                  <span className="truncate text-[14px] text-foreground">{name}</span>
-                  <span className="text-[13px] tabular-nums text-muted-foreground">{count}</span>
-                  <span className="text-right font-mono text-[14px] tabular-nums text-foreground">{rm(revenue)}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border text-[12px] text-muted-foreground">
+                    <th className="py-3 px-5 font-medium">Stream</th>
+                    <th className="py-3 px-5 font-medium text-right">Gross</th>
+                    <th className="py-3 px-5 font-medium text-right">Pelikat Commission (%)</th>
+                    <th className="py-3 px-5 font-medium text-right">Net Organizer Payout</th>
+                    <th className="py-3 px-5 font-medium">Settlement</th>
+                    <th className="py-3 px-5 font-medium">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border text-[13px]">
+                  {recentPayments.map((p) => (
+                    <tr key={p.id}>
+                      <td className="py-3 px-5 font-medium text-foreground">
+                        {STREAM_LABELS[p.order_type] ?? statusLabel(p.order_type)}
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono tabular-nums text-foreground">
+                        {rm(p.gross)}
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono tabular-nums text-muted-foreground">
+                        {p.feePct.toFixed(2)}%
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono tabular-nums font-medium text-foreground">
+                        {rm(p.net)}
+                      </td>
+                      <td className="py-3 px-5">
+                        <StatusTag
+                          tone={batchTone(p.settlement_status ?? 'unsettled')}
+                          status={p.settlement_status ?? 'unsettled'}
+                        />
+                      </td>
+                      <td className="py-3 px-5 font-mono text-[12px] text-muted-foreground whitespace-nowrap">
+                        {p.created_at.slice(0, 10)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
       </div>

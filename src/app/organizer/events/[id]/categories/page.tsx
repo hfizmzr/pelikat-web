@@ -24,15 +24,28 @@ export default async function OrganizerEventCategoriesPage({
     createClient(),
   ])
 
-  const { data: event } = await supabase
-    .from('events')
-    .select('id, name')
-    .eq('id', id)
-    .single()
+  const [{ data: event }, defaultSettingRes] = await Promise.all([
+    supabase
+      .from('events')
+      .select('id, name, platform_fee_pct')
+      .eq('id', id)
+      .single(),
+    supabase
+      .from('platform_settings')
+      .select('value')
+      .eq('key', 'default_registration_fee_pct')
+      .maybeSingle(),
+  ])
 
   if (!event) {
     notFound()
   }
+
+  const defaultRegPct = Number(
+    (defaultSettingRes?.data as { value?: unknown } | null)?.value ?? 5,
+  )
+  const eventFeePct = (event as { platform_fee_pct?: number | null }).platform_fee_pct
+  const eventEffectivePct = eventFeePct != null ? Number(eventFeePct) : defaultRegPct
 
   const { data: categories, error: categoriesError } = await supabase
     .from('race_categories')
@@ -94,6 +107,19 @@ export default async function OrganizerEventCategoriesPage({
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">BIB start</span>
                     <span className="font-medium">{category.bib_start ?? 1}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Pelikat commission</span>
+                    <span className="font-medium tabular-nums">
+                      {`${
+                        (category as { platform_fee_pct?: number | null }).platform_fee_pct != null
+                          ? Number((category as { platform_fee_pct?: number | null }).platform_fee_pct)
+                          : eventEffectivePct
+                      }%`}{' '}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        (read-only)
+                      </span>
+                    </span>
                   </div>
                 </div>
                 {/* Edit + Delete — client component handles dialogs & toasts */}

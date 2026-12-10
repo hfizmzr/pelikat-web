@@ -36,13 +36,25 @@ type ProductGridProps = {
   products: MerchProduct[]
   eventId: string
   organizerId: string
+  defaultMerchFeePct?: number
 }
 
-export function ProductGrid({ products, eventId, organizerId }: ProductGridProps) {
+export function ProductGrid({
+  products,
+  eventId,
+  organizerId,
+  defaultMerchFeePct = 5,
+}: ProductGridProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
       {products.map((product) => (
-        <ProductCard key={product.id} product={product} eventId={eventId} organizerId={organizerId} />
+        <ProductCard
+          key={product.id}
+          product={product}
+          eventId={eventId}
+          organizerId={organizerId}
+          defaultMerchFeePct={defaultMerchFeePct}
+        />
       ))}
     </div>
   )
@@ -52,10 +64,12 @@ function ProductCard({
   product,
   eventId,
   organizerId,
+  defaultMerchFeePct,
 }: {
   product: MerchProduct
   eventId: string
   organizerId: string
+  defaultMerchFeePct: number
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -119,7 +133,11 @@ function ProductCard({
               {formatRM(product.price)}
             </span>
             <span className="text-[11px] text-muted-foreground">
-              {variants.length} variant{variants.length !== 1 ? 's' : ''}
+              {variants.length} variant{variants.length !== 1 ? 's' : ''} · Pelikat fee{' '}
+              {product.platform_fee_pct != null
+                ? Number(product.platform_fee_pct)
+                : defaultMerchFeePct}
+              %
             </span>
           </div>
           <div className="text-right">
