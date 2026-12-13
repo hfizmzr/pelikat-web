@@ -34,7 +34,7 @@ import { POST as disbursePOST } from '@/app/api/admin/payouts/[id]/disburse/rout
 function chain(result: unknown) {
   const promise = Promise.resolve(result)
   const proxy: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'in', 'order', 'limit', 'update']) {
+  for (const m of ['select', 'eq', 'neq', 'in', 'order', 'limit', 'update']) {
     proxy[m] = vi.fn(() => proxy)
   }
   proxy.maybeSingle = vi.fn(async () => result)
@@ -95,11 +95,12 @@ describe('Security & Totals: /api/admin/billing', () => {
   })
 
   it('aggregates Gross Volume, Commission Earned, Pending Payable, and Disbursed Payouts', async () => {
+    let ledgerChain: Record<string, unknown> | null = null
     supabaseAdmin.from.mockImplementation((table: string) => {
       if (table === 'payments') {
         const selectMock = vi.fn((_cols: string, opts?: { head?: boolean }) => {
           if (opts?.head) return chain({ count: 2, error: null })
-          return chain({
+          ledgerChain = chain({
             data: [
               {
                 id: 'p1',
@@ -136,6 +137,7 @@ describe('Security & Totals: /api/admin/billing', () => {
             ],
             error: null,
           })
+          return ledgerChain
         })
         return { select: selectMock }
       }
@@ -158,6 +160,8 @@ describe('Security & Totals: /api/admin/billing', () => {
     })
     expect(body.ledger).toHaveLength(2)
     expect(body.ledger[0].description).toBe('KL Run (BIB #A001)')
+    // 098: a merch checkout's parent row would double-count its child rows
+    expect(ledgerChain!.neq).toHaveBeenCalledWith('order_type', 'merch_checkout')
   })
 })
 

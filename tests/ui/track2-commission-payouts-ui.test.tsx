@@ -569,7 +569,7 @@ describe('Track 2 UI: Organizer Financial & Read-Only Commission Displays', () =
   it('displays read-only effective commission % on organizer merch product cards', () => {
     render(
       <ProductGrid
-        eventId="evt-1"
+        events={[{ id: 'evt-1', name: 'KL Run', event_date: '2026-12-01', status: 'published' }]}
         organizerId="org-1"
         defaultMerchFeePct={6}
         products={[
@@ -583,6 +583,10 @@ describe('Track 2 UI: Organizer Financial & Read-Only Commission Displays', () =
             image_path: null,
             low_stock_threshold: 5,
             platform_fee_pct: null,
+            order_deadline: '2026-12-01T15:59:59Z',
+            fulfillment_mode: 'pickup',
+            delivery_fee: 0,
+            delivery_notes: null,
             merch_variants: [{ id: 'v1', size: 'M', color: null, stock: 10 }],
           },
           {
@@ -595,6 +599,10 @@ describe('Track 2 UI: Organizer Financial & Read-Only Commission Displays', () =
             image_path: null,
             low_stock_threshold: 5,
             platform_fee_pct: 8.5,
+            order_deadline: '2026-12-01T15:59:59Z',
+            fulfillment_mode: 'pickup',
+            delivery_fee: 0,
+            delivery_notes: null,
             merch_variants: [{ id: 'v2', size: 'L', color: null, stock: 5 }],
           },
         ]}

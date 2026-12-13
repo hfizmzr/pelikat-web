@@ -8,18 +8,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import type { MerchEventOption } from '@/components/merch/queries'
+import { MERCH_SCOPE_ALL, MERCH_SCOPE_STORE, type MerchEventOption } from '@/components/merch/queries'
 
 export function MerchEventPicker({ events, value }: { events: MerchEventOption[]; value: string }) {
   const router = useRouter()
   const pathname = usePathname()
 
   return (
-    <Select value={value} onValueChange={(id) => router.push(`${pathname}?event=${id}`)}>
-      <SelectTrigger className="w-full sm:w-72" aria-label="Event">
-        <SelectValue placeholder="Select event" />
+    <Select
+      value={value}
+      onValueChange={(id) => router.push(id === MERCH_SCOPE_ALL ? pathname : `${pathname}?event=${id}`)}
+    >
+      <SelectTrigger className="w-full sm:w-72" aria-label="Show merch for">
+        <SelectValue placeholder="All merch" />
       </SelectTrigger>
       <SelectContent>
+        <SelectItem value={MERCH_SCOPE_ALL}>All merch</SelectItem>
+        <SelectItem value={MERCH_SCOPE_STORE}>Store-wide (no event)</SelectItem>
         {events.map((event) => (
           <SelectItem key={event.id} value={event.id}>
             {event.name}

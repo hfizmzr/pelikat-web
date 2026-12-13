@@ -16,16 +16,30 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { createClient } from '@/lib/supabase/client'
 import {
+  MERCH_FULFILLMENT_MODE_LABEL,
   MERCH_IMAGE_BUCKET,
   MERCH_SIZE_PRESETS,
+  fromMalaysiaDateTimeLocal,
   merchImageUrl,
+  toMalaysiaDateTimeLocal,
+  type MerchFulfillmentMode,
   type MerchProduct,
 } from '@/lib/merch'
 import { saveMerchProduct, type MerchVariantInput } from '@/components/merch/actions'
+import type { MerchEventOption } from '@/components/merch/queries'
+
+const STORE_WIDE = 'store'
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -39,7 +53,9 @@ type VariantRow = {
 }
 
 type ProductFormDialogProps = {
-  eventId: string
+  events: MerchEventOption[]
+  /** Event preselected for a new product (the one being viewed), if any */
+  defaultEventId: string | null
   organizerId: string
   product?: MerchProduct
   trigger: React.ReactNode
@@ -58,7 +74,16 @@ function toRows(product?: MerchProduct): VariantRow[] {
   }))
 }
 
-export function ProductFormDialog({ eventId, organizerId, product, trigger }: ProductFormDialogProps) {
+function initialSelling(product: MerchProduct | undefined, defaultEventId: string | null) {
+  const eventId = product ? product.event_id : defaultEventId
+  return {
+    eventValue: eventId ?? STORE_WIDE,
+    mode: product?.fulfillment_mode ?? (eventId ? 'pickup' : 'delivery'),
+    deadline: product?.order_deadline ? toMalaysiaDateTimeLocal(product.order_deadline) : '',
+  } as { eventValue: string; mode: MerchFulfillmentMode; deadline: string }
+}
+
+export function ProductFormDialog({ events, defaultEventId, organizerId, product, trigger }: ProductFormDialogProps) {
   const router = useRouter()
   const isEdit = Boolean(product)
   const [open, setOpen] = useState(false)
@@ -69,6 +94,10 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(merchImageUrl(product?.image_path ?? null))
   const [removeImage, setRemoveImage] = useState(false)
+  const [selling, setSelling] = useState(() => initialSelling(product, defaultEventId))
+  const eventId = selling.eventValue === STORE_WIDE ? null : selling.eventValue
+  const selectedEvent = events.find((e) => e.id === eventId)
+  const offersDelivery = selling.mode !== 'pickup'
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Release the local preview blob when it is replaced, cleared or the dialog unmounts
@@ -84,6 +113,16 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
     setImageFile(null)
     setImagePreview(merchImageUrl(product?.image_path ?? null))
     setRemoveImage(false)
+    setSelling(initialSelling(product, defaultEventId))
+  }
+
+  const changeEvent = (value: string) => {
+    setSelling((current) => ({
+      ...current,
+      eventValue: value,
+      // Pickup happens at an event's REPC: store-wide products deliver
+      mode: value === STORE_WIDE ? 'delivery' : current.mode,
+    }))
   }
 
   const handleOpenChange = (next: boolean) => {
@@ -155,6 +194,18 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
       stock: Number.parseInt(row.stock || '0', 10),
     }))
 
+    let orderDeadline: string | null = null
+    if (selling.deadline) {
+      orderDeadline = fromMalaysiaDateTimeLocal(selling.deadline)
+      if (!orderDeadline) {
+        setError('Order deadline is not a valid date.')
+        return
+      }
+    } else if (!eventId) {
+      setError('Set an order deadline for this product.')
+      return
+    }
+
     setError(null)
     startTransition(async () => {
       const supabase = createClient()
@@ -163,7 +214,7 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
 
       if (imageFile) {
         const ext = imageFile.name.split('.').pop()?.toLowerCase() || 'jpg'
-        uploadedPath = `${organizerId}/${eventId}/${crypto.randomUUID()}.${ext}`
+        uploadedPath = `${organizerId}/${eventId ?? STORE_WIDE}/${crypto.randomUUID()}.${ext}`
         const { error: uploadError } = await supabase.storage
           .from(MERCH_IMAGE_BUCKET)
           .upload(uploadedPath, imageFile, { contentType: imageFile.type })
@@ -177,6 +228,10 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
       const result = await saveMerchProduct({
         id: product?.id,
         eventId,
+        orderDeadline,
+        fulfillmentMode: selling.mode,
+        deliveryFee: Number.parseFloat(String(formData.get('delivery_fee') || '0')),
+        deliveryNotes: String(formData.get('delivery_notes') ?? ''),
         name: String(formData.get('name') ?? ''),
         description: String(formData.get('description') ?? ''),
         price: Number.parseFloat(String(formData.get('price') || '0')),
@@ -206,7 +261,8 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edit product' : 'Create product'}</DialogTitle>
           <DialogDescription>
-            Runners see active products in the event merch store. Fields marked * are required.
+            Runners see active products in the Pelikat merch store until the order deadline. Fields marked * are
+            required.
           </DialogDescription>
         </DialogHeader>
 
@@ -299,6 +355,103 @@ export function ProductFormDialog({ eventId, organizerId, product, trigger }: Pr
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Selling: event, fulfilment, deadline */}
+          <div className="grid gap-4 rounded-lg border p-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="merch-event">Event</Label>
+                <Select value={selling.eventValue} onValueChange={changeEvent} disabled={isPending}>
+                  <SelectTrigger id="merch-event" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={STORE_WIDE}>No event (store-wide)</SelectItem>
+                    {events.map((event) => (
+                      <SelectItem key={event.id} value={event.id}>
+                        {event.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedEvent && selectedEvent.status !== 'published' && (
+                  <p className="text-[12px] text-warning">Runners see it once this event is published.</p>
+                )}
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="merch-fulfillment">How runners get it *</Label>
+                <Select
+                  value={selling.mode}
+                  onValueChange={(mode) => setSelling((c) => ({ ...c, mode: mode as MerchFulfillmentMode }))}
+                  disabled={isPending}
+                >
+                  <SelectTrigger id="merch-fulfillment" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(['pickup', 'delivery', 'both'] as const).map((mode) => (
+                      <SelectItem key={mode} value={mode} disabled={!eventId && mode !== 'delivery'}>
+                        {MERCH_FULFILLMENT_MODE_LABEL[mode]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {!eventId && (
+                  <p className="text-[12px] text-muted-foreground">Pickup needs an event (collected at its REPC).</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="merch-deadline">Order deadline (Malaysia time){eventId ? '' : ' *'}</Label>
+              <Input
+                id="merch-deadline"
+                type="datetime-local"
+                value={selling.deadline}
+                onChange={(e) => setSelling((c) => ({ ...c, deadline: e.target.value }))}
+                required={!eventId}
+                disabled={isPending}
+                className="sm:w-64"
+              />
+              <p className="text-[12px] text-muted-foreground">
+                {eventId
+                  ? 'Leave empty to close orders at the end of the event day.'
+                  : 'The product leaves the store after this time.'}
+              </p>
+            </div>
+
+            {offersDelivery && (
+              <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="merch-delivery-fee">Delivery fee (RM)</Label>
+                  <Input
+                    id="merch-delivery-fee"
+                    name="delivery_fee"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    defaultValue={product?.delivery_fee ?? 0}
+                    disabled={isPending}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="merch-delivery-notes">Delivery notes</Label>
+                  <Input
+                    id="merch-delivery-notes"
+                    name="delivery_notes"
+                    defaultValue={product?.delivery_notes ?? ''}
+                    placeholder="e.g. Ships within 5 working days, Peninsular only"
+                    maxLength={500}
+                    disabled={isPending}
+                  />
+                </div>
+                <p className="sm:col-span-2 text-[12px] text-muted-foreground -mt-2">
+                  You ship delivery orders yourself. The runner pays one delivery fee per order (the highest among its
+                  items), and it goes to you in full. Pelikat&apos;s fee applies to item prices only.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Variants */}

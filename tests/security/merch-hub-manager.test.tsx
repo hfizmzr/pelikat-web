@@ -12,6 +12,9 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
  *  - FR-40: updateMerchOrderStatus → merch_update_order_status(uuid[])
  *    bulk RPC, and the OrderTable status filter + bulk fulfilment UI.
  *  - FR-41: getMerchHubData aggregation (sales/paid/pending counts).
+ *  - 098: store-wide products (no event, delivery only), order deadlines,
+ *    fulfilment-aware transitions, shipping via merch_ship_order, and the
+ *    All / Store-wide / per-event hub scope.
  *
  * Supabase server client is mocked in-file (same pattern as
  * repc-checkin.test.ts); the OrderTable test exercises the REAL
@@ -41,6 +44,7 @@ const h = vi.hoisted(() => ({
   storageRemovals: [] as string[],
   revalidated: [] as string[],
   safeProfiles: {} as Record<string, { full_name: string | null } | null>,
+  selects: [] as { table: string; eqs: unknown[][]; ins: unknown[][]; nulls: string[] }[],
 }))
 
 vi.mock('@/lib/auth/requireUser', () => ({
@@ -84,10 +88,13 @@ function makeClient() {
 
   const makeBuilder = (name: string) => {
     const q = {
+      table: name,
       select: undefined as string | undefined,
       eqs: [] as unknown[][],
       ins: [] as unknown[][],
+      nulls: [] as string[],
     }
+    h.selects.push(q)
     const b: Record<string, unknown> = {
       select: (cols: string) => {
         q.select = cols
@@ -99,6 +106,10 @@ function makeClient() {
       },
       in: (col: unknown, vals: unknown[]) => {
         q.ins.push([col, vals])
+        return b
+      },
+      is: (col: string) => {
+        q.nulls.push(col)
         return b
       },
       order: () => b,
@@ -191,7 +202,11 @@ function makeClient() {
 const organizerUser = { id: 'org-user-1', email: 'org@pelikat.my', app_metadata: { organizer_id: 'org-1' } }
 
 const productInput = (over: Record<string, unknown> = {}) => ({
-  eventId: 'evt-1',
+  eventId: 'evt-1' as string | null,
+  orderDeadline: null as string | null,
+  fulfillmentMode: 'pickup' as 'pickup' | 'delivery' | 'both',
+  deliveryFee: 0,
+  deliveryNotes: null as string | null,
   name: 'Finisher Tee',
   description: '  Dri-fit tee  ',
   price: 12.345,
@@ -217,6 +232,7 @@ beforeEach(() => {
   h.storageRemovals = []
   h.revalidated = []
   h.safeProfiles = {}
+  h.selects = []
 })
 
 afterEach(() => cleanup())
@@ -238,8 +254,12 @@ describe('FR-37: saveMerchProduct — product create with variants', () => {
         low_stock_threshold: 5,
         is_active: true,
         image_path: null,
-        updated_at: expect.any(String),
         event_id: 'evt-1',
+        order_deadline: null, // the database defaults it to the end of the event day
+        fulfillment_mode: 'pickup',
+        delivery_fee: 0,
+        delivery_notes: null,
+        updated_at: expect.any(String),
         organizer_id: 'org-1',
       },
     })
@@ -280,6 +300,62 @@ describe('FR-37: saveMerchProduct — product create with variants', () => {
     ).toEqual({ ok: false, error: 'Stock must be a whole number, 0 or more.' })
 
     expect(h.inserts).toHaveLength(0)
+  })
+
+  it('098: store-wide products must be delivery-only and carry a deadline', async () => {
+    const { saveMerchProduct } = await import('@/components/merch/actions')
+    const deadline = '2026-12-31T15:59:00.000Z'
+
+    expect(await saveMerchProduct(productInput({ eventId: null, orderDeadline: deadline }))).toEqual({
+      ok: false,
+      error: "Pickup happens at an event's REPC. Link an event or sell with delivery only.",
+    })
+    expect(
+      await saveMerchProduct(productInput({ eventId: null, fulfillmentMode: 'both', orderDeadline: deadline }))
+    ).toMatchObject({ ok: false })
+    expect(await saveMerchProduct(productInput({ eventId: null, fulfillmentMode: 'delivery' }))).toEqual({
+      ok: false,
+      error: 'Set an order deadline for this product.',
+    })
+    expect(
+      await saveMerchProduct(productInput({ fulfillmentMode: 'delivery', deliveryFee: -2 }))
+    ).toEqual({ ok: false, error: 'Delivery fee must be 0 or more.' })
+    expect(await saveMerchProduct(productInput({ orderDeadline: 'not a date' }))).toEqual({
+      ok: false,
+      error: 'Order deadline is not a valid date.',
+    })
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('098: inserts a store-wide delivery product with a rounded delivery fee', async () => {
+    h.tables['merch_products'] = { insertSingle: { id: 'prod-2' } }
+    const { saveMerchProduct } = await import('@/components/merch/actions')
+
+    const result = await saveMerchProduct(
+      productInput({
+        eventId: null,
+        fulfillmentMode: 'delivery',
+        orderDeadline: '2026-12-31T15:59:00.000Z',
+        deliveryFee: 8.005,
+        deliveryNotes: '  Peninsular only  ',
+      })
+    )
+
+    expect(result).toEqual({ ok: true, data: { id: 'prod-2' } })
+    expect(h.inserts[0].row).toMatchObject({
+      event_id: null,
+      order_deadline: '2026-12-31T15:59:00.000Z',
+      fulfillment_mode: 'delivery',
+      delivery_fee: 8.01,
+      delivery_notes: 'Peninsular only',
+    })
+  })
+
+  it('098: a pickup-only product never stores a delivery fee or notes', async () => {
+    h.tables['merch_products'] = { insertSingle: { id: 'prod-3' } }
+    const { saveMerchProduct } = await import('@/components/merch/actions')
+    await saveMerchProduct(productInput({ deliveryFee: 10, deliveryNotes: 'stale' }))
+    expect(h.inserts[0].row).toMatchObject({ delivery_fee: 0, delivery_notes: null })
   })
 
   it('rolls the product back when variant creation fails (23505 friendly message)', async () => {
@@ -446,25 +522,109 @@ describe('FR-40: updateMerchOrderStatus — bulk merch_update_order_status(uuid[
     })
   })
 
-  it('the UI transition table matches the states the SQL RPC accepts', async () => {
-    const { MERCH_STATUS_TRANSITIONS } = await import('@/lib/merch')
-    // mirrors merch_update_order_status's v_from case in migration 062
-    expect(MERCH_STATUS_TRANSITIONS).toEqual({
+  it('the UI transitions match the states the SQL RPC accepts (098)', async () => {
+    const { merchStatusTransitions, MERCH_ORDER_STATUSES } = await import('@/lib/merch')
+    const table = (fulfillmentMethod: 'pickup' | 'delivery', inCheckout: boolean) =>
+      Object.fromEntries(
+        MERCH_ORDER_STATUSES.map((status) => [status, merchStatusTransitions({ status, fulfillmentMethod, inCheckout })])
+      )
+
+    // mirrors merch_update_order_status's CASE in migration 098
+    expect(table('pickup', false)).toEqual({
       pending: ['cancelled'],
       confirmed: ['ready', 'cancelled'],
       ready: ['collected', 'confirmed', 'cancelled'],
       collected: ['ready'],
+      shipped: [],
+      delivered: [],
       cancelled: [],
+    })
+    // shipping goes through merch_ship_order, so it is not a status move here
+    expect(table('delivery', false)).toEqual({
+      pending: ['cancelled'],
+      confirmed: ['cancelled'],
+      ready: [],
+      collected: [],
+      shipped: ['delivered', 'confirmed'],
+      delivered: [],
+      cancelled: [],
+    })
+    // a pending order in a runner checkout is cancelled with the checkout only
+    expect(table('pickup', true).pending).toEqual([])
+    expect(table('delivery', true).pending).toEqual([])
+  })
+})
+
+describe('FR-40 (098): shipMerchOrder — merch_ship_order', () => {
+  it('trims and passes the courier + tracking number', async () => {
+    const { shipMerchOrder } = await import('@/components/merch/actions')
+    const result = await shipMerchOrder({ orderId: 'o-d1', courierName: '  J&T  ', trackingNumber: ' JT123 ' })
+    expect(result).toEqual({ ok: true, data: undefined })
+    expect(h.rpcCalls).toEqual([
+      {
+        name: 'merch_ship_order',
+        args: { p_order_id: 'o-d1', p_courier_name: 'J&T', p_tracking_number: 'JT123' },
+      },
+    ])
+    expect(h.revalidated).toEqual(['/organizer/merch', '/organizer/mobile/merch'])
+  })
+
+  it('sends a blank tracking number as null', async () => {
+    const { shipMerchOrder } = await import('@/components/merch/actions')
+    await shipMerchOrder({ orderId: 'o-d1', courierName: 'Pos Laju', trackingNumber: '  ' })
+    expect(h.rpcCalls[0].args).toMatchObject({ p_tracking_number: null })
+  })
+
+  it('validates before calling the RPC and surfaces RPC errors', async () => {
+    const { shipMerchOrder } = await import('@/components/merch/actions')
+    expect(await shipMerchOrder({ orderId: 'o-d1', courierName: ' ', trackingNumber: null })).toEqual({
+      ok: false,
+      error: 'Enter the courier name.',
+    })
+    expect(
+      await shipMerchOrder({ orderId: 'o-d1', courierName: 'x'.repeat(61), trackingNumber: null })
+    ).toMatchObject({ ok: false })
+    expect(h.rpcCalls).toHaveLength(0)
+
+    h.rpcError = { message: 'Order MO-1 is for pickup, not delivery' }
+    expect(await shipMerchOrder({ orderId: 'o-1', courierName: 'J&T', trackingNumber: null })).toEqual({
+      ok: false,
+      error: 'Order MO-1 is for pickup, not delivery',
     })
   })
 })
 
 describe('FR-40: OrderTable — status filter + bulk fulfilment through the real action', () => {
+  const pickup = {
+    fulfillmentMethod: 'pickup' as const,
+    inCheckout: true,
+    shippingAddress: null,
+    deliveryFee: 0,
+    courierName: null,
+    trackingNumber: null,
+  }
+  const delivery = {
+    ...pickup,
+    fulfillmentMethod: 'delivery' as const,
+    deliveryFee: 8,
+    shippingAddress: {
+      recipient_name: 'Eve Runner',
+      phone: '0123456789',
+      line1: '1 Jalan Larian',
+      postcode: '50450',
+      city: 'Kuala Lumpur',
+      state: 'WP Kuala Lumpur',
+    },
+  }
   const orders = [
-    { id: 'o-c1', orderNumber: 'MO-1001', status: 'confirmed' as const, total: 20, createdAt: '2026-01-01T00:00:00Z', runnerName: 'Abu', bibNumber: 'A001', items: [{ label: 'Finisher Tee (M)', quantity: 1 }] },
-    { id: 'o-c2', orderNumber: 'MO-1002', status: 'confirmed' as const, total: 35, createdAt: '2026-01-02T00:00:00Z', runnerName: 'Ben', bibNumber: 'A002', items: [{ label: 'Cap', quantity: 1 }] },
-    { id: 'o-r1', orderNumber: 'MO-1003', status: 'ready' as const, total: 12, createdAt: '2026-01-03T00:00:00Z', runnerName: 'Cara', bibNumber: 'B001', items: [{ label: 'Tumbler', quantity: 1 }] },
-    { id: 'o-p1', orderNumber: 'MO-1004', status: 'pending' as const, total: 12, createdAt: '2026-01-04T00:00:00Z', runnerName: 'Dan', bibNumber: null, items: [{ label: 'Tumbler', quantity: 1 }] },
+    { ...pickup, id: 'o-c1', orderNumber: 'MO-1001', status: 'confirmed' as const, total: 20, createdAt: '2026-01-01T00:00:00Z', runnerName: 'Abu', bibNumber: 'A001', items: [{ label: 'Finisher Tee (M)', quantity: 1 }] },
+    { ...pickup, id: 'o-c2', orderNumber: 'MO-1002', status: 'confirmed' as const, total: 35, createdAt: '2026-01-02T00:00:00Z', runnerName: 'Ben', bibNumber: 'A002', items: [{ label: 'Cap', quantity: 1 }] },
+    { ...pickup, id: 'o-r1', orderNumber: 'MO-1003', status: 'ready' as const, total: 12, createdAt: '2026-01-03T00:00:00Z', runnerName: 'Cara', bibNumber: 'B001', items: [{ label: 'Tumbler', quantity: 1 }] },
+    { ...pickup, id: 'o-p1', orderNumber: 'MO-1004', status: 'pending' as const, total: 12, createdAt: '2026-01-04T00:00:00Z', runnerName: 'Dan', bibNumber: null, items: [{ label: 'Tumbler', quantity: 1 }] },
+  ]
+  const deliveryOrders = [
+    { ...delivery, id: 'o-d1', orderNumber: 'MO-2001', status: 'confirmed' as const, total: 48, createdAt: '2026-01-05T00:00:00Z', runnerName: 'Eve', bibNumber: null, items: [{ label: 'Store Tote', quantity: 1 }] },
+    { ...delivery, id: 'o-d2', orderNumber: 'MO-2002', status: 'shipped' as const, total: 48, createdAt: '2026-01-06T00:00:00Z', runnerName: 'Fay', bibNumber: null, courierName: 'J&T', trackingNumber: 'JT999', items: [{ label: 'Store Tote', quantity: 1 }] },
   ]
 
   it('filters orders by status tab (pending excluded from Ready)', async () => {
@@ -521,6 +681,41 @@ describe('FR-40: OrderTable — status filter + bulk fulfilment through the real
     expect(screen.getByRole('button', { name: /Mark collected \(0\)/ })).toBeDisabled()
     expect(h.rpcCalls).toHaveLength(0)
   })
+
+  it('098: delivery orders show the address and are shipped through merch_ship_order', async () => {
+    const { OrderTable } = await import('@/components/merch/order-table')
+    render(<OrderTable orders={[...orders, ...deliveryOrders]} />)
+
+    expect(screen.getAllByText(/1 Jalan Larian/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/J&T · JT999/).length).toBeGreaterThan(0)
+
+    // the confirmed delivery order offers Ship, never "Ready"
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ship' })[0])
+    fireEvent.change(screen.getByLabelText('Courier *'), { target: { value: 'Pos Laju' } })
+    fireEvent.change(screen.getByLabelText('Tracking number'), { target: { value: 'EP123MY' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mark shipped' }))
+
+    await waitFor(() => expect(h.rpcCalls).toHaveLength(1))
+    expect(h.rpcCalls[0]).toEqual({
+      name: 'merch_ship_order',
+      args: { p_order_id: 'o-d1', p_courier_name: 'Pos Laju', p_tracking_number: 'EP123MY' },
+    })
+  })
+
+  it('098: bulk Mark ready skips delivery orders; Mark delivered takes shipped ones', async () => {
+    const { OrderTable } = await import('@/components/merch/order-table')
+    render(<OrderTable orders={[...orders, ...deliveryOrders]} />)
+
+    fireEvent.click(screen.getByLabelText('Select all visible orders'))
+    expect(screen.getByRole('button', { name: /Mark ready \(2\)/ })).not.toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: /Mark delivered \(1\)/ }))
+    await waitFor(() => expect(h.rpcCalls).toHaveLength(1))
+    expect(h.rpcCalls[0]).toEqual({
+      name: 'merch_update_order_status',
+      args: { p_order_ids: ['o-d2'], p_status: 'delivered' },
+    })
+  })
 })
 
 describe('FR-41: getMerchHubData — sales summary aggregation', () => {
@@ -530,23 +725,24 @@ describe('FR-41: getMerchHubData — sales summary aggregation', () => {
         {
           id: 'p1', event_id: 'evt-1', name: 'Finisher Tee', description: null, price: '19.50',
           is_active: true, image_path: null, low_stock_threshold: 5,
+          order_deadline: '2026-12-01T15:59:59Z', fulfillment_mode: 'both', delivery_fee: '8.00', delivery_notes: null,
           merch_variants: [{ id: 'v2', size: 'L', color: null, stock: 4 }, { id: 'v1', size: 'M', color: null, stock: 2 }],
         },
       ],
     },
     merch_orders: {
       rows: [
-        { id: 'o1', order_number: 'MO-1', status: 'confirmed', total_amount: '39.00', created_at: 't', ready_at: null, collected_at: null, runner_id: 'r1', merch_order_items: [{ quantity: 2, unit_price: 19.5, merch_variants: { size: 'M', color: null, merch_products: { name: 'Finisher Tee' } } }] },
-        { id: 'o2', order_number: 'MO-2', status: 'ready', total_amount: '19.50', created_at: 't', ready_at: null, collected_at: null, runner_id: 'r1', merch_order_items: [{ quantity: 1, unit_price: 19.5, merch_variants: { size: 'M', color: null, merch_products: { name: 'Finisher Tee' } } }] },
-        { id: 'o3', order_number: 'MO-3', status: 'collected', total_amount: '19.50', created_at: 't', ready_at: null, collected_at: null, runner_id: 'r-unknown', merch_order_items: [{ quantity: 1, unit_price: 19.5, merch_variants: null }] },
-        { id: 'o4', order_number: 'MO-4', status: 'pending', total_amount: '19.50', created_at: 't', ready_at: null, collected_at: null, runner_id: 'r1', merch_order_items: [] },
-        { id: 'o5', order_number: 'MO-5', status: 'cancelled', total_amount: '19.50', created_at: 't', ready_at: null, collected_at: null, runner_id: 'r1', merch_order_items: [] },
+        { id: 'o1', order_number: 'MO-1', status: 'confirmed', total_amount: '39.00', created_at: 't', ready_at: null, collected_at: null, event_id: 'evt-1', checkout_id: 'chk-1', fulfillment_method: 'pickup', runner_id: 'r1', merch_order_items: [{ quantity: 2, unit_price: 19.5, merch_variants: { size: 'M', color: null, merch_products: { name: 'Finisher Tee' } } }] },
+        { id: 'o2', order_number: 'MO-2', status: 'ready', total_amount: '19.50', created_at: 't', ready_at: null, collected_at: null, event_id: 'evt-1', checkout_id: 'chk-1', fulfillment_method: 'pickup', runner_id: 'r1', merch_order_items: [{ quantity: 1, unit_price: 19.5, merch_variants: { size: 'M', color: null, merch_products: { name: 'Finisher Tee' } } }] },
+        { id: 'o3', order_number: 'MO-3', status: 'collected', total_amount: '19.50', created_at: 't', ready_at: null, collected_at: null, event_id: 'evt-1', checkout_id: 'chk-1', fulfillment_method: 'pickup', runner_id: 'r-unknown', merch_order_items: [{ quantity: 1, unit_price: 19.5, merch_variants: null }] },
+        { id: 'o4', order_number: 'MO-4', status: 'pending', total_amount: '19.50', created_at: 't', ready_at: null, collected_at: null, event_id: 'evt-1', checkout_id: 'chk-1', fulfillment_method: 'pickup', runner_id: 'r1', merch_order_items: [] },
+        { id: 'o5', order_number: 'MO-5', status: 'cancelled', total_amount: '19.50', created_at: 't', ready_at: null, collected_at: null, event_id: 'evt-1', checkout_id: 'chk-1', fulfillment_method: 'pickup', runner_id: 'r1', merch_order_items: [] },
       ],
     },
     merch_product_sales: {
       rows: [{ product_id: 'p1', name: 'Finisher Tee', items_sold: '12', revenue: '345.60' }],
     },
-    registrations: { rows: [{ runner_id: 'r1', bib_number: 'A001' }] },
+    registrations: { rows: [{ runner_id: 'r1', event_id: 'evt-1', bib_number: 'A001' }] },
   })
 
   it('counts paid orders from confirmed/ready/collected only, and pending separately', async () => {
@@ -554,7 +750,10 @@ describe('FR-41: getMerchHubData — sales summary aggregation', () => {
     h.safeProfiles = { r1: { full_name: 'Abu Runner' } }
 
     const { getMerchHubData } = await import('@/components/merch/queries')
-    const hub = await getMerchHubData(makeClient() as never, 'evt-1')
+    const hub = await getMerchHubData(makeClient() as never, 'org-1', {
+      kind: 'event',
+      event: { id: 'evt-1', name: 'KL Run', event_date: '2026-12-01', status: 'published' },
+    })
 
     expect(hub.paidOrders).toBe(3) // confirmed + ready + collected; pending/cancelled excluded
     expect(hub.pendingOrders).toBe(1)
@@ -569,8 +768,16 @@ describe('FR-41: getMerchHubData — sales summary aggregation', () => {
       createdAt: 't',
       runnerName: 'Abu Runner',
       bibNumber: 'A001',
+      fulfillmentMethod: 'pickup',
+      inCheckout: true,
+      shippingAddress: null,
+      deliveryFee: 0,
+      courierName: null,
+      trackingNumber: null,
       items: [{ quantity: 2, label: 'Finisher Tee (M)' }],
     })
+    // numeric strings from PostgREST are coerced
+    expect(hub.products[0].delivery_fee).toBe(8)
     // unknown runner falls back + detached variant renders as removed
     expect(hub.orders[2].runnerName).toBe('Unknown runner')
     expect(hub.orders[2].items[0].label).toBe('Removed item')
@@ -586,8 +793,47 @@ describe('FR-41: getMerchHubData — sales summary aggregation', () => {
     h.tables = { ...rows, merch_product_sales: { rows: [], error: { message: 'view missing' } } }
 
     const { getMerchHubData } = await import('@/components/merch/queries')
-    const hub = await getMerchHubData(makeClient() as never, 'evt-1')
+    const hub = await getMerchHubData(makeClient() as never, 'org-1', { kind: 'all' })
 
     expect(hub.error).toEqual({ message: 'view missing' })
+  })
+
+  it('098: scopes every query to the organizer, then to the event or store-wide merch', async () => {
+    const { getMerchHubData } = await import('@/components/merch/queries')
+    const hubTables = ['merch_products', 'merch_orders', 'merch_product_sales']
+    const scoped = () => h.selects.filter((q) => hubTables.includes(q.table))
+
+    h.tables = hubRows()
+    await getMerchHubData(makeClient() as never, 'org-1', { kind: 'all' })
+    for (const q of scoped()) {
+      expect(q.eqs).toEqual([['organizer_id', 'org-1']])
+      expect(q.nulls).toEqual([])
+    }
+
+    h.selects = []
+    await getMerchHubData(makeClient() as never, 'org-1', { kind: 'store' })
+    for (const q of scoped()) {
+      expect(q.eqs).toEqual([['organizer_id', 'org-1']])
+      expect(q.nulls).toEqual(['event_id'])
+    }
+
+    h.selects = []
+    await getMerchHubData(makeClient() as never, 'org-1', {
+      kind: 'event',
+      event: { id: 'evt-1', name: 'KL Run', event_date: '2026-12-01', status: 'published' },
+    })
+    expect(scoped()).toHaveLength(3)
+    for (const q of scoped()) expect(q.eqs).toEqual([['organizer_id', 'org-1'], ['event_id', 'evt-1']])
+  })
+
+  it('098: pickMerchScope defaults to all merch and accepts store / own events only', async () => {
+    const { pickMerchScope, merchScopeValue } = await import('@/components/merch/queries')
+    const events = [{ id: 'evt-1', name: 'KL Run', event_date: '2026-12-01', status: 'published' }]
+    expect(pickMerchScope(events)).toEqual({ kind: 'all' })
+    expect(pickMerchScope(events, 'store')).toEqual({ kind: 'store' })
+    expect(pickMerchScope(events, 'evt-1')).toEqual({ kind: 'event', event: events[0] })
+    expect(pickMerchScope(events, 'someone-elses-event')).toEqual({ kind: 'all' })
+    expect(merchScopeValue(pickMerchScope(events, 'evt-1'))).toBe('evt-1')
+    expect(merchScopeValue({ kind: 'store' })).toBe('store')
   })
 })

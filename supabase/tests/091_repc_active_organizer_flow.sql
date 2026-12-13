@@ -72,16 +72,16 @@ begin
   set local role authenticated;
 
   select * into r from public.repc_check_in_registration(v_event, v_runner, v_bib);
-  v_log := v_log || format(E'\n04 inactive organizer check-in: success=%s message=%s  [expect f, Organizer subscription is not active]', r.success, r.message);
+  v_log := v_log || format(E'\n04 inactive organizer check-in: success=%s message=%s  [expect f, Organizer account is not active]', r.success, r.message);
 
   reset role;
   begin perform public.merch_collect_for_runner(v_event, v_runner);
     v_log := v_log || E'\n05 inactive organizer merch hand-over (internal call): FAIL allowed';
-  exception when others then v_log := v_log || E'\n05 inactive organizer merch hand-over (internal call) refused: ' || sqlerrm || '  [expect Organizer subscription is not active]'; end;
+  exception when others then v_log := v_log || E'\n05 inactive organizer merch hand-over (internal call) refused: ' || sqlerrm || '  [expect Organizer account is not active]'; end;
   set local role authenticated;
 
   select * into r from public.repc_check_in_with_merch(v_event, v_runner, v_bib);
-  v_log := v_log || format(E'\n06 inactive organizer check-in with merch: success=%s message=%s merch=%s  [expect f, Organizer subscription is not active, <NULL>]',
+  v_log := v_log || format(E'\n06 inactive organizer check-in with merch: success=%s message=%s merch=%s  [expect f, Organizer account is not active, <NULL>]',
     r.success, r.message, coalesce(r.merch::text, '<NULL>'));
 
   -- ── admin is unaffected by the organizer's inactive state ──

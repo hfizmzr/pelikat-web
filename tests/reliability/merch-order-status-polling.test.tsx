@@ -14,6 +14,7 @@ const supabaseState = vi.hoisted(() => {
   return {
     status: 'pending',
     reads: 0,
+    tables: [] as string[],
     maybeSingle: () => async () => {
       supabaseState.reads += 1
       return { data: { status: supabaseState.status }, error: null }
@@ -30,28 +31,29 @@ vi.mock('next/navigation', () => {
 
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
-    from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: supabaseState.maybeSingle() }) }),
-    }),
+    from: (table: string) => {
+      supabaseState.tables.push(table)
+      return { select: () => ({ eq: () => ({ maybeSingle: supabaseState.maybeSingle() }) }) }
+    },
   }),
 }))
 
 vi.mock('@/components/merch/store-actions', () => ({
   cancelMerchCheckout: vi.fn(),
   resumeMerchCheckout: vi.fn(),
+  resumeLegacyMerchOrder: vi.fn(),
 }))
 
 import { PendingOrderActions } from '@/components/merch/store/pending-order-actions'
 
-function mount() {
-  return render(
-    <PendingOrderActions orderId="ord-1" eventId="evt-1" expiresAt="2100-01-01T00:00:00Z" />
-  )
+function mount(kind: 'checkout' | 'order' = 'checkout') {
+  return render(<PendingOrderActions kind={kind} id="chk-1" expiresAt="2100-01-01T00:00:00Z" />)
 }
 
 beforeEach(() => {
   supabaseState.status = 'pending'
   supabaseState.reads = 0
+  supabaseState.tables = []
   h.refresh.mockClear()
   h.push.mockClear()
   vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -72,7 +74,7 @@ describe('pending merch order status polling', () => {
     expect(supabaseState.reads).toBe(1)
     expect(h.refresh).not.toHaveBeenCalled()
 
-    supabaseState.status = 'confirmed'
+    supabaseState.status = 'paid'
     await vi.advanceTimersByTimeAsync(3000)
     await waitFor(() => expect(h.refresh).toHaveBeenCalledTimes(1))
 
@@ -98,5 +100,18 @@ describe('pending merch order status polling', () => {
     await vi.advanceTimersByTimeAsync(60000)
     expect(supabaseState.reads).toBe(10)
     expect(h.refresh).not.toHaveBeenCalled()
+  })
+
+  it('watches merch_checkouts for a checkout and merch_orders for a pre-098 order', async () => {
+    mount('checkout')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(supabaseState.tables).toEqual(['merch_checkouts'])
+    cleanup()
+
+    supabaseState.tables = []
+    mount('order')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(supabaseState.tables).toEqual(['merch_orders'])
+    expect(screen.getByText('Cancel order')).toBeInTheDocument()
   })
 })

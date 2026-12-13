@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/requireUser', () => ({
   requireAuth: async () => ({
     supabase: {
       rpc: vi.fn().mockResolvedValue({
-        data: [{ order_id: 'ord-1', order_number: 'MR-1', total_amount: 25 }],
+        data: [{ checkout_id: 'chk-1', checkout_number: 'PC-000001', total_amount: 25, order_count: 1 }],
         error: null,
       }),
       from: () => ({
@@ -40,7 +40,7 @@ describe('fetchDjangoApi bounded timeout', () => {
     vi.unstubAllGlobals()
   })
 
-  it('hanging Django POST /payments/create aborts and startMerchCheckout surfaces the reserved orderId', async () => {
+  it('hanging Django POST /payments/create aborts and startMerchCheckout surfaces the reserved checkoutId', async () => {
     let fireTimeout!: () => void
     const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
       const controller = new AbortController()
@@ -58,9 +58,9 @@ describe('fetchDjangoApi bounded timeout', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const pending = startMerchCheckout({
-      eventId: 'evt-1',
-      items: [{ variantId: 'v-1', quantity: 1 }],
+      items: [{ variantId: 'v-1', quantity: 1, fulfillment: 'pickup' }],
       method: 'fpx',
+      shippingAddress: null,
     })
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
@@ -71,7 +71,7 @@ describe('fetchDjangoApi bounded timeout', () => {
     fireTimeout()
     const result = await pending
 
-    expect(result).toMatchObject({ ok: false, orderId: 'ord-1' })
+    expect(result).toMatchObject({ ok: false, checkoutId: 'chk-1' })
     expect(result.error).toBeTruthy()
   })
 })

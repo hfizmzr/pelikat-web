@@ -2,6 +2,10 @@
 -- Migration 062 + 063 flow test: runner checkout → payment → ready → REPC collected,
 -- plus expiry, cancel and rejection cases.
 --
+-- Pre-098 only: 098 replaced merch_checkout(event_id, items, method) with the
+-- marketplace checkout (merch_checkout(items, method, shipping_address)).
+-- The 098 flow is covered by 098_unified_merch_marketplace_flow.sql.
+--
 -- Run in the Supabase SQL editor (or execute_sql with write access).
 -- Leaves NO data behind: everything happens in one DO block that ends with
 -- RAISE EXCEPTION, so the whole transaction is rolled back. The exception

@@ -63,6 +63,11 @@ export async function GET() {
         merch_orders:merch_order_id (id, order_number)
       `)
       .in('status', ['completed', 'partially_refunded', 'refunded'])
+      // A 098 merch checkout is one HitPay payment recorded twice: the
+      // parent row (merch_checkout) and one child row per organizer order.
+      // The children carry the money and the settlement state, so the
+      // parent is left out to avoid counting the payment twice.
+      .neq('order_type', 'merch_checkout')
       .order('created_at', { ascending: false })
       .limit(200),
     supabaseAdmin

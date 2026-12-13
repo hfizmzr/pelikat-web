@@ -1,4 +1,4 @@
-import { Check, CircleCheck, QrCode } from "lucide-react"
+import { Check, CircleCheck, QrCode, Truck } from "lucide-react"
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -9,6 +9,7 @@ import {
   MERCH_RUNNER_STATUS_META,
   RUNNER_MERCH_ORDER_SELECT,
   formatRM,
+  formatShippingAddress,
   type RunnerMerchOrder,
 } from '@/lib/merch'
 import { Notice, OrderStatusChip, StoreHeader, formatOrderDate } from '@/components/merch/store/store-ui'
@@ -19,13 +20,19 @@ export const metadata: Metadata = {
   description: 'Your merchandise order',
 }
 
-const TIMELINE = [
-  { status: 'confirmed', label: 'Paid', at: (o: RunnerMerchOrder) => o.paid_at },
-  { status: 'ready', label: 'Ready to collect at REPC', at: (o: RunnerMerchOrder) => o.ready_at },
-  { status: 'collected', label: 'Collected', at: (o: RunnerMerchOrder) => o.collected_at },
-] as const
+type Step = { status: string; label: string; at: (o: RunnerMerchOrder) => string | null }
 
-const STEP_INDEX: Record<string, number> = { pending: -1, confirmed: 0, ready: 1, collected: 2 }
+const PICKUP_TIMELINE: Step[] = [
+  { status: 'confirmed', label: 'Paid', at: (o) => o.paid_at },
+  { status: 'ready', label: 'Ready to collect at REPC', at: (o) => o.ready_at },
+  { status: 'collected', label: 'Collected', at: (o) => o.collected_at },
+]
+
+const DELIVERY_TIMELINE: Step[] = [
+  { status: 'confirmed', label: 'Paid', at: (o) => o.paid_at },
+  { status: 'shipped', label: 'Shipped by the organizer', at: (o) => o.shipped_at },
+  { status: 'delivered', label: 'Delivered', at: (o) => o.delivered_at },
+]
 
 export default async function RunnerMerchOrderPage({
   params,
@@ -48,11 +55,19 @@ export default async function RunnerMerchOrderPage({
 
   const meta = MERCH_RUNNER_STATUS_META[order.status]
   const justPaid = paid === '1' && order.status === 'confirmed'
-  const reached = STEP_INDEX[order.status] ?? -1
+  const isDelivery = order.fulfillment_method === 'delivery'
+  const timeline = isDelivery ? DELIVERY_TIMELINE : PICKUP_TIMELINE
+  const reached = timeline.findIndex((step) => step.status === order.status)
+  const deliveryFee = Number(order.delivery_fee ?? 0)
+  const backHref = order.checkout_id ? `/runner/merch/checkouts/${order.checkout_id}` : '/runner/merch/orders'
 
   return (
     <div className="flex flex-col w-full min-h-full bg-background">
-      <StoreHeader title="Order details" subtitle={order.events?.name} backHref="/runner/merch" />
+      <StoreHeader
+        title="Order details"
+        subtitle={isDelivery ? 'Delivery' : order.events?.name}
+        backHref={backHref}
+      />
 
       <div className="flex flex-col px-5 py-5 gap-5">
         {/* FR-72: confirmation with the order number */}
@@ -92,7 +107,7 @@ export default async function RunnerMerchOrderPage({
 
           {order.status !== 'cancelled' && (
             <ol className="flex flex-col">
-              {TIMELINE.map((step, i) => {
+              {timeline.map((step, i) => {
                 const done = i <= reached
                 const at = step.at(order)
                 return (
@@ -105,7 +120,7 @@ export default async function RunnerMerchOrderPage({
                       >
                         {done && <Check className="size-[14px] text-white dark:text-background" />}
                       </span>
-                      {i < TIMELINE.length - 1 && (
+                      {i < timeline.length - 1 && (
                         <span className={`w-0.5 flex-1 min-h-5 ${i < reached ? 'bg-success' : 'bg-accent'}`} />
                       )}
                     </div>
@@ -121,15 +136,19 @@ export default async function RunnerMerchOrderPage({
             </ol>
           )}
 
-          {order.status === 'pending' && (
-            <PendingOrderActions
-              orderId={order.id}
-              eventId={order.event_id}
-              expiresAt={order.expires_at}
-            />
-          )}
+          {order.status === 'pending' &&
+            (order.checkout_id ? (
+              <Link
+                href={`/runner/merch/checkouts/${order.checkout_id}`}
+                className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium text-center"
+              >
+                Go to checkout to pay
+              </Link>
+            ) : (
+              <PendingOrderActions kind="order" id={order.id} expiresAt={order.expires_at} />
+            ))}
 
-          {(order.status === 'confirmed' || order.status === 'ready') && (
+          {!isDelivery && order.event_id && (order.status === 'confirmed' || order.status === 'ready') && (
             <Notice tone={order.status === 'ready' ? 'success' : 'info'} icon={QrCode}>
               Collect at REPC{order.events?.location ? ` (${order.events.location})` : ''} — show your{' '}
               <Link href={`/runner/events/${order.event_id}/bib`} className="font-medium underline underline-offset-2">
@@ -138,7 +157,45 @@ export default async function RunnerMerchOrderPage({
               and quote <span className="font-mono font-medium">{order.order_number}</span>.
             </Notice>
           )}
+          {isDelivery && order.status === 'confirmed' && (
+            <Notice tone="info" icon={Truck}>
+              Delivery is handled directly by the organizer. You&apos;ll see the courier and tracking number here once it
+              ships.
+            </Notice>
+          )}
         </section>
+
+        {/* Delivery */}
+        {isDelivery && (
+          <section className="bg-card rounded-2xl border border-border/60 p-4 flex flex-col gap-3 text-[12px]">
+            <span className="text-[14px] font-medium text-foreground">Delivery</span>
+            {order.shipping_address && (
+              <div className="flex flex-col gap-0.5">
+                <span className="text-foreground font-medium">{order.shipping_address.recipient_name}</span>
+                <span className="text-muted-foreground">{order.shipping_address.phone}</span>
+                {formatShippingAddress(order.shipping_address).map((line) => (
+                  <span key={line} className="text-muted-foreground">
+                    {line}
+                  </span>
+                ))}
+              </div>
+            )}
+            {order.courier_name && (
+              <div className="flex flex-col gap-1 border-t border-border/50 pt-3">
+                <div className="flex justify-between gap-3">
+                  <span className="text-muted-foreground">Courier</span>
+                  <span className="text-foreground">{order.courier_name}</span>
+                </div>
+                {order.tracking_number && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-muted-foreground">Tracking number</span>
+                    <span className="font-mono text-foreground select-all">{order.tracking_number}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Items */}
         <section className="bg-card rounded-2xl border border-border/60 overflow-hidden">
@@ -158,6 +215,12 @@ export default async function RunnerMerchOrderPage({
               </li>
             ))}
           </ul>
+          {isDelivery && (
+            <div className="px-4 py-2 border-t border-border/40 flex items-center justify-between text-[12px]">
+              <span className="text-muted-foreground">Delivery</span>
+              <span className="font-mono text-foreground">{deliveryFee > 0 ? formatRM(deliveryFee) : 'Free'}</span>
+            </div>
+          )}
           <div className="px-4 py-3 bg-muted/50 border-t border-border/40 flex items-center justify-between">
             <span className="text-[12px] font-medium text-muted-foreground">Total</span>
             <span className="text-[18px] font-mono font-medium tabular-nums text-foreground">{formatRM(Number(order.total_amount))}</span>
@@ -189,7 +252,7 @@ export default async function RunnerMerchOrderPage({
 
         {justPaid && (
           <Link
-            href="/runner/merch"
+            href="/runner/merch/orders"
             className="w-full py-3.5 rounded-xl bg-accent text-foreground text-[14px] font-medium text-center"
           >
             View all my orders
