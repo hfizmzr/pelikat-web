@@ -16,6 +16,7 @@ import {
 import { buildPhotoManagerHref, type PhotoTab } from '@/components/events/photo-manager-shared'
 import { PhotoReviewActions } from '@/components/events/photo-review-actions'
 import { PhotoGalleryTagActions } from '@/components/events/photo-gallery-tag-actions'
+import { PhotoAddBibForm } from '@/components/events/photo-add-bib-form'
 import { PhotoRestoreActions } from '@/components/events/photo-restore-actions'
 import { PhotoPreviewDialog } from '@/components/events/photo-preview-dialog'
 import type { Metadata } from 'next'
@@ -526,6 +527,9 @@ export default async function OrganizerEventPhotosPage({
           </div>
         ))}
       </div>
+      {photo.storage_path && (
+        <PhotoAddBibForm eventId={id} storagePath={photo.storage_path} />
+      )}
       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
         <span className="truncate" title={photo.storage_path ?? undefined}>
           {photo.fileName}
