@@ -126,6 +126,9 @@ export async function GET() {
       description = merch?.order_number ? `Merch Order ${merch.order_number}` : 'Merch Order'
     } else if (row.order_type === 'organizer_subscription') {
       description = 'Organizer Subscription (Historical)'
+    } else if (row.order_type === 'photo_unlock') {
+      // Track 5: Pelikat-pool sales carry no organizer (100% platform revenue).
+      description = row.organizer_id ? 'HD photo sale' : 'HD photo sale (Pelikat photos)'
     }
 
     return {

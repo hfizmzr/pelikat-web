@@ -521,7 +521,7 @@ describe('Track 2 UI: Organizer Financial & Read-Only Commission Displays', () =
     expect(html).toContain('RM 157.00') // total net payout (95 + 45 + 17)
     expect(html).toContain('Registrations')
     expect(html).toContain('Merchandise')
-    expect(html).toContain('Photos')
+    expect(html).toContain('Photo sales')
     expect(html).toContain('DUITNOW-ORG-777')
     expect(html).toContain('City 10K')
     expect(html).toContain('Export report')

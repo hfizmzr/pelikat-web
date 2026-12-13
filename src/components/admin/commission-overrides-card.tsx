@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Loader2, Percent, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -334,6 +335,12 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                                 className="w-24 h-8 text-[12px]"
                                 disabled={busy}
                               />
+                              <Link
+                                href={`/admin/events/${cat.eventId}/photos`}
+                                className="text-[11px] text-primary underline-offset-2 hover:underline"
+                              >
+                                Photos
+                              </Link>
                             </div>
                           )}
                           <Button

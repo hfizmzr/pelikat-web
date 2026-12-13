@@ -16,6 +16,8 @@ import {
   type RepcCheckInRpcRow,
 } from '@/lib/repc'
 import { requireAuth } from '@/lib/auth/requireUser'
+import { getUserRole } from '@/lib/auth/requireRole'
+import { normalizePhotoOwner, type PhotoOwnerInput } from '@/lib/photos'
 import { validateThemeConfig } from '@/lib/theme/validate'
 import { cleanupThemeAssets } from '@/lib/theme/assets'
 import { isPlainObject } from '@/lib/theme/utils'
@@ -652,16 +654,19 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * Gate for the Django photo pipeline, which writes photo_tags with the
- * service-role key (RLS bypassed). The caller must own the event; the
- * organizer id comes from the verified session, never from the client.
+ * service-role key (RLS bypassed). The caller must own the event, or be a
+ * Pelikat admin (Track 5: admins upload Pelikat-owned photos for any
+ * event, filed under the event's organizer). The organizer id comes from
+ * the verified session or the event row, never from the client.
  * Returns the only storage folder the caller may process — the same
  * `{uid}/{eventId}` folder the race-photos upload policy allows.
  */
 async function requireEventPhotoOwner(eventId: string, batchId: string) {
   const { supabase, user } = await requireAuth()
-  const organizerId = user.app_metadata?.organizer_id
+  const isAdmin = getUserRole(user) === 'admin'
+  const sessionOrganizerId = user.app_metadata?.organizer_id
 
-  if (typeof organizerId !== 'string' || !organizerId) {
+  if (!isAdmin && (typeof sessionOrganizerId !== 'string' || !sessionOrganizerId)) {
     throw new Error('Only organizers can run AI photo tagging.')
   }
   if (!UUID_RE.test(eventId) || !UUID_RE.test(batchId)) {
@@ -675,11 +680,30 @@ async function requireEventPhotoOwner(eventId: string, batchId: string) {
     .maybeSingle()
 
   if (error) throw new Error(error.message)
-  if (!event || event.organizer_id !== organizerId) {
+  if (!event || !event.organizer_id || (!isAdmin && event.organizer_id !== sessionOrganizerId)) {
     throw new Error('You can only run AI photo tagging for your own events.')
   }
 
-  return { organizerId, userId: user.id, eventFolder: `${user.id}/${eventId}` }
+  return {
+    organizerId: event.organizer_id as string,
+    userId: user.id,
+    isAdmin,
+    eventFolder: `${user.id}/${eventId}`,
+  }
+}
+
+function photoOwnerPayload(owner: PhotoOwnerInput | undefined, isAdmin: boolean) {
+  // Admin uploads default to Pelikat-owned; organizer uploads to their own.
+  const result = normalizePhotoOwner(owner ?? { type: isAdmin ? 'pelikat' : 'organizer' }, {
+    allowPelikat: isAdmin,
+  })
+  if (!result.ok) throw new Error(result.error)
+  return result.owner
+}
+
+function revalidatePhotoPages(eventId: string) {
+  revalidatePath(`/organizer/events/${eventId}/photos`)
+  revalidatePath(`/admin/events/${eventId}/photos`)
 }
 
 /** True when `path` is `folder` itself or sits inside it, with no `..` hops. */
@@ -696,9 +720,11 @@ function isInsideFolder(path: string, folder: string) {
 export async function triggerPhotoProcessing(
   eventId: string,
   storagePaths: string[],
-  batchId = crypto.randomUUID()
+  batchId = crypto.randomUUID(),
+  owner?: PhotoOwnerInput
 ): Promise<PhotoBatch> {
-  const { organizerId, userId, eventFolder } = await requireEventPhotoOwner(eventId, batchId)
+  const { organizerId, userId, isAdmin, eventFolder } = await requireEventPhotoOwner(eventId, batchId)
+  const ownerPayload = photoOwnerPayload(owner, isAdmin)
 
   if (
     !Array.isArray(storagePaths) ||
@@ -716,10 +742,11 @@ export async function triggerPhotoProcessing(
       organizer_id: organizerId,
       created_by: userId,
       storage_paths: storagePaths,
+      owner: ownerPayload,
     }),
   })
 
-  revalidatePath(`/organizer/events/${eventId}/photos`)
+  revalidatePhotoPages(eventId)
   return batch
 }
 
@@ -727,9 +754,13 @@ export async function triggerPhotoProcessing(
 export async function triggerPhotoProcessingForPrefix(
   eventId: string,
   prefix: string,
-  batchId = crypto.randomUUID()
+  batchId = crypto.randomUUID(),
+  owner?: PhotoOwnerInput
 ): Promise<PhotoBatch> {
-  const { organizerId, userId, eventFolder } = await requireEventPhotoOwner(eventId, batchId)
+  const { organizerId, userId, isAdmin, eventFolder } = await requireEventPhotoOwner(eventId, batchId)
+  // Only photos never queued before take this owner: a reprocess keeps
+  // every existing photo's owner (enqueue_photo_batch, migration 100).
+  const ownerPayload = photoOwnerPayload(owner, isAdmin)
 
   if (typeof prefix !== 'string' || !isInsideFolder(prefix, eventFolder)) {
     throw new Error('You can only reprocess uploads for this event.')
@@ -744,10 +775,11 @@ export async function triggerPhotoProcessingForPrefix(
       created_by: userId,
       bucket: 'race-photos',
       prefix,
+      owner: ownerPayload,
     }),
   })
 
-  revalidatePath(`/organizer/events/${eventId}/photos`)
+  revalidatePhotoPages(eventId)
   return batch
 }
 
