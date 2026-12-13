@@ -99,7 +99,8 @@ begin
   v_log := v_log || format(E'\n09 authenticated can execute: check_in=%s merch_collect=%s with_merch=%s  [expect t, f, t]',
     has_function_privilege('authenticated', 'public.repc_check_in_registration(uuid, uuid, text, boolean, text, text)', 'execute'),
     has_function_privilege('authenticated', 'public.merch_collect_for_runner(uuid, uuid)', 'execute'),
-    has_function_privilege('authenticated', 'public.repc_check_in_with_merch(uuid, uuid, text, boolean, text, text)', 'execute'));
+    -- 099 added three defaulted parameters to repc_check_in_with_merch.
+    has_function_privilege('authenticated', 'public.repc_check_in_with_merch(uuid, uuid, text, boolean, text, text, text, uuid, jsonb)', 'execute'));
 
   raise exception 'TEST REPORT (rolled back)%', v_log;
 end

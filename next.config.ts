@@ -115,6 +115,15 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
         ],
       },
+      // Track 4 part-timer scanner links: the token is in the path, so never
+      // send it as a referrer and keep the pages out of search indexes.
+      {
+        source: "/repc/scan/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
     ]
   },
 };

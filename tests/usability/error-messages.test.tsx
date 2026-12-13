@@ -13,7 +13,9 @@ describe('Usability: Error Messages', () => {
     const actionFiles = [
       'components/events/actions.ts',
       'app/runner/events/[id]/payment/page.tsx',
-      'app/organizer/events/[id]/checkin/page.tsx',
+      // Track 4: the check-in page renders the shared scanner, which owns the
+      // scan / confirm / proxy / representative error handling.
+      'components/repc/repc-scanner.tsx',
     ]
     
     for (const file of actionFiles) {
@@ -67,6 +69,7 @@ describe('Usability: Error Messages', () => {
     // Check that sonner toast is used for user feedback
     const files = [
       'app/organizer/events/[id]/checkin/page.tsx',
+      'components/repc/repc-scanner.tsx',
       'components/events/actions.ts',
     ]
     

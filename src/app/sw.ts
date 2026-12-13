@@ -1,6 +1,6 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig, RouteMatchCallbackOptions } from "serwist";
-import { CacheFirst, CacheableResponsePlugin, ExpirationPlugin, NetworkFirst, Serwist } from "serwist";
+import { CacheFirst, CacheableResponsePlugin, ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist } from "serwist";
 import {
   THEME_ASSET_CACHE_NAME,
   THEME_ASSET_MAX_AGE_SECONDS,
@@ -81,12 +81,23 @@ const bibPageRuntimeCache = [
   },
 ];
 
+// Track 4 part-timer scanner links carry a secret token in the URL, and REPC
+// API answers hold runner details: never keep either in Cache Storage
+// (defaultCache would otherwise store the scan page under its token URL).
+const repcNoCache = [
+  {
+    matcher: ({ url, sameOrigin }: RouteMatchCallbackOptions) =>
+      sameOrigin && (url.pathname.startsWith("/repc/scan/") || url.pathname.startsWith("/api/repc/")),
+    handler: new NetworkOnly(),
+  },
+];
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: [...bibPageRuntimeCache, ...themeAssetRuntimeCache, ...defaultCache],
+  runtimeCaching: [...repcNoCache, ...bibPageRuntimeCache, ...themeAssetRuntimeCache, ...defaultCache],
 });
 
 serwist.addEventListeners();

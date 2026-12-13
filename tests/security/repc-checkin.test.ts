@@ -1,6 +1,9 @@
 // Covers: FR-23–FR-27 (UC06 REPC check-in, UC07 proxy collection), NFR10 — REPC check-in RPC
+// Track 4 (migration 099): scanner-link auth on the same routes; collector,
+// consent-code and audit writes moved into the check-in RPC.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -8,80 +11,77 @@ import path from 'node:path'
  * REPC check-in contract tests (FR-23..FR-27):
  *  - POST /api/repc/check-in: staff QR scan → repc_check_in_with_merch RPC
  *    with the exact args (FR-23), duplicate check-in surfacing
- *    already_checked_in (FR-24), staff audit_log entry (FR-27).
+ *    already_checked_in (FR-24). The audit row (FR-27) is written by
+ *    repc_check_in_core in the same transaction (099), never by the route.
  *  - POST /api/repc/proxy-check-in: consent code + collector QR validation
- *    (FR-26), proxy audit trail with collector + absent runner + timestamp
- *    (FR-27), consent-code/collection bookkeeping only on first check-in.
- *  - FR-25: shirt inventory decrement lives in SQL — pinned as migration text
- *    (same readFileSync pattern as tests/notifications, tests/security/*).
+ *    (FR-26); the collector's registration id goes to the RPC, which records
+ *    collector + absent runner + timestamp and consumes the code (FR-27).
+ *  - Scanner links: X-Scanner-Token → service-role scanner RPCs, scoped to
+ *    the token's event; revoked/expired links answer 401 with link_status.
+ *  - FR-25: shirt inventory decrement lives in SQL — pinned as migration text.
  */
 
 const h = vi.hoisted(() => ({
   user: null as Record<string, unknown> | null,
   djangoVerify: null as Record<string, unknown> | null,
   djangoThrows: false,
-  rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
-  rpcError: null as { message: string } | null,
+  rpcCalls: [] as { client: 'session' | 'admin'; name: string; args: Record<string, unknown> }[],
+  rpcError: null as { message: string; code?: string } | null,
   rpcRows: [] as Record<string, unknown>[],
+  sessionRow: null as Record<string, unknown> | null,
   collector: null as unknown,
   absent: null as unknown,
   absentFallback: null as unknown,
-  consentRecord: null as unknown,
-  queries: [] as { table: string; select?: string; eqs: unknown[][]; ilike?: unknown[] }[],
+  queries: [] as { client: 'session' | 'admin'; table: string; select?: string; eqs: unknown[][]; ilike?: unknown[] }[],
   inserts: [] as { table: string; row: Record<string, unknown> }[],
-  updates: [] as { table: string; row: Record<string, unknown>; eqs: unknown[][] }[],
+  updates: [] as { table: string; row: Record<string, unknown> }[],
 }))
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => {
-    const resolveQuery = (q: { table: string; eqs: unknown[][]; ilike?: unknown[] }) => {
-      if (q.table === 'registrations') {
-        if (q.eqs.length >= 3) return h.collector // collector: event + runner + bib
-        if (q.ilike) return h.absentFallback // case-insensitive bib fallback
-        return h.absent // absent runner: event + bib
-      }
-      if (q.table === 'repc_consent_codes') return h.consentRecord
-      return null
-    }
+vi.mock('server-only', () => ({}))
 
-    const makeBuilder = (table: string) => {
-      const q = { table, select: undefined as string | undefined, eqs: [] as unknown[][], ilike: undefined as unknown[] | undefined }
-      const b: Record<string, unknown> = {
-        select: (cols: string) => { q.select = cols; return b },
-        eq: (col: unknown, val: unknown) => { q.eqs.push([col, val]); return b },
-        ilike: (col: unknown, val: unknown) => { q.ilike = [col, val]; return b },
-        order: () => b,
-        limit: () => b,
-        maybeSingle: async () => { h.queries.push(q); return { data: resolveQuery(q), error: null } },
-        single: async () => { h.queries.push(q); return { data: resolveQuery(q), error: null } },
-        insert: (row: Record<string, unknown>) => { h.inserts.push({ table, row }); return b },
-        update: (row: Record<string, unknown>) => {
-          const entry = { table, row, eqs: [] as unknown[][] }
-          h.updates.push(entry)
-          return {
-            eq: (col: unknown, val: unknown) => { entry.eqs.push([col, val]); return b },
-          }
-        },
-      }
-      return b
+function makeClient(client: 'session' | 'admin') {
+  const resolveQuery = (q: { table: string; eqs: unknown[][]; ilike?: unknown[] }) => {
+    if (q.table === 'registrations') {
+      if (q.eqs.length >= 3) return h.collector // collector: event + runner + bib
+      if (q.ilike) return h.absentFallback // case-insensitive bib fallback
+      return h.absent // absent runner: event + bib
     }
+    return null
+  }
 
-    return {
-      auth: { getUser: async () => ({ data: { user: h.user } }) },
-      rpc: async (name: string, args: Record<string, unknown>) => {
-        h.rpcCalls.push({ name, args })
-        return { data: h.rpcError ? null : h.rpcRows, error: h.rpcError }
-      },
-      from: makeBuilder,
+  const makeBuilder = (table: string) => {
+    const q = { client, table, select: undefined as string | undefined, eqs: [] as unknown[][], ilike: undefined as unknown[] | undefined }
+    const b: Record<string, unknown> = {
+      select: (cols: string) => { q.select = cols; return b },
+      eq: (col: unknown, val: unknown) => { q.eqs.push([col, val]); return b },
+      ilike: (col: unknown, val: unknown) => { q.ilike = [col, val]; return b },
+      maybeSingle: async () => { h.queries.push(q); return { data: resolveQuery(q), error: null } },
+      insert: (row: Record<string, unknown>) => { h.inserts.push({ table, row }); return b },
+      update: (row: Record<string, unknown>) => { h.updates.push({ table, row }); return b },
     }
-  }),
-}))
+    return b
+  }
+
+  return {
+    auth: { getUser: async () => ({ data: { user: client === 'session' ? h.user : null } }) },
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      h.rpcCalls.push({ client, name, args })
+      if (name === 'repc_scanner_session') return { data: h.sessionRow ? [h.sessionRow] : [], error: null }
+      return { data: h.rpcError ? null : h.rpcRows, error: h.rpcError }
+    },
+    from: makeBuilder,
+  }
+}
+
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => makeClient('session')) }))
+vi.mock('@/lib/supabase/service-role', () => ({ supabaseAdmin: makeClient('admin') }))
 
 vi.mock('@/lib/django', () => ({
   fetchDjangoApi: vi.fn(async () => {
     if (h.djangoThrows) throw new Error('django down')
     return h.djangoVerify
   }),
+  getDjangoConfig: () => ({ djangoUrl: 'http://django', internalApiKey: 'k' }),
 }))
 
 const { POST: CHECK_IN } = await import('@/app/api/repc/check-in/route')
@@ -100,6 +100,20 @@ const verifiedQr = {
   bib_number: 'A001',
 }
 
+const TOKEN = 'a'.repeat(43)
+const TOKEN_HASH = createHash('sha256').update(TOKEN).digest('hex')
+
+const validSession = {
+  status: 'valid',
+  token_id: 'tok-1',
+  event_id: 'evt-1',
+  event_name: 'KL Night Run',
+  event_date: '2026-12-31',
+  label: 'Booth 2',
+  expires_at: '2026-12-14T10:00:00Z',
+  shirt_stock: [],
+}
+
 const rpcRow = (over: Record<string, unknown> = {}) => [
   {
     success: true,
@@ -115,10 +129,10 @@ const rpcRow = (over: Record<string, unknown> = {}) => [
   },
 ]
 
-const jsonRequest = (url: string, body: unknown) =>
+const jsonRequest = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   new Request(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
 
@@ -138,32 +152,35 @@ beforeEach(() => {
   h.rpcCalls = []
   h.rpcError = null
   h.rpcRows = rpcRow()
+  h.sessionRow = validSession
   h.collector = collectorReg
   h.absent = absentReg
   h.absentFallback = null
-  h.consentRecord = { id: 'consent-1' }
   h.queries = []
   h.inserts = []
   h.updates = []
 })
 
 describe('POST /api/repc/check-in (staff QR scan, FR-23/FR-24)', () => {
-  const post = (body: Record<string, unknown>) =>
-    CHECK_IN(jsonRequest('http://localhost/api/repc/check-in', body))
+  const post = (body: Record<string, unknown>, headers?: Record<string, string>) =>
+    CHECK_IN(jsonRequest('http://localhost/api/repc/check-in', body, headers))
 
   it('verifies the QR via Django then calls the check-in+merch RPC with exact args (FR-23)', async () => {
     const res = await post({ qr_payload: 'signed-qr', event_id: 'evt-1' })
     const body = await res.json()
 
     expect(h.rpcCalls).toHaveLength(1)
-    expect(h.rpcCalls[0].name).toBe('repc_check_in_with_merch')
-    expect(h.rpcCalls[0].args).toEqual({
-      p_event_id: 'evt-1',
-      p_runner_id: 'runner-1',
-      p_bib_number: 'A001',
-      p_is_proxy: false,
-      p_consent_code: null,
-      p_collected_by: 'staff@pelikat.my',
+    expect(h.rpcCalls[0]).toEqual({
+      client: 'session',
+      name: 'repc_check_in_with_merch',
+      args: {
+        p_event_id: 'evt-1',
+        p_runner_id: 'runner-1',
+        p_bib_number: 'A001',
+        p_is_proxy: false,
+        p_consent_code: null,
+        p_collected_by: 'staff@pelikat.my',
+      },
     })
     expect(res.status).toBe(200)
     expect(body).toEqual({
@@ -199,18 +216,10 @@ describe('POST /api/repc/check-in (staff QR scan, FR-23/FR-24)', () => {
     expect(body).toEqual({ success: false, valid: false, message: 'No shirts remaining for this size' })
   })
 
-  it('logs runner_check_in to audit_log on a successful scan (FR-27)', async () => {
+  it('writes nothing itself: the audit row comes from the RPC transaction (FR-27, 099)', async () => {
     await post({ qr_payload: 'signed-qr', event_id: 'evt-1' })
-
-    expect(h.inserts).toHaveLength(1)
-    expect(h.inserts[0].table).toBe('audit_log')
-    expect(h.inserts[0].row).toEqual({
-      actor_id: 'staff-1',
-      actor_email: 'staff@pelikat.my',
-      action: 'runner_check_in',
-      target_id: 'runner-1',
-      metadata: { event_id: 'evt-1', bib_number: 'A001', registration_id: 'reg-1' },
-    })
+    expect(h.inserts).toHaveLength(0)
+    expect(h.updates).toHaveLength(0)
   })
 
   it('rejects unauthenticated, non-organizer and malformed requests before any RPC', async () => {
@@ -242,7 +251,6 @@ describe('POST /api/repc/check-in (staff QR scan, FR-23/FR-24)', () => {
     expect(((await res.json()) as { message: string }).message).toBe('QR code is missing runner details')
 
     expect(h.rpcCalls).toHaveLength(0)
-    expect(h.inserts).toHaveLength(0)
   })
 
   it('answers 502 when the QR verification service is down', async () => {
@@ -253,9 +261,67 @@ describe('POST /api/repc/check-in (staff QR scan, FR-23/FR-24)', () => {
   })
 })
 
+describe('POST /api/repc/check-in with a scanner link (Track 4)', () => {
+  const post = (body: Record<string, unknown>, token = TOKEN) =>
+    CHECK_IN(jsonRequest('http://localhost/api/repc/check-in', body, { 'x-scanner-token': token }))
+
+  it('checks the link, then checks in through the service-role scanner RPC with the token hash', async () => {
+    h.user = null // no session needed
+    const res = await post({ qr_payload: 'signed-qr', staff_name: '  Siti  ' })
+    const body = await res.json()
+
+    expect(h.rpcCalls.map((c) => [c.client, c.name])).toEqual([
+      ['admin', 'repc_scanner_session'],
+      ['admin', 'repc_scanner_check_in'],
+    ])
+    expect(h.rpcCalls[0].args).toEqual({ p_token_hash: TOKEN_HASH })
+    expect(h.rpcCalls[1].args).toEqual({
+      p_token_hash: TOKEN_HASH,
+      p_runner_id: 'runner-1',
+      p_bib_number: 'A001',
+      p_method: 'self',
+      p_consent_code: null,
+      p_collector_registration_id: null,
+      p_representative: null,
+      p_staff_name: 'Siti',
+    })
+    expect(body.success).toBe(true)
+    expect(JSON.stringify(h.rpcCalls)).not.toContain(TOKEN) // only the hash leaves the route
+  })
+
+  it("uses the token's event, never one from the body", async () => {
+    h.djangoVerify = { ...verifiedQr, event_id: 'evt-other' }
+    const res = await post({ qr_payload: 'signed-qr', event_id: 'evt-other' })
+    expect(((await res.json()) as { message: string }).message).toBe('QR code belongs to a different event')
+    expect(h.rpcCalls.map((c) => c.name)).toEqual(['repc_scanner_session'])
+  })
+
+  it('a malformed token is refused before any database call', async () => {
+    const res = await post({ qr_payload: 'signed-qr' }, 'short')
+    expect(res.status).toBe(401)
+    expect(await res.json()).toMatchObject({ link_status: 'invalid' })
+    expect(h.rpcCalls).toHaveLength(0)
+  })
+
+  it('a revoked link answers 401 with link_status, even with an organizer session cookie', async () => {
+    h.sessionRow = { status: 'revoked' }
+    const res = await post({ qr_payload: 'signed-qr' })
+    expect(res.status).toBe(401)
+    expect(await res.json()).toMatchObject({ link_status: 'revoked', success: false })
+    expect(h.rpcCalls.map((c) => c.name)).toEqual(['repc_scanner_session'])
+  })
+
+  it('maps a link that expires mid-request (SQLSTATE RS401) to 401 expired', async () => {
+    h.rpcError = { message: 'This scanner link has expired', code: 'RS401' }
+    const res = await post({ qr_payload: 'signed-qr' })
+    expect(res.status).toBe(401)
+    expect(await res.json()).toMatchObject({ link_status: 'expired' })
+  })
+})
+
 describe('POST /api/repc/proxy-check-in (consent + collector QR, FR-26/FR-27)', () => {
-  const post = (body: Record<string, unknown>) =>
-    PROXY_CHECK_IN(jsonRequest('http://localhost/api/repc/proxy-check-in', body))
+  const post = (body: Record<string, unknown>, headers?: Record<string, string>) =>
+    PROXY_CHECK_IN(jsonRequest('http://localhost/api/repc/proxy-check-in', body, headers))
 
   const validBody = {
     event_id: 'evt-1',
@@ -264,7 +330,7 @@ describe('POST /api/repc/proxy-check-in (consent + collector QR, FR-26/FR-27)', 
     collector_qr_payload: 'collector-qr',
   }
 
-  it('validates collector QR + registration and calls the RPC as proxy with uppercased consent code (FR-26)', async () => {
+  it("validates the collector and passes their registration to the RPC with the uppercased code (FR-26)", async () => {
     const res = await post(validBody)
     const body = await res.json()
 
@@ -275,7 +341,10 @@ describe('POST /api/repc/proxy-check-in (consent + collector QR, FR-26/FR-27)', 
       p_bib_number: 'A001',
       p_is_proxy: true,
       p_consent_code: 'ABC123',
-      p_collected_by: 'Abu Collector (BIB B002)',
+      p_collected_by: 'staff@pelikat.my',
+      p_method: 'proxy_consent',
+      p_collector_registration_id: 'reg-collector',
+      p_representative: null,
     })
     expect(body.success).toBe(true)
     expect(body.collector).toEqual({
@@ -285,54 +354,10 @@ describe('POST /api/repc/proxy-check-in (consent + collector QR, FR-26/FR-27)', 
     })
   })
 
-  it('marks the collection row proxy + consumes the consent code + audits collector/absent/timestamp (FR-27)', async () => {
+  it('leaves collector fields, consent-code use and the audit row to the RPC (FR-27, 099)', async () => {
     await post(validBody)
-
-    const collectionUpdate = h.updates.find((u) => u.table === 'repc_collections')
-    expect(collectionUpdate?.row).toEqual({
-      collector_registration_id: 'reg-collector',
-      collector_runner_id: 'runner-collector',
-      collector_bib_number: 'B002',
-      collector_name: 'Abu Collector',
-      collection_method: 'proxy',
-      qr_verified_at: expect.any(String),
-      staff_email: 'staff@pelikat.my',
-      notes: 'Proxy collection by Abu Collector (BIB B002)',
-    })
-    expect(collectionUpdate?.eqs).toEqual([['registration_id', 'reg-1']])
-
-    const consentUpdate = h.updates.find((u) => u.table === 'repc_consent_codes')
-    expect(consentUpdate?.row).toEqual({
-      used_by_runner_id: 'runner-collector',
-      used_by_registration_id: 'reg-collector',
-      used_at: expect.any(String),
-    })
-    expect(consentUpdate?.eqs).toEqual([['id', 'consent-1']])
-
-    const audit = h.inserts.find((i) => i.table === 'audit_log')
-    expect(audit?.row).toEqual({
-      actor_id: 'staff-1',
-      actor_email: 'staff@pelikat.my',
-      action: 'runner_proxy_check_in',
-      target_id: 'runner-absent',
-      metadata: {
-        event_id: 'evt-1',
-        bib_number: 'A001',
-        registration_id: 'reg-1',
-        collector_runner_id: 'runner-collector',
-        collector_bib_number: 'B002',
-        collector_name: 'Abu Collector',
-      },
-    })
-  })
-
-  it('skips consent consumption + audit when the runner was already checked in (FR-24 × proxy)', async () => {
-    h.rpcRows = rpcRow({ message: 'Runner is already checked in', already_checked_in: true })
-
-    const res = await post(validBody)
-    const body = await res.json()
-
-    expect(body.already_checked_in).toBe(true)
+    // The old route-side update of repc_collections matched 0 rows (RLS, no
+    // policies); 099 records everything inside the check-in transaction.
     expect(h.updates).toHaveLength(0)
     expect(h.inserts).toHaveLength(0)
   })
@@ -388,13 +413,28 @@ describe('POST /api/repc/proxy-check-in (consent + collector QR, FR-26/FR-27)', 
   })
 
   it('requires an active consent code at the SQL layer — expired/used codes fail the RPC', async () => {
-    // The RPC is the consent gate; an invalid code surfaces its message.
     h.rpcError = { message: 'Invalid or expired consent code' }
 
     const res = await post(validBody)
     const body = await res.json()
     expect(body).toEqual({ success: false, valid: false, message: 'Invalid or expired consent code' })
-    expect(h.updates).toHaveLength(0)
+  })
+
+  it("scanner links look registrations up with the service role, filtered by the token's event", async () => {
+    h.user = null
+    const res = await post({ ...validBody, event_id: 'evt-ignored' }, { 'x-scanner-token': TOKEN })
+    const body = await res.json()
+
+    expect(body.success).toBe(true)
+    expect(h.queries.every((q) => q.client === 'admin')).toBe(true)
+    expect(h.queries.every((q) => q.eqs.some(([col, val]) => col === 'event_id' && val === 'evt-1'))).toBe(true)
+    const scannerCall = h.rpcCalls.find((c) => c.name === 'repc_scanner_check_in')
+    expect(scannerCall?.args).toMatchObject({
+      p_token_hash: TOKEN_HASH,
+      p_method: 'proxy_consent',
+      p_consent_code: 'ABC123',
+      p_collector_registration_id: 'reg-collector',
+    })
   })
 })
 
