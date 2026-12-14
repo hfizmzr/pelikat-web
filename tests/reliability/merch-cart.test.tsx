@@ -67,6 +67,7 @@ function makeClient() {
         return b
       },
       not: () => b,
+      neq: () => b,
       is: () => b,
       limit: () => b,
       order: () => b,
@@ -797,8 +798,16 @@ describe('FR-72: /runner/merch/orders/[orderId] — confirmation + order number'
     events: { id: 'evt-1', name: 'Pelikat Run 2026', event_date: '2100-01-01', location: 'Dataran Pelikat' },
   })
 
-  const mount = async (order: Record<string, unknown> | null, paid?: string) => {
-    h.tables = { merch_orders: { rows: order ? [order] : [] } }
+  const mount = async (
+    order: Record<string, unknown> | null,
+    paid?: string,
+    hasRegistration = true
+  ) => {
+    h.tables = {
+      merch_orders: { rows: order ? [order] : [] },
+      runner_profiles: { rows: [{ id: 'rp-1' }] },
+      registrations: { rows: hasRegistration ? [{ id: 'reg-1' }] : [] },
+    }
     const Page = (await import('@/app/runner/merch/orders/[orderId]/page')).default
     return render(
       await Page({
@@ -824,6 +833,13 @@ describe('FR-72: /runner/merch/orders/[orderId] — confirmation + order number'
     expect(screen.getAllByText('MO-1001').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('Ready to collect at REPC')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Digital BIB QR' })).toHaveAttribute('href', '/runner/events/evt-1/bib')
+  })
+
+  it('shows manual order-number collection instructions for pickup buyers without a Digital BIB', async () => {
+    await mount({ ...baseOrder, status: 'ready' }, undefined, false)
+
+    expect(screen.queryByRole('link', { name: 'Digital BIB QR' })).toBeNull()
+    expect(screen.getByText(/manual collection/i)).toBeInTheDocument()
   })
 
   it('a shipped delivery order shows the address, courier, tracking and delivery timeline', async () => {

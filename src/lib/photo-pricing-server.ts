@@ -11,7 +11,7 @@ export async function loadPhotoPricing(
   supabase: SupabaseClient,
   eventId: string,
   seller: PhotoSeller
-): Promise<{ initial: PhotoPricingInitial; feePct: number }> {
+): Promise<{ initial: PhotoPricingInitial; feePct: number; loadError: string | null }> {
   const [pricing, bundles, event, defaultFee] = await Promise.all([
     supabase
       .from('event_photo_pricing')
@@ -30,6 +30,7 @@ export async function loadPhotoPricing(
     supabase.from('platform_settings').select('value').eq('key', 'default_photo_fee_pct').maybeSingle(),
   ])
 
+  const loadError = pricing.error?.message ?? bundles.error?.message ?? null
   const singlePrice = (pricing.data as { single_price: number | null } | null)?.single_price
   const override = (event.data as { photo_fee_pct: number | null } | null)?.photo_fee_pct
   const fallback = Number((defaultFee.data as { value?: unknown } | null)?.value ?? 5)
@@ -43,5 +44,6 @@ export async function loadPhotoPricing(
       })),
     },
     feePct: override != null ? Number(override) : Number.isFinite(fallback) ? fallback : 5,
+    loadError,
   }
 }

@@ -166,8 +166,87 @@ describe('Security & Totals: /api/admin/billing', () => {
     })
     expect(body.ledger).toHaveLength(2)
     expect(body.ledger[0].description).toBe('KL Run (BIB #A001)')
-    // 098: a merch checkout's parent row would double-count its child rows
-    expect(ledgerChain!.neq).toHaveBeenCalledWith('order_type', 'merch_checkout')
+  })
+
+  it('excludes merch_checkout parents when children exist but includes unsplit captures once', async () => {
+    supabaseAdmin.from.mockImplementation((table: string) => {
+      if (table === 'payments') {
+        const selectMock = vi.fn((_cols: string, opts?: { head?: boolean }) => {
+          if (opts?.head) return chain({ count: 0, error: null })
+          return chain({
+            data: [
+              {
+                id: 'parent-split',
+                order_type: 'merch_checkout',
+                parent_payment_id: null,
+                organizer_id: null,
+                amount: 100,
+                gross_amount: 100,
+                fee_pct_applied: 0,
+                platform_fee_amount: 0,
+                net_organizer_amount: 0,
+                settlement_status: 'not_applicable',
+                status: 'completed',
+                created_at: '2026-12-10T01:00:00Z',
+                organizers: null,
+                registrations: null,
+                merch_orders: null,
+              },
+              {
+                id: 'child-1',
+                order_type: 'merch',
+                parent_payment_id: 'parent-split',
+                organizer_id: ORG_ID,
+                amount: 100,
+                gross_amount: 100,
+                fee_pct_applied: 10,
+                platform_fee_amount: 10,
+                net_organizer_amount: 90,
+                settlement_status: 'unsettled',
+                status: 'completed',
+                created_at: '2026-12-10T01:00:01Z',
+                organizers: { id: ORG_ID, name: 'Klub Lari' },
+                registrations: null,
+                merch_orders: { id: 'm1', order_number: 'PM-1' },
+              },
+              {
+                id: 'parent-unsplit',
+                order_type: 'merch_checkout',
+                parent_payment_id: null,
+                organizer_id: null,
+                amount: 40,
+                gross_amount: 40,
+                fee_pct_applied: 0,
+                platform_fee_amount: 0,
+                net_organizer_amount: 0,
+                settlement_status: 'unsettled',
+                status: 'completed',
+                created_at: '2026-12-10T02:00:00Z',
+                organizers: null,
+                registrations: null,
+                merch_orders: null,
+              },
+            ],
+            error: null,
+          })
+        })
+        return { select: selectMock }
+      }
+      if (table === 'payout_batches') {
+        return chain({ data: [], error: null })
+      }
+      throw new Error(`Unexpected table ${table}`)
+    })
+
+    const res = await billingGET()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.summary).toMatchObject({
+      rawGrossVolume: 140,
+      rawCommissionEarned: 10,
+      rawPendingPayoutsPayable: 90,
+    })
+    expect(body.ledger.map((r: { id: string }) => r.id)).toEqual(['child-1', 'parent-unsplit'])
   })
 
   it('includes retained net/fee from partially_refunded payments in billing totals', async () => {

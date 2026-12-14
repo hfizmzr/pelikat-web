@@ -768,6 +768,7 @@ describe('FR-41: getMerchHubData — sales summary aggregation', () => {
       createdAt: 't',
       runnerName: 'Abu Runner',
       bibNumber: 'A001',
+      eventName: null,
       fulfillmentMethod: 'pickup',
       inCheckout: true,
       shippingAddress: null,

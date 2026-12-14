@@ -228,7 +228,7 @@ create sequence if not exists public.photo_purchase_number_seq;
 create table if not exists public.photo_purchases (
   id                 uuid primary key default gen_random_uuid(),
   purchase_number    text not null unique
-    default 'PP-' || lpad(nextval('public.photo_purchase_number_seq')::text, 6, '0'),
+    default public.next_padded_code('PP-', 'public.photo_purchase_number_seq'::regclass),
   runner_id          uuid not null references public.runner_profiles(id),
   event_id           uuid not null references public.events(id) on delete restrict,
   seller             text not null check (seller in ('organizer', 'pelikat')),
@@ -767,7 +767,9 @@ set search_path = ''
 as $$
   select exists (
     select 1 from public.photo_unlocks u
-    where u.runner_id = p_runner_id and u.photo_id = p_photo_id
+    where u.runner_id = p_runner_id
+      and u.photo_id = p_photo_id
+      and public.photo_purchase_payment_ok(u.purchase_id)
   )
   or exists (
     select 1
@@ -916,7 +918,19 @@ begin
       where pp.runner_id = v_runner and pp.event_id = p_event_id and pp.status = 'pending'
       order by pp.created_at desc
       limit 1
-    )
+    ),
+    'pending_purchases', coalesce((
+      select jsonb_agg(jsonb_build_object('id', sub.id, 'purchase_number', sub.purchase_number,
+                                          'seller', sub.seller, 'amount', sub.amount,
+                                          'expires_at', sub.expires_at))
+      from (
+        select distinct on (pp.seller)
+               pp.id, pp.purchase_number, pp.seller, pp.amount, pp.expires_at
+        from public.photo_purchases pp
+        where pp.runner_id = v_runner and pp.event_id = p_event_id and pp.status = 'pending'
+        order by pp.seller, pp.created_at desc
+      ) sub
+    ), '[]'::jsonb)
   );
 end;
 $$;
@@ -1020,7 +1034,9 @@ begin
 
   perform public.photo_assert_sellable(v_runner, p_event_id, p_seller, v_ids, false);
 
-  -- One pending purchase per runner, event and pool.
+  -- One pending purchase per runner, event and pool (serialized per pool).
+  perform pg_advisory_xact_lock(hashtextextended(v_runner::text || ':' || p_event_id::text || ':' || p_seller, 100));
+
   update public.photo_purchases pp
      set status = 'cancelled', updated_at = now()
    where pp.runner_id = v_runner and pp.event_id = p_event_id and pp.seller = p_seller
@@ -1103,7 +1119,10 @@ begin
   select v_purchase.id, v_purchase.runner_id, v_purchase.event_id, x
     from unnest(v_ids) as x
    where not public.photo_is_unlocked(v_purchase.runner_id, x)
-  on conflict (runner_id, photo_id) do nothing;
+  on conflict (runner_id, photo_id) do update
+    set purchase_id = excluded.purchase_id,
+        unlocked_at = now()
+    where not public.photo_purchase_payment_ok(public.photo_unlocks.purchase_id);
   get diagnostics v_new = row_count;
 
   update public.photo_purchases
@@ -1507,7 +1526,10 @@ begin
           order by ep.id
           limit v_purchase.credits_total
         ) sel
-        on conflict (runner_id, photo_id) do nothing;
+        on conflict (runner_id, photo_id) do update
+          set purchase_id = excluded.purchase_id,
+              unlocked_at = now()
+          where not public.photo_purchase_payment_ok(public.photo_unlocks.purchase_id);
         get diagnostics v_unlocked = row_count;
 
         update public.photo_purchases
@@ -1743,16 +1765,22 @@ declare
   v_batch     public.payout_batches;
 begin
   perform pg_advisory_xact_lock(hashtextextended('generate_ready_payouts', 0));
+  perform 1
+  from public.payments p
+  where p.status = 'completed'
+    and p.settlement_status = 'unsettled'
+  order by p.id
+  for update;
 
   for v_group in
     with eligible_payments as (
-      -- Event registrations eligible once events.reg_close < now()
+      -- Event registrations eligible once events.reg_close < now() or event is closed
       select
         p.id as payment_id,
         coalesce(p.organizer_id, e.organizer_id) as organizer_id,
         'event_registration'::text as scope_type,
         e.id as event_id,
-        e.reg_close as period_closed_at,
+        coalesce(e.reg_close, now()) as period_closed_at,
         coalesce(p.gross_amount, p.amount) as gross_amount,
         coalesce(p.platform_fee_amount, 0.00) as fee_amount,
         coalesce(p.net_organizer_amount, p.amount - coalesce(p.platform_fee_amount, 0.00)) as net_amount
@@ -1762,8 +1790,10 @@ begin
       where p.order_type = 'registration'
         and p.status = 'completed'
         and p.settlement_status = 'unsettled'
-        and e.reg_close is not null
-        and e.reg_close < now()
+        and (
+          e.status = 'closed'
+          or (e.reg_close is not null and e.reg_close < now())
+        )
         and not exists (
           select 1 from public.payout_items pi where pi.payment_id = p.id
         )

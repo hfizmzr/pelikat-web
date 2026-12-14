@@ -54,7 +54,7 @@ export async function getMerchHubData(supabase: SupabaseClient, organizerId: str
   let ordersQuery = supabase
     .from('merch_orders')
     .select(
-      'id, order_number, status, total_amount, created_at, ready_at, collected_at, event_id, checkout_id, fulfillment_method, shipping_address, delivery_fee, courier_name, tracking_number, shipped_at, delivered_at, runner_id, merch_order_items(quantity, unit_price, merch_variants(size, color, merch_products(name)))'
+      'id, order_number, status, total_amount, created_at, ready_at, collected_at, event_id, checkout_id, fulfillment_method, shipping_address, delivery_fee, courier_name, tracking_number, shipped_at, delivered_at, runner_id, events:event_id(name), merch_order_items(quantity, unit_price, merch_variants(size, color, merch_products(name)))'
     )
     .eq('organizer_id', organizerId)
   let salesQuery = supabase
@@ -117,6 +117,11 @@ export async function getMerchHubData(supabase: SupabaseClient, organizerId: str
     createdAt: o.created_at,
     runnerName: profileById.get(o.runner_id ?? '')?.full_name || 'Unknown runner',
     bibNumber: (o.runner_id && o.event_id && bibByRunnerEvent.get(`${o.runner_id}|${o.event_id}`)) || null,
+    eventName: ((o as { events?: { name?: string | null } | { name?: string | null }[] | null }).events
+      ? Array.isArray((o as { events?: { name?: string | null }[] }).events)
+        ? (o as { events?: { name?: string | null }[] }).events?.[0]?.name ?? null
+        : ((o as { events?: { name?: string | null } }).events?.name ?? null)
+      : null),
     fulfillmentMethod: o.fulfillment_method ?? 'pickup',
     inCheckout: Boolean(o.checkout_id),
     shippingAddress: o.shipping_address ?? null,

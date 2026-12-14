@@ -196,10 +196,14 @@ describe('purchase status, resume, cancel and credits', () => {
     expect(h.django[0].endpoint).toBe(`/payments/status?reference_number=${PURCHASE}`)
   })
 
-  it('skips Django once the purchase is settled', async () => {
+  it('skips Django once the purchase is paid, and reconciles cancelled purchases', async () => {
+    h.rows.photo_purchases = { status: 'paid' }
+    expect(await actions.getPhotoPurchaseStatus(PURCHASE)).toBe('paid')
+    expect(h.django).toHaveLength(0)
+
     h.rows.photo_purchases = { status: 'cancelled' }
     expect(await actions.getPhotoPurchaseStatus(PURCHASE)).toBe('cancelled')
-    expect(h.django).toHaveLength(0)
+    expect(h.django).toHaveLength(1)
     expect(await actions.getPhotoPurchaseStatus('nope')).toBe('unknown')
   })
 

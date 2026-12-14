@@ -1,3 +1,5 @@
+'use client'
+
 import { ChevronRight, Clock, MapPin, Minus, Plus, Shirt, ShoppingCart, Store, Truck, X } from "lucide-react"
 import { useState } from 'react'
 import Link from 'next/link'

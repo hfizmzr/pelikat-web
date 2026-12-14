@@ -60,6 +60,7 @@ export type OrderRow = {
   createdAt: string
   runnerName: string
   bibNumber: string | null
+  eventName?: string | null
   fulfillmentMethod: MerchFulfillmentMethod
   /** Part of a runner checkout: a pending order can't be cancelled on its own */
   inCheckout: boolean
@@ -390,6 +391,9 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
                     </TableCell>
                     <TableCell className="text-[12px] max-w-[240px]">
                       <FulfilmentDetails order={order} />
+                      {order.eventName && (
+                        <div className="text-[11px] text-muted-foreground mt-0.5">{order.eventName}</div>
+                      )}
                     </TableCell>
                     <TableCell className="text-[12px]">
                       {order.items.map((item, i) => (
@@ -449,6 +453,9 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
                     </div>
                     <div className="text-[12px] mt-2">
                       <FulfilmentDetails order={order} />
+                      {order.eventName && (
+                        <div className="text-[11px] text-muted-foreground mt-0.5">{order.eventName}</div>
+                      )}
                     </div>
                     <div className="flex items-center justify-between mt-3">
                       <span className="text-[13px] font-medium text-foreground">{formatRM(order.total)}</span>

@@ -60,6 +60,21 @@ export default async function RunnerMerchOrderPage({
   const reached = timeline.findIndex((step) => step.status === order.status)
   const deliveryFee = Number(order.delivery_fee ?? 0)
   const backHref = order.checkout_id ? `/runner/merch/checkouts/${order.checkout_id}` : '/runner/merch/orders'
+  const { data: myProfile } =
+    !isDelivery && order.event_id && (order.status === 'confirmed' || order.status === 'ready')
+      ? await supabase.from('runner_profiles').select('id').maybeSingle()
+      : { data: null }
+  const { data: eventReg } =
+    myProfile?.id && order.event_id
+      ? await supabase
+          .from('registrations')
+          .select('id')
+          .eq('event_id', order.event_id)
+          .eq('runner_id', myProfile.id)
+          .neq('status', 'cancelled')
+          .limit(1)
+          .maybeSingle()
+      : { data: null }
 
   return (
     <div className="flex flex-col w-full min-h-full bg-background">
@@ -150,11 +165,21 @@ export default async function RunnerMerchOrderPage({
 
           {!isDelivery && order.event_id && (order.status === 'confirmed' || order.status === 'ready') && (
             <Notice tone={order.status === 'ready' ? 'success' : 'info'} icon={QrCode}>
-              Collect at REPC{order.events?.location ? ` (${order.events.location})` : ''} — show your{' '}
-              <Link href={`/runner/events/${order.event_id}/bib`} className="font-medium underline underline-offset-2">
-                Digital BIB QR
-              </Link>{' '}
-              and quote <span className="font-mono font-medium">{order.order_number}</span>.
+              {eventReg ? (
+                <>
+                  Collect at REPC{order.events?.location ? ` (${order.events.location})` : ''} — show your{' '}
+                  <Link href={`/runner/events/${order.event_id}/bib`} className="font-medium underline underline-offset-2">
+                    Digital BIB QR
+                  </Link>{' '}
+                  and quote <span className="font-mono font-medium">{order.order_number}</span>.
+                </>
+              ) : (
+                <>
+                  Collect at REPC{order.events?.location ? ` (${order.events.location})` : ''} — quote order number{' '}
+                  <span className="font-mono font-medium">{order.order_number}</span> to event staff for manual
+                  collection (no Digital BIB required).
+                </>
+              )}
             </Notice>
           )}
           {isDelivery && order.status === 'confirmed' && (

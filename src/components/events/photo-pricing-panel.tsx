@@ -61,12 +61,14 @@ export function PhotoPricingPanel({
   seller,
   initial,
   feePct,
+  loadError,
 }: {
   eventId: string
   seller: PhotoSeller
   initial: PhotoPricingInitial
   /** Pelikat's percentage of organizer sales; ignored for the Pelikat pool */
   feePct: number
+  loadError?: string | null
 }) {
   const router = useRouter()
   const [draft, setDraft] = useState<PricingDraft>(() => toDraft(initial))
@@ -238,13 +240,13 @@ export function PhotoPricingPanel({
         )}
       </div>
 
-      {error && (
+      {(loadError || error) && (
         <p className="text-sm text-destructive" role="alert">
-          {error}
+          {loadError ? `Could not load current prices (${loadError}). Refresh before saving.` : error}
         </p>
       )}
       <div className="flex justify-end">
-        <Button type="button" onClick={save} disabled={isSaving}>
+        <Button type="button" onClick={save} disabled={isSaving || Boolean(loadError)}>
           {isSaving ? 'Saving…' : 'Save prices'}
         </Button>
       </div>

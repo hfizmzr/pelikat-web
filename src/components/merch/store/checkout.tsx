@@ -95,6 +95,8 @@ export function Checkout({ data }: { data: CheckoutData }) {
   // Rows are kept with the product-id set they were fetched for, so a
   // changed cart reads as loading instead of showing stale availability
   const [fetched, setFetched] = useState<{ key: string; rows: StoreProduct[] } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retryNonce, setRetryNonce] = useState(0)
   const [method, setMethod] = useState<MerchPaymentMethod>('fpx')
   const [address, setAddress] = useState<MerchShippingAddress>(() => ({ ...EMPTY_ADDRESS, ...lastAddress }))
   const [error, setError] = useState<string | null>(null)
@@ -108,13 +110,18 @@ export function Checkout({ data }: { data: CheckoutData }) {
   useEffect(() => {
     let active = true
     const ids = productIds ? productIds.split(',') : []
-    getCartProducts(createClient(), ids).then((rows) => {
-      if (active) setFetched({ key: productIds, rows })
-    })
+    setLoadError(null)
+    getCartProducts(createClient(), ids)
+      .then((rows) => {
+        if (active) setFetched({ key: productIds, rows })
+      })
+      .catch((err) => {
+        if (active) setLoadError(err instanceof Error ? err.message : 'Could not load cart items')
+      })
     return () => {
       active = false
     }
-  }, [productIds])
+  }, [productIds, retryNonce])
 
   const products = fetched?.key === productIds ? fetched.rows : null
 
@@ -126,7 +133,7 @@ export function Checkout({ data }: { data: CheckoutData }) {
   const hasProblems = lines.some((l) => l.problem)
   const needsAddress = groups.some((g) => g.fulfillment === 'delivery')
   const addressError = needsAddress ? validateShippingAddress(address) : null
-  const loading = products === null && cart.lines.length > 0
+  const loading = products === null && !loadError && cart.lines.length > 0
   const canPay =
     !loading && payable.length > 0 && !hasProblems && unchosen.length === 0 && !addressError && !isPending
 
@@ -189,6 +196,19 @@ export function Checkout({ data }: { data: CheckoutData }) {
         <div className="flex items-center justify-center gap-2 py-6 text-[13px] text-muted-foreground">
           <LoaderCircle className="size-[18px] animate-spin" />
           Checking your cart…
+        </div>
+      )}
+
+      {loadError && (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive flex items-center justify-between gap-3">
+          <span>Could not check cart availability: {loadError}</span>
+          <button
+            type="button"
+            onClick={() => setRetryNonce((n) => n + 1)}
+            className="shrink-0 rounded-lg border border-destructive/40 px-3 py-1.5 text-[12px] font-medium hover:bg-destructive/10"
+          >
+            Retry
+          </button>
         </div>
       )}
 

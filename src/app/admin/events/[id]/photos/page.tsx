@@ -142,6 +142,7 @@ export default async function AdminEventPhotosPage({ params }: { params: Promise
                 seller="pelikat"
                 initial={pricing.initial}
                 feePct={pricing.feePct}
+                loadError={pricing.loadError}
               />
             </CardContent>
           </Card>

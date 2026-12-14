@@ -187,21 +187,22 @@ export async function getPhotoPurchaseStatus(purchaseId: string): Promise<PhotoP
   const { supabase } = await requireAuth()
 
   const read = async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('photo_purchases')
       .select('status')
       .eq('id', purchaseId)
       .maybeSingle()
+    if (error) throw new Error(error.message)
     return (data as { status: PhotoPurchaseStatus } | null)?.status ?? null
   }
 
   const status = await read()
-  if (status !== 'pending') return status ?? 'unknown'
+  if (status !== 'pending' && status !== 'cancelled') return status ?? 'unknown'
   try {
     await fetchDjangoApi(`/payments/status?reference_number=${encodeURIComponent(purchaseId)}`)
   } catch {
     // No payment yet, or Django unreachable: keep the purchase's own status.
-    return 'pending'
+    return status
   }
   return (await read()) ?? 'unknown'
 }

@@ -163,7 +163,7 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
       cancelled = true
       const scanner = scannerRef.current
       scannerRef.current = null
-      if (scanner) scanner.stop().then(() => scanner.clear()).catch(() => {})
+      if (scanner) Promise.resolve().then(() => scanner.stop()).then(() => scanner.clear()).catch(() => {})
     }
   }, [handleScan, scannerMode])
 

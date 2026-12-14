@@ -631,6 +631,7 @@ export default async function OrganizerEventPhotosPage({
             seller="organizer"
             initial={organizerPricing.initial}
             feePct={organizerPricing.feePct}
+            loadError={organizerPricing.loadError}
           />
         </CardContent>
       </Card>

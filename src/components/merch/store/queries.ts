@@ -107,11 +107,12 @@ export type CheckoutData = {
 /** Current state of the products in a cart (open or not; RLS hides inactive ones). */
 export async function getCartProducts(supabase: SupabaseClient, productIds: string[]) {
   if (productIds.length === 0) return []
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('merch_products')
     .select(STORE_PRODUCT_SELECT)
     .in('id', productIds)
     .eq('is_active', true)
+  if (error) throw new Error(error.message)
   return normalizeProducts(data)
 }
 

@@ -36,13 +36,21 @@ export function ScanConfirmCard({ preview, busy = false, onConfirm, onRepresenta
       </div>
 
       {preview.alreadyCheckedIn ? (
-        <div className="flex items-center gap-2 rounded-md bg-muted p-3 text-sm">
-          <CheckCircle className="h-4 w-4 shrink-0" />
-          <span>
-            Already collected
-            {preview.collectionMethod ? ` (${REPC_METHOD_LABEL[preview.collectionMethod].toLowerCase()})` : ''}
-            {collectedAt ? ` on ${collectedAt}` : ''}.
-          </span>
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 rounded-md bg-muted p-3 text-sm">
+            <CheckCircle className="h-4 w-4 shrink-0" />
+            <span>
+              Already collected
+              {preview.collectionMethod ? ` (${REPC_METHOD_LABEL[preview.collectionMethod].toLowerCase()})` : ''}
+              {collectedAt ? ` on ${collectedAt}` : ''}.
+            </span>
+          </div>
+          {preview.pendingMerch > 0 && (
+            <Button type="button" onClick={onConfirm} disabled={busy} className="w-full">
+              <ShoppingBag className="mr-2 h-4 w-4" />
+              {busy ? 'Handing over merch…' : `Hand over merch (${preview.pendingMerch})`}
+            </Button>
+          )}
         </div>
       ) : (
         <>

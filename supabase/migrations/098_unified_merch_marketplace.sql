@@ -212,10 +212,23 @@ grant execute on function public.merch_marketplace_sellers() to authenticated;
 -- ── 3. CHECKOUTS ────────────────────────────────────────────────────────────
 create sequence if not exists public.merch_checkout_number_seq;
 
+create or replace function public.next_padded_code(p_prefix text, p_seq regclass)
+returns text
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+  v_n text := nextval(p_seq)::text;
+begin
+  return p_prefix || lpad(v_n, greatest(6, length(v_n)), '0');
+end;
+$$;
+
 create table if not exists public.merch_checkouts (
   id              uuid primary key default gen_random_uuid(),
   checkout_number text not null unique
-    default 'PC-' || lpad(nextval('public.merch_checkout_number_seq')::text, 6, '0'),
+    default public.next_padded_code('PC-', 'public.merch_checkout_number_seq'::regclass),
   runner_id       uuid not null references public.runner_profiles(id),
   total_amount    numeric(12,2) not null default 0 check (total_amount >= 0),
   status          text not null default 'pending'
@@ -515,7 +528,7 @@ begin
   if exists (
     select 1
     from jsonb_array_elements(p_items) item
-    group by (item ->> 'variant_id')
+    group by (item ->> 'variant_id')::uuid
     having count(distinct nullif(item ->> 'fulfillment', '')) > 1
   ) then
     raise exception 'Choose either pickup or delivery for each item';
@@ -575,12 +588,54 @@ begin
     end if;
   end if;
 
-  -- Lock the variants in a fixed order so concurrent checkouts can't deadlock
+  -- Also release any pending legacy (non-checkout) reservations for events in this cart
+  select coalesce(array_agg(o.id), '{}'),
+         coalesce(array_agg(o.id) filter (where o.reserved), '{}')
+  into v_previous_orders, v_previous_reserved
+  from (
+    select mo.id, mo.expires_at is not null as reserved
+    from public.merch_orders mo
+    where mo.runner_id = v_runner_id
+      and mo.checkout_id is null
+      and mo.status = 'pending'
+      and mo.event_id in (
+        select distinct p.event_id
+        from public.merch_variants v
+        join public.merch_products p on p.id = v.product_id
+        where v.id = any(v_variant_ids)
+          and p.event_id is not null
+      )
+    for update
+  ) o;
+
+  if cardinality(v_previous_orders) > 0 then
+    update public.merch_orders mo
+    set status        = 'cancelled',
+        cancelled_at  = now(),
+        cancel_reason = 'replaced',
+        expires_at    = null,
+        updated_at    = now()
+    where mo.id = any(v_previous_orders);
+
+    if cardinality(v_previous_reserved) > 0 then
+      perform public.merch_restock_orders(v_previous_reserved);
+    end if;
+  end if;
+
+  -- Lock the variants and share-lock their products so prices/delivery_fee cannot shift mid-checkout
   perform 1
   from public.merch_variants v
   where v.id = any(v_variant_ids)
   order by v.id
   for update;
+
+  perform 1
+  from public.merch_products p
+  where p.id in (
+    select v.product_id from public.merch_variants v where v.id = any(v_variant_ids)
+  )
+  order by p.id
+  for share;
 
   select count(*) into v_found
   from public.merch_variants v
@@ -1323,6 +1378,13 @@ begin
   end if;
 
   if p_status = 'cancelled' and cardinality(v_paid) > 0 then
+    perform 1
+    from public.payments p
+    where p.merch_order_id = any(v_paid)
+      and p.order_type = 'merch'
+    order by p.id
+    for update;
+
     if exists (
       select 1
       from public.payments p
@@ -1654,6 +1716,15 @@ declare
   v_batch     public.payout_batches;
 begin
   perform pg_advisory_xact_lock(hashtextextended('generate_ready_payouts', 0));
+
+  -- Lock candidate unsettled payments first so concurrent merch cancellation
+  -- cannot race under READ COMMITTED.
+  perform 1
+  from public.payments p
+  where p.status = 'completed'
+    and p.settlement_status = 'unsettled'
+  order by p.id
+  for update;
 
   for v_group in
     with eligible_payments as (

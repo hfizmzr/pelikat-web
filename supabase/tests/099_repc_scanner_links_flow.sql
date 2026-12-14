@@ -161,6 +161,13 @@ begin
   v_log := v_log || format(E'\n%s 21 audit rows (check-in + merch) tagged with the link: %s  [expect 2]', case when v_n = 2 then 'ok  ' else 'FAIL' end, v_n);
 
   -- ── representative proof (scanner link) ──────────────────────────────────
+  insert into storage.objects (bucket_id, name) values
+    ('repc-proxy-proofs', v_ev_a || '/' || v_reg2 || '/1765612345678-face.enc'),
+    ('repc-proxy-proofs', v_ev_a || '/' || v_reg2 || '/1765612345678-ic.enc'),
+    ('repc-proxy-proofs', v_ev_a2 || '/' || v_reg5 || '/1765612345679-face.enc'),
+    ('repc-proxy-proofs', v_ev_a2 || '/' || v_reg5 || '/1765612345679-ic.enc')
+  on conflict (bucket_id, name) do nothing;
+
   v_rep := jsonb_build_object('name', 'Ahmad Rep', 'phone', '013-777 8888',
     'photo_path', v_ev_a || '/' || v_reg2 || '/1765612345678-face.enc',
     'ic_photo_path', v_ev_a || '/' || v_reg2 || '/1765612345678-ic.enc',

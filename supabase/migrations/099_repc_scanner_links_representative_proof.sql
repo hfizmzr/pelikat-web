@@ -616,6 +616,16 @@ begin
       return query select false, 'Invalid IC number'::text, v_reg.id, v_reg.bib_number, v_reg.full_name, v_reg.t_shirt_size, null::integer, false;
       return;
     end if;
+    if not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'repc-proxy-proofs' and o.name = v_rep_face
+    ) or not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'repc-proxy-proofs' and o.name = v_rep_ic_photo
+    ) then
+      return query select false, 'Representative proof photos have not been uploaded'::text, v_reg.id, v_reg.bib_number, v_reg.full_name, v_reg.t_shirt_size, null::integer, false;
+      return;
+    end if;
   end if;
 
   if v_reg.t_shirt_size is not null then
@@ -676,7 +686,34 @@ begin
     case when v_method = 'proxy_qr_proof' then v_rep_ic_photo end,
     case when v_method = 'proxy_qr_proof' then now() end,
     p_scanner_token_id, p_actor_label
-  );
+  )
+  on conflict (registration_id) do update set
+    organizer_id = excluded.organizer_id,
+    collected_by = excluded.collected_by,
+    collected_at = excluded.collected_at,
+    is_proxy = excluded.is_proxy,
+    consent_code_id = excluded.consent_code_id,
+    shirt_size = excluded.shirt_size,
+    shirt_inventory_id = excluded.shirt_inventory_id,
+    collected_by_user_id = excluded.collected_by_user_id,
+    collector_registration_id = excluded.collector_registration_id,
+    collector_runner_id = excluded.collector_runner_id,
+    collector_bib_number = excluded.collector_bib_number,
+    collector_name = excluded.collector_name,
+    collection_method = excluded.collection_method,
+    qr_verified_at = excluded.qr_verified_at,
+    remaining_qty_after = excluded.remaining_qty_after,
+    staff_email = excluded.staff_email,
+    notes = excluded.notes,
+    representative_name = excluded.representative_name,
+    representative_phone = excluded.representative_phone,
+    representative_ic_encrypted = excluded.representative_ic_encrypted,
+    representative_photo_path = excluded.representative_photo_path,
+    representative_ic_photo_path = excluded.representative_ic_photo_path,
+    proof_captured_at = excluded.proof_captured_at,
+    proof_purged_at = null,
+    scanner_token_id = excluded.scanner_token_id,
+    staff_label = excluded.staff_label;
 
   if v_consent_id is not null then
     update public.repc_consent_codes
@@ -794,7 +831,9 @@ begin
     p_consent_code, p_collector_registration_id, p_representative
   ) c;
 
-  if coalesce(v_check.success, false) then
+  if coalesce(v_check.success, false)
+     and (not coalesce(v_check.already_checked_in, false)
+          or coalesce(p_method, case when p_is_proxy then 'proxy_consent' else 'self' end) = 'self') then
     select coalesce(jsonb_agg(jsonb_build_object(
              'order_number', m.order_number, 'item_count', m.item_count, 'collected', m.collected)), '[]'::jsonb)
     into v_merch
@@ -850,7 +889,8 @@ begin
     p_consent_code, p_collector_registration_id, p_representative
   ) c;
 
-  if coalesce(v_check.success, false) then
+  if coalesce(v_check.success, false)
+     and (not coalesce(v_check.already_checked_in, false) or coalesce(p_method, 'self') = 'self') then
     select coalesce(jsonb_agg(jsonb_build_object(
              'order_number', m.order_number, 'item_count', m.item_count, 'collected', m.collected)), '[]'::jsonb)
     into v_merch
@@ -1006,10 +1046,59 @@ declare
   v_today date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
   v_scrubbed int := 0;
   v_requests int := 0;
+  v_batch_count int;
+  v_last_name text := '';
   v_base text;
   v_authn text;
   v_object record;
 begin
+  -- Immediately scrub encrypted IC numbers once 30 days post-event have elapsed.
+  update public.repc_collections rc
+  set representative_ic_encrypted = null
+  from public.events e
+  where e.id = rc.event_id
+    and rc.collection_method = 'proxy_qr_proof'
+    and rc.representative_ic_encrypted is not null
+    and e.event_date + 30 <= v_today;
+
+  select decrypted_secret into v_base from vault.decrypted_secrets where name = 'pdpa-storage-base-url' limit 1;
+  select decrypted_secret into v_authn from vault.decrypted_secrets where name = 'pdpa-storage-service-key' limit 1;
+
+  if v_base is null or btrim(v_base) = '' or v_authn is null or v_authn = '' then
+    raise notice 'repc-proof-purge: vault secrets not set; skipped file deletes';
+    return jsonb_build_object('scrubbed', 0, 'delete_requests', 0, 'files_skipped', true);
+  end if;
+  v_base := rtrim(btrim(v_base), '/');
+
+  -- Drain expired storage objects in bounded 200-item batches (cap 5000/run).
+  while v_requests < 5000 loop
+    v_batch_count := 0;
+    for v_object in
+      select o.name
+      from storage.objects o
+      where o.bucket_id = 'repc-proxy-proofs'
+        and o.name > v_last_name
+        and o.name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f-]{36}/[0-9]{10,16}-(face|ic)\.enc$'
+        and not exists (
+          select 1 from public.events e
+          where e.id = split_part(o.name, '/', 1)::uuid
+            and e.event_date + 30 > v_today
+        )
+      order by o.name
+      limit 200
+    loop
+      v_last_name := v_object.name;
+      v_batch_count := v_batch_count + 1;
+      perform net.http_delete(
+        url => v_base || '/storage/v1/object/repc-proxy-proofs/' || v_object.name,
+        headers => jsonb_build_object('Authorization', 'Bearer ' || v_authn, 'apikey', v_authn)
+      );
+      v_requests := v_requests + 1;
+    end loop;
+    exit when v_batch_count < 200;
+  end loop;
+
+  -- Mark rows purged only once both Storage objects are confirmed gone.
   update public.repc_collections rc
   set representative_ic_encrypted = null,
       representative_photo_path = null,
@@ -1019,36 +1108,13 @@ begin
   where e.id = rc.event_id
     and rc.collection_method = 'proxy_qr_proof'
     and rc.proof_purged_at is null
-    and e.event_date + 30 < v_today;
-  get diagnostics v_scrubbed = row_count;
-
-  select decrypted_secret into v_base from vault.decrypted_secrets where name = 'pdpa-storage-base-url' limit 1;
-  select decrypted_secret into v_authn from vault.decrypted_secrets where name = 'pdpa-storage-service-key' limit 1;
-
-  if v_base is null or btrim(v_base) = '' or v_authn is null or v_authn = '' then
-    raise notice 'repc-proof-purge: vault secrets not set; scrubbed % rows, skipped file deletes', v_scrubbed;
-    return jsonb_build_object('scrubbed', v_scrubbed, 'delete_requests', 0, 'files_skipped', true);
-  end if;
-  v_base := rtrim(btrim(v_base), '/');
-
-  for v_object in
-    select o.name
-    from storage.objects o
-    where o.bucket_id = 'repc-proxy-proofs'
-      and o.name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f-]{36}/[0-9]{10,16}-(face|ic)\.enc$'
-      and not exists (
-        select 1 from public.events e
-        where e.id = split_part(o.name, '/', 1)::uuid
-          and e.event_date + 30 >= v_today
-      )
-    limit 200
-  loop
-    perform net.http_delete(
-      url => v_base || '/storage/v1/object/repc-proxy-proofs/' || v_object.name,
-      headers => jsonb_build_object('Authorization', 'Bearer ' || v_authn, 'apikey', v_authn)
+    and e.event_date + 30 <= v_today
+    and not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'repc-proxy-proofs'
+        and o.name in (rc.representative_photo_path, rc.representative_ic_photo_path)
     );
-    v_requests := v_requests + 1;
-  end loop;
+  get diagnostics v_scrubbed = row_count;
 
   return jsonb_build_object('scrubbed', v_scrubbed, 'delete_requests', v_requests, 'files_skipped', false);
 end;

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
 import { Copy, Link2, ShieldAlert } from 'lucide-react'
@@ -50,6 +50,12 @@ export function ScannerLinksDialog({ eventId, eventName }: { eventId: string; ev
   const [now, setNow] = useState(() => Date.now())
   const labelId = useId()
   const hoursId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    const id = setInterval(() => setNow(Date.now()), 15_000)
+    return () => clearInterval(id)
+  }, [open])
 
   const load = useCallback(async () => {
     setLoadError(null)

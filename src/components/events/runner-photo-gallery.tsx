@@ -78,7 +78,8 @@ export type GalleryData = {
   bundles: PhotoBundle[]
   credits: PhotoCredit[]
   all_packs: PhotoSeller[]
-  pending_purchase: GalleryPendingPurchase | null
+  pending_purchase?: GalleryPendingPurchase | null
+  pending_purchases?: GalleryPendingPurchase[]
 }
 
 function priceSummary(seller: PhotoSeller, data: GalleryData): string | null {
@@ -422,7 +423,9 @@ export function RunnerPhotoGallery({
 
   const canBuy = (photo: GalleryPhoto) => {
     const seller = sellerForOwner(photo.owner_type)
-    return Boolean(seller && !photo.unlocked && forSale(seller, data))
+    if (!seller || photo.unlocked) return false
+    const hasCredit = data.credits.some((c) => c.seller === seller && c.remaining > 0)
+    return forSale(seller, data) || hasCredit
   }
   const buyable = data.photos.filter(canBuy)
   const selected = data.photos.filter((photo) => selectedIds.has(photo.photo_id))
@@ -458,12 +461,20 @@ export function RunnerPhotoGallery({
     }))
     .filter((strip) => strip.hasPhotos && (strip.prices || strip.allPack))
 
+  const pendingPurchases = (
+    data.pending_purchases && data.pending_purchases.length > 0
+      ? data.pending_purchases
+      : data.pending_purchase
+        ? [data.pending_purchase]
+        : []
+  ).filter((p) => p.id !== returnedPurchaseId)
+
   return (
     <div className="flex flex-col gap-4">
       {returnedPurchaseId && <PurchaseReturnBanner purchaseId={returnedPurchaseId} onDone={onPaid} />}
-      {data.pending_purchase && data.pending_purchase.id !== returnedPurchaseId && (
-        <PendingPurchaseBanner purchase={data.pending_purchase} eventId={eventId} />
-      )}
+      {pendingPurchases.map((purchase) => (
+        <PendingPurchaseBanner key={purchase.id} purchase={purchase} eventId={eventId} />
+      ))}
 
       {(strips.length > 0 || data.credits.length > 0) && (
         <div className="space-y-1.5 rounded-xl border border-border bg-card px-4 py-3 text-[12px]">

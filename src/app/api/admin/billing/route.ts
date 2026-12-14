@@ -4,7 +4,7 @@ import { formatMYR, requireAdmin } from '@/lib/admin/commissions'
 
 type PaymentRow = {
   id: string
-  order_type: 'registration' | 'merch' | 'organizer_subscription'
+  order_type: 'registration' | 'merch' | 'merch_checkout' | 'photo_unlock' | 'organizer_subscription'
   organizer_id: string | null
   amount: number | string
   gross_amount: number | string | null
@@ -80,17 +80,14 @@ export async function GET() {
         merch_orders:merch_order_id (id, order_number)
       `)
       .in('status', ['completed', 'partially_refunded', 'refunded'])
-      // A 098 merch checkout is one HitPay payment recorded twice: the
-      // parent row (merch_checkout) and one child row per organizer order.
-      // The children carry the money and the settlement state, so the
-      // parent is left out to avoid counting the payment twice.
-      .neq('order_type', 'merch_checkout')
       .order('created_at', { ascending: false })
-      .limit(50),
-    fetchAllPages<PaymentRow & { refunded_amount?: number | string | null }>((from, to) =>
+      .limit(100),
+    fetchAllPages<
+      PaymentRow & { refunded_amount?: number | string | null; parent_payment_id?: string | null }
+    >((from, to) =>
       supabaseAdmin
         .from('payments')
-        .select('id, amount, gross_amount, platform_fee_amount, net_organizer_amount, refunded_amount, settlement_status, status')
+        .select('id, order_type, parent_payment_id, amount, gross_amount, platform_fee_amount, net_organizer_amount, refunded_amount, settlement_status, status')
         .in('status', ['completed', 'partially_refunded'])
         .order('id', { ascending: true })
         .range(from, to)
@@ -128,7 +125,15 @@ export async function GET() {
   let rawPendingPayoutsPayable = 0
   let rawDisbursedPayouts = 0
 
+  const parentsWithChildren = new Set<string>()
   for (const row of allPayments) {
+    if (row.parent_payment_id) parentsWithChildren.add(row.parent_payment_id)
+  }
+
+  for (const row of allPayments) {
+    if (row.order_type === 'merch_checkout' && parentsWithChildren.has(row.id)) {
+      continue
+    }
     const gross = Number(row.gross_amount ?? row.amount ?? 0)
     const feeAmount = Number(row.platform_fee_amount ?? 0)
     const netAmount = Number(row.net_organizer_amount ?? Math.max(gross - feeAmount, 0))
@@ -140,7 +145,10 @@ export async function GET() {
 
     rawGrossVolume += retainedGross
     rawCommissionEarned += retainedFee
-    if (row.settlement_status === 'unsettled' || row.settlement_status === 'queued') {
+    if (
+      row.order_type !== 'merch_checkout' &&
+      (row.settlement_status === 'unsettled' || row.settlement_status === 'queued')
+    ) {
       rawPendingPayoutsPayable += retainedNet
     }
   }
@@ -149,7 +157,9 @@ export async function GET() {
     .filter((b) => b.status === 'disbursed')
     .reduce((sum, b) => sum + Number(b.net_payout ?? 0), 0)
 
-  const ledger = ((payments ?? []) as unknown as PaymentRow[]).map((row) => {
+  const ledger = ((payments ?? []) as unknown as PaymentRow[])
+    .filter((row) => !(row.order_type === 'merch_checkout' && parentsWithChildren.has(row.id)))
+    .map((row) => {
     const gross = Number(row.gross_amount ?? row.amount ?? 0)
     const feePct = Number(row.fee_pct_applied ?? 0)
     const feeAmount = Number(row.platform_fee_amount ?? 0)
