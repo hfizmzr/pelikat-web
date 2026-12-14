@@ -45,7 +45,7 @@ export async function getMerchHubData(supabase: SupabaseClient, eventId: string)
     supabase
       .from('merch_products')
       .select(
-        'id, event_id, name, description, price, is_active, image_path, low_stock_threshold, merch_variants(id, size, color, stock)'
+        'id, event_id, name, description, price, is_active, image_path, low_stock_threshold, platform_fee_pct, merch_variants(id, size, color, stock)'
       )
       .eq('event_id', eventId)
       .order('created_at', { ascending: true }),

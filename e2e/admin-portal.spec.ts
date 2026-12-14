@@ -3,12 +3,15 @@
 import { test, expect } from '@playwright/test'
 import { goto, login } from './helpers'
 
-test('admin settings expose the subscription pricing control', async ({ page }) => {
+test('admin settings expose platform commission defaults and overrides', async ({ page }) => {
   await login(page, 'admin1@pelikat.test')
   await goto(page, '/admin/settings')
-  await expect(page.getByRole('heading', { name: 'Subscription pricing' })).toBeVisible()
-  await expect(page.getByText('Amount (RM)')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Update pricing' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Platform commission defaults' })).toBeVisible()
+  await expect(page.getByLabel('Registration default (%)')).toBeVisible()
+  await expect(page.getByLabel('Merch default (%)')).toBeVisible()
+  await expect(page.getByLabel('Org-owned photo default (%)')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save commission defaults' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Commission overrides' })).toBeVisible()
 })
 
 test('admin overview shows the recent audit log', async ({ page }) => {

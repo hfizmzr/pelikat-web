@@ -111,18 +111,17 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(loginUrl)
     }
 
-    const subscriptionExpiredPath = '/organizer/subscription-expired'
-    const paymentPath = '/organizer/payment'
+    const accountInactivePath = '/organizer/account-inactive'
 
-    // Always allow access to special pages
-    if (pathname.startsWith(subscriptionExpiredPath) || pathname.startsWith(paymentPath)) {
+    // Always allow access to the inactive-account notice page
+    if (pathname.startsWith(accountInactivePath)) {
       return response
     }
 
     // SOURCE OF TRUTH: DATABASE (NOT JWT)
     const { data: organizer, error } = await supabase
       .from('organizers')
-      .select('is_active, sub_expires_at')
+      .select('is_active')
       .eq('contact_email', user.email)
       .maybeSingle()
 
@@ -133,17 +132,7 @@ export async function proxy(request: NextRequest) {
     }
 
     if (!organizer.is_active) {
-      return NextResponse.redirect(new URL(subscriptionExpiredPath, request.url))
-    }
-
-    // Redirect to payment page if subscription has never been set up
-    if (!organizer.sub_expires_at) {
-      return NextResponse.redirect(new URL(paymentPath, request.url))
-    }
-
-    // Redirect to expired page if subscription has expired
-    if (new Date(organizer.sub_expires_at) <= new Date()) {
-      return NextResponse.redirect(new URL(subscriptionExpiredPath, request.url))
+      return NextResponse.redirect(new URL(accountInactivePath, request.url))
     }
   }
 

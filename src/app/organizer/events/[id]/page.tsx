@@ -27,6 +27,7 @@ type RaceCategory = {
   max_age: number | null
   price: number | null
   max_slots: number | null
+  platform_fee_pct?: number | null
 }
 
 type Registration = {
@@ -63,6 +64,8 @@ type EventDetail = {
    * NULL keeps the physical-ish defaults (theme tab, physical actions). */
   event_type: string | null
   slug: string | null
+  platform_fee_pct?: number | null
+  photo_fee_pct?: number | null
   race_categories: RaceCategory[] | null
   registrations: Registration[] | null
 }
@@ -117,7 +120,7 @@ export default async function OrganizerEventDetailPage({
 
   // Theme tab inputs: system preset gallery (public read per 076 RLS) and
   // caller ownership (read-only tab for non-owners — spec §8.6).
-  const [{ data: presets }, { data: { user } }] = await Promise.all([
+  const [{ data: presets }, { data: { user } }, commissionSettingsRes] = await Promise.all([
     supabase
       .from('theme_presets')
       .select('id, name, tokens, is_active')
@@ -138,7 +141,23 @@ export default async function OrganizerEventDetailPage({
       )
       .order('name'),
     supabase.auth.getUser(),
+    supabase
+      .from('platform_settings')
+      .select('key, value'),
   ])
+  const commissionRows = Array.isArray(commissionSettingsRes?.data)
+    ? (commissionSettingsRes.data as { key: string; value: unknown }[])
+    : []
+  const defaultRegPct = Number(
+    commissionRows.find((r) => r.key === 'default_registration_fee_pct')?.value ?? 5,
+  )
+  const defaultPhotoPct = Number(
+    commissionRows.find((r) => r.key === 'default_photo_fee_pct')?.value ?? 5,
+  )
+  const effectiveRegPct =
+    eventDetail.platform_fee_pct != null ? Number(eventDetail.platform_fee_pct) : defaultRegPct
+  const effectivePhotoPct =
+    eventDetail.photo_fee_pct != null ? Number(eventDetail.photo_fee_pct) : defaultPhotoPct
   const myOrganizerId = user?.app_metadata?.organizer_id
   const canEdit = typeof myOrganizerId === 'string' && eventDetail.organizer_id === myOrganizerId
 
@@ -277,6 +296,9 @@ export default async function OrganizerEventDetailPage({
           </CardHeader>
           <CardContent>
             <div className="text-[28px] leading-none font-medium tabular-nums">RM {stats.revenue.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <p className="mt-2 text-[12px] text-muted-foreground">
+              Pelikat fee: {effectiveRegPct}% reg · {effectivePhotoPct}% photo
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -420,20 +442,25 @@ export default async function OrganizerEventDetailPage({
             <CardContent>
               {raceCategories.length > 0 ? (
                 <div className="space-y-4">
-                  {raceCategories.map((cat) => (
-                    <div key={cat.id} className="flex items-center justify-between border-b pb-2">
-                      <div>
-                        <p className="font-medium">{cat.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {cat.gender ?? 'Open'} · ages {cat.min_age} to {cat.max_age}
-                        </p>
+                  {raceCategories.map((cat) => {
+                    const catFeePct =
+                      cat.platform_fee_pct != null ? Number(cat.platform_fee_pct) : effectiveRegPct
+                    return (
+                      <div key={cat.id} className="flex items-center justify-between border-b pb-2">
+                        <div>
+                          <p className="font-medium">{cat.name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {cat.gender ?? 'Open'} · ages {cat.min_age} to {cat.max_age}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[13px] tabular-nums text-foreground">RM {Number(cat.price).toFixed(2)}</span>
+                          <span className="text-[12px] text-muted-foreground">· {catFeePct}% fee</span>
+                          {cat.max_slots && <span className="text-[13px] tabular-nums text-muted-foreground">{cat.max_slots.toLocaleString()} places</span>}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[13px] tabular-nums text-foreground">RM {Number(cat.price).toFixed(2)}</span>
-                        {cat.max_slots && <span className="text-[13px] tabular-nums text-muted-foreground">{cat.max_slots.toLocaleString()} places</span>}
-                      </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ) : (
                 <div className="text-center py-8">

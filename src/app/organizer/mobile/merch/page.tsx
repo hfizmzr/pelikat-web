@@ -1,4 +1,4 @@
-import { Maximize2, Package, ShoppingBag, TriangleAlert } from "lucide-react"
+import { Package, ShoppingBag, TriangleAlert } from "lucide-react"
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { MerchEventPicker } from '@/components/merch/event-picker'
@@ -21,13 +21,6 @@ function MobileHeader({ subtitle, alerts }: { subtitle?: string; alerts?: number
           </div>
           {subtitle && <span className="block text-[11px] text-muted-foreground truncate max-w-[220px]">{subtitle}</span>}
         </div>
-        <Link
-          href="/organizer/merch"
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-accent text-muted-foreground text-[11px] font-medium border border-border/60"
-        >
-          <Maximize2 className="size-[14px]" />
-          Full view
-        </Link>
       </div>
     </header>
   )

@@ -2,21 +2,20 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { AlertCircle, Mail, LogOut, Loader2, CreditCard } from 'lucide-react'
+import { AlertCircle, Mail, LogOut, Loader2 } from 'lucide-react'
 
 interface Organizer {
   id: string
   name: string
   slug: string
-  sub_expires_at: string | null
   contact_email: string | null
+  is_active: boolean
 }
 
-export default function SubscriptionExpiredPage() {
+export default function AccountInactivePage() {
   const router = useRouter()
   const supabase = createClient()
   const [organizer, setOrganizer] = useState<Organizer | null>(null)
@@ -25,7 +24,7 @@ export default function SubscriptionExpiredPage() {
   useEffect(() => {
     async function loadOrganizer() {
       const { data: { user } } = await supabase.auth.getUser()
-      
+
       if (!user?.app_metadata?.organizer_id) {
         router.push('/')
         return
@@ -33,9 +32,14 @@ export default function SubscriptionExpiredPage() {
 
       const { data } = await supabase
         .from('organizers')
-        .select('id, name, slug, sub_expires_at, contact_email')
+        .select('id, name, slug, contact_email, is_active')
         .eq('id', user.app_metadata.organizer_id)
-        .single()
+        .maybeSingle()
+
+      if (data?.is_active) {
+        router.replace('/organizer')
+        return
+      }
 
       if (data) {
         setOrganizer(data)
@@ -51,17 +55,9 @@ export default function SubscriptionExpiredPage() {
     router.push('/login?switchAccount=1')
   }
 
-  const expiryDate = organizer?.sub_expires_at
-    ? new Date(organizer.sub_expires_at).toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-      })
-    : 'Unknown'
-
   const mailtoLink = organizer
-    ? `mailto:admin@pelikat.com?subject=${encodeURIComponent(`Subscription Renewal - ${organizer.name}`)}&body=${encodeURIComponent(`Hello,\n\nOur subscription for "${organizer.name}" (slug: ${organizer.slug}) has expired on ${expiryDate}.\n\nWe would like to renew our access to the platform.\n\nContact email: ${organizer.contact_email || 'N/A'}\n\nThank you.`)}`
-    : 'mailto:admin@pelikat.com?subject=Subscription Renewal'
+    ? `mailto:admin@pelikat.com?subject=${encodeURIComponent(`Organizer Account Activation - ${organizer.name}`)}&body=${encodeURIComponent(`Hello,\n\nOur organizer account "${organizer.name}" (slug: ${organizer.slug}) is currently inactive or pending approval.\n\nContact email: ${organizer.contact_email || 'N/A'}\n\nThank you.`)}`
+    : 'mailto:admin@pelikat.com?subject=Organizer Account Support'
 
   if (loading) {
     return (
@@ -78,9 +74,9 @@ export default function SubscriptionExpiredPage() {
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
             <AlertCircle className="h-8 w-8 text-destructive" />
           </div>
-          <CardTitle className="text-2xl">Subscription expired</CardTitle>
+          <CardTitle className="text-2xl">Account inactive</CardTitle>
           <CardDescription>
-            Your workspace access has been suspended
+            Your organizer workspace is pending approval or currently deactivated
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -95,30 +91,21 @@ export default function SubscriptionExpiredPage() {
                 <span className="font-medium">{organizer.slug}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Expired on</span>
-                <span className="font-medium text-destructive">{expiryDate}</span>
+                <span className="text-muted-foreground">Status</span>
+                <span className="font-medium text-destructive">Inactive</span>
               </div>
             </div>
           )}
 
-          <div className="text-center space-y-2">
-            <p className="text-sm text-muted-foreground">
-              Renew your subscription below to restore workspace access. If you
-              have any payment issues, contact the admin.
-            </p>
-          </div>
+          <p className="text-center text-sm text-muted-foreground">
+            Only approved, active organizer accounts can manage events and check-ins. Contact Pelikat Admin if you need help activating your account.
+          </p>
 
           <div className="flex flex-col gap-3">
-            <Button asChild size="lg">
-              <Link href="/organizer/payment">
-                <CreditCard className="mr-2 h-4 w-4" />
-                Renew subscription
-              </Link>
-            </Button>
             <Button asChild variant="outline">
               <a href={mailtoLink}>
                 <Mail className="mr-2 h-4 w-4" />
-                Email admin instead
+                Contact admin
               </a>
             </Button>
             <Button variant="outline" onClick={handleSignOut}>

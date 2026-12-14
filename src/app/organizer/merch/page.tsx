@@ -53,7 +53,18 @@ export default async function OrganizerMerchPage({
     )
   }
 
-  const { products, orders, sales, paidOrders, pendingOrders, error } = await getMerchHubData(supabase, event.id)
+  const [{ products, orders, sales, paidOrders, pendingOrders, error }, merchFeeSettingRes] =
+    await Promise.all([
+      getMerchHubData(supabase, event.id),
+      supabase
+        .from('platform_settings')
+        .select('value')
+        .eq('key', 'default_merch_fee_pct')
+        .maybeSingle(),
+    ])
+  const defaultMerchFeePct = Number(
+    (merchFeeSettingRes?.data as { value?: unknown } | null)?.value ?? 5,
+  )
 
   const stockAlerts = products.reduce(
     (sum, p) => sum + p.merch_variants.filter((v) => stockLevel(v.stock, p.low_stock_threshold) !== 'ok').length,
@@ -134,7 +145,12 @@ export default async function OrganizerMerchPage({
 
           <TabsContent value="products">
             {products.length > 0 ? (
-              <ProductGrid products={products} eventId={event.id} organizerId={organizerId} />
+              <ProductGrid
+                products={products}
+                eventId={event.id}
+                organizerId={organizerId}
+                defaultMerchFeePct={defaultMerchFeePct}
+              />
             ) : (
               <div className="bg-card rounded-xl border border-border p-16 flex flex-col items-center justify-center text-center">
                 <h3 className="text-[18px] font-medium text-foreground mb-2">No merch yet</h3>

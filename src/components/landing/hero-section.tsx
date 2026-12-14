@@ -7,7 +7,7 @@ import styles from "./landing.module.css"
 
 const delay = (i: number) => ({ "--i": i }) as CSSProperties
 
-export function HeroSection({ priceLabel }: { priceLabel: string }) {
+export function HeroSection() {
   return (
     <section className="relative overflow-x-clip pt-12 sm:pt-24" aria-labelledby="hero-title">
       <div className={cn(styles.container, "grid gap-6 lg:grid-cols-[1.25fr_1fr] lg:items-end lg:gap-16")}>
@@ -17,8 +17,8 @@ export function HeroSection({ priceLabel }: { priceLabel: string }) {
         <div className={styles.enter} style={delay(1)}>
           <p className={cn(styles.lead, "max-w-[44ch]")}>
             Registration, DuitNow payments, QR kit collection, race photos and
-            e-certificates in one place. Organizers pay {priceLabel}. Runners
-            use it free in their browser, with nothing to download.
+            e-certificates in one place. RM 0 upfront for organizers — commission
+            is deducted per transaction. Runners use it free in their browser.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link href="/organizer/apply" className={cn(styles.btn, styles.btnPrimary)} data-hero-cta>

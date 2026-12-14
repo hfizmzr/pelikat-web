@@ -1,11 +1,11 @@
 import { cn } from "@/lib/utils"
 import styles from "./landing.module.css"
 
-export function StepsSection({ priceLabel }: { priceLabel: string }) {
+export function StepsSection() {
   const steps = [
     {
-      title: "Apply and subscribe",
-      body: `Send your organizer details and first event. Once approved, one subscription at ${priceLabel} covers every feature.`,
+      title: "Apply and get approved",
+      body: "Send your organizer details, payout bank account, and first event. Once approved, every feature is unlocked with RM 0 upfront.",
     },
     {
       title: "Publish your event",

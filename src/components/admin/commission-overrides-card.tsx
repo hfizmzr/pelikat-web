@@ -1,0 +1,460 @@
+'use client'
+
+import { useState, useEffect, useCallback } from 'react'
+import { Loader2, Percent, RotateCcw, Save } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+
+interface CommissionEvent {
+  id: string
+  name: string
+  eventType?: string | null
+  organizerId: string | null
+  organizerName: string
+  platformFeePct: number | null
+  photoFeePct: number | null
+  effectiveRegistrationPct: number
+  effectivePhotoPct: number | null
+}
+
+interface CommissionCategory {
+  id: string
+  eventId: string
+  eventName: string
+  eventType?: string | null
+  name: string
+  price: number
+  platformFeePct: number | null
+  effectiveFeePct: number
+  photoFeePct?: number | null
+  effectivePhotoPct?: number | null
+}
+
+interface CommissionMerch {
+  id: string
+  eventId: string | null
+  eventName: string | null
+  organizerId: string | null
+  organizerName: string
+  name: string
+  price: number
+  platformFeePct: number | null
+  effectiveFeePct: number
+}
+
+interface CommissionsPayload {
+  defaults: { registration: number; merch: number; photo: number }
+  events: CommissionEvent[]
+  categories: CommissionCategory[]
+  merchProducts: CommissionMerch[]
+}
+
+function parseOptionalPct(raw: string): { ok: true; value: number | null } | { ok: false; error: string } {
+  const trimmed = raw.trim()
+  if (!trimmed) return { ok: true, value: null }
+  const n = Number(trimmed)
+  if (!Number.isFinite(n) || n < 0 || n > 100) {
+    return { ok: false, error: 'Commission percentage must be between 0 and 100' }
+  }
+  return { ok: true, value: Number(n.toFixed(2)) }
+}
+
+function fmtInput(val: number | null | undefined): string {
+  return val == null ? '' : String(val)
+}
+
+export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: number }) {
+  const [data, setData] = useState<CommissionsPayload | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [eventFilter, setEventFilter] = useState<string>('all')
+  const [savingKey, setSavingKey] = useState<string | null>(null)
+
+  // Local draft string maps keyed by target ID
+  const [eventPhotoDrafts, setEventPhotoDrafts] = useState<Record<string, string>>({})
+  const [categoryDrafts, setCategoryDrafts] = useState<Record<string, string>>({})
+  const [merchDrafts, setMerchDrafts] = useState<Record<string, string>>({})
+
+  const fetchCommissions = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/commissions')
+      const json = await res.json()
+      if (json.success) {
+        const payload: CommissionsPayload = {
+          defaults: json.defaults,
+          events: json.events ?? [],
+          categories: json.categories ?? [],
+          merchProducts: json.merchProducts ?? [],
+        }
+        setData(payload)
+        const photoDrafts: Record<string, string> = {}
+        for (const cat of payload.categories) {
+          if (cat.eventType !== 'virtual' && !(cat.eventId in photoDrafts)) {
+            photoDrafts[cat.eventId] = fmtInput(cat.photoFeePct)
+          }
+        }
+        for (const evt of payload.events) {
+          if (evt.eventType !== 'virtual') {
+            photoDrafts[evt.id] = fmtInput(evt.photoFeePct)
+          }
+        }
+        setEventPhotoDrafts(photoDrafts)
+        setCategoryDrafts(
+          Object.fromEntries(payload.categories.map((c) => [c.id, fmtInput(c.platformFeePct)])),
+        )
+        setMerchDrafts(
+          Object.fromEntries(payload.merchProducts.map((m) => [m.id, fmtInput(m.platformFeePct)])),
+        )
+      } else {
+        toast.error(json.error || 'Failed to load commission overrides')
+      }
+    } catch {
+      toast.error('Network error loading commission overrides')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchCommissions()
+  }, [fetchCommissions, refreshKey])
+
+  type OverridePatchBody = {
+    targetType: 'event' | 'category' | 'merch'
+    targetId: string
+    platformFeePct?: number | null
+    photoFeePct?: number | null
+  }
+
+  const runPatches = async (key: string, bodies: OverridePatchBody[], successMsg: string) => {
+    setSavingKey(key)
+    try {
+      for (const body of bodies) {
+        const res = await fetch('/api/admin/commissions', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        const json = await res.json()
+        if (!res.ok || !json.success) {
+          toast.error(json.error || 'Failed to update commission override')
+          return
+        }
+      }
+      toast.success(successMsg)
+      await fetchCommissions()
+    } catch {
+      toast.error('Network error updating commission override')
+    } finally {
+      setSavingKey(null)
+    }
+  }
+
+  const saveCategory = (cat: CommissionCategory) => {
+    const isPhysical = cat.eventType !== 'virtual'
+    const regParsed = parseOptionalPct(categoryDrafts[cat.id] ?? '')
+    if (!regParsed.ok) return toast.error(regParsed.error)
+    const photoParsed = isPhysical ? parseOptionalPct(eventPhotoDrafts[cat.eventId] ?? '') : null
+    if (photoParsed && !photoParsed.ok) return toast.error(photoParsed.error)
+
+    const regChanged = regParsed.value !== (cat.platformFeePct ?? null)
+    const photoChanged =
+      isPhysical && photoParsed != null && photoParsed.ok && photoParsed.value !== (cat.photoFeePct ?? null)
+
+    const requests: OverridePatchBody[] = []
+    if (regChanged || !photoChanged) {
+      requests.push({ targetType: 'category', targetId: cat.id, platformFeePct: regParsed.value })
+    }
+    if (photoChanged && photoParsed?.ok) {
+      requests.push({ targetType: 'event', targetId: cat.eventId, photoFeePct: photoParsed.value })
+    }
+    return runPatches(`category-${cat.id}`, requests, `Updated commission override for ${cat.name}`)
+  }
+
+  const resetCategory = (cat: CommissionCategory) => {
+    const isPhysical = cat.eventType !== 'virtual'
+    const requests: OverridePatchBody[] = []
+    if (cat.platformFeePct != null) {
+      requests.push({ targetType: 'category', targetId: cat.id, platformFeePct: null })
+    }
+    if (isPhysical && cat.photoFeePct != null) {
+      requests.push({ targetType: 'event', targetId: cat.eventId, photoFeePct: null })
+    }
+    return runPatches(`category-${cat.id}`, requests, `Cleared override for ${cat.name}`)
+  }
+
+  const saveMerch = (item: CommissionMerch) => {
+    const parsed = parseOptionalPct(merchDrafts[item.id] ?? '')
+    if (!parsed.ok) return toast.error(parsed.error)
+    return runPatches(
+      `merch-${item.id}`,
+      [{ targetType: 'merch', targetId: item.id, platformFeePct: parsed.value }],
+      `Updated commission override for ${item.name}`,
+    )
+  }
+
+  const events = data?.events ?? []
+  const filteredCategories =
+    eventFilter === 'all'
+      ? data?.categories ?? []
+      : (data?.categories ?? []).filter((c) => c.eventId === eventFilter)
+  const filteredMerch =
+    eventFilter === 'all'
+      ? data?.merchProducts ?? []
+      : (data?.merchProducts ?? []).filter((m) => m.eventId === eventFilter)
+
+  return (
+    <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
+      <div className="p-5 border-b border-border/30 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2">
+          <Percent className="text-primary size-5" />
+          <div>
+            <h2 className="font-jakarta font-medium text-[16px] text-foreground">
+              Commission overrides
+            </h2>
+            <p className="text-[11px] text-muted-foreground font-inter">
+              Leave blank to inherit platform defaults. Photo % applies to physical runs only.
+            </p>
+          </div>
+        </div>
+
+        <Select value={eventFilter} onValueChange={setEventFilter}>
+          <SelectTrigger className="w-full sm:w-[220px]" aria-label="Filter overrides by event">
+            <SelectValue placeholder="All events" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All events</SelectItem>
+            {events.map((e) => (
+              <SelectItem key={e.id} value={e.id}>
+                {e.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="p-5">
+        {loading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          </div>
+        ) : (
+          <Tabs defaultValue="categories" className="gap-4">
+            <TabsList className="w-full sm:w-fit overflow-x-auto justify-start">
+              <TabsTrigger value="categories">Categories ({filteredCategories.length})</TabsTrigger>
+              <TabsTrigger value="merch">Merch ({filteredMerch.length})</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="categories">
+              {filteredCategories.length === 0 ? (
+                <p className="text-[13px] text-muted-foreground py-6 text-center">
+                  No categories found.
+                </p>
+              ) : (
+                <div className="divide-y divide-border/40">
+                  {filteredCategories.map((cat) => {
+                    const busy = savingKey === `category-${cat.id}`
+                    const isPhysical = cat.eventType !== 'virtual'
+                    const effectivePhoto = cat.effectivePhotoPct ?? data?.defaults.photo ?? 5
+                    const hasOverride =
+                      cat.platformFeePct != null || (isPhysical && cat.photoFeePct != null)
+                    return (
+                      <div
+                        key={cat.id}
+                        className="py-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-medium text-foreground truncate">
+                            {cat.name}{' '}
+                            <span className="font-normal text-muted-foreground">
+                              · RM {Number(cat.price).toFixed(2)}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {isPhysical
+                              ? `${cat.eventName} · Effective: Reg ${cat.effectiveFeePct}% · Photo ${effectivePhoto}%`
+                              : `${cat.eventName} · Virtual · Effective: Reg ${cat.effectiveFeePct}%`}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <label
+                              htmlFor={`cat-reg-${cat.id}`}
+                              className="text-[11px] text-muted-foreground"
+                            >
+                              Reg %
+                            </label>
+                            <Input
+                              id={`cat-reg-${cat.id}`}
+                              aria-label={`Commission % for category ${cat.name}`}
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              placeholder={`${cat.effectiveFeePct}`}
+                              value={categoryDrafts[cat.id] ?? ''}
+                              onChange={(e) =>
+                                setCategoryDrafts((p) => ({ ...p, [cat.id]: e.target.value }))
+                              }
+                              className="w-24 h-8 text-[12px]"
+                              disabled={busy}
+                            />
+                          </div>
+                          {isPhysical && (
+                            <div className="flex items-center gap-1.5">
+                              <label
+                                htmlFor={`cat-photo-${cat.id}`}
+                                className="text-[11px] text-muted-foreground"
+                              >
+                                Photo %
+                              </label>
+                              <Input
+                                id={`cat-photo-${cat.id}`}
+                                aria-label={`Photo % for category ${cat.name}`}
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                placeholder={`${effectivePhoto}`}
+                                value={eventPhotoDrafts[cat.eventId] ?? ''}
+                                onChange={(e) =>
+                                  setEventPhotoDrafts((p) => ({
+                                    ...p,
+                                    [cat.eventId]: e.target.value,
+                                  }))
+                                }
+                                className="w-24 h-8 text-[12px]"
+                                disabled={busy}
+                              />
+                            </div>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => saveCategory(cat)}
+                            disabled={busy}
+                          >
+                            {busy ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Save className="size-3.5" />
+                            )}
+                            <span>Save</span>
+                          </Button>
+                          {hasOverride && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => resetCategory(cat)}
+                              disabled={busy}
+                              aria-label={`Reset override for ${cat.name}`}
+                            >
+                              <RotateCcw className="size-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="merch">
+              {filteredMerch.length === 0 ? (
+                <p className="text-[13px] text-muted-foreground py-6 text-center">
+                  No merch products found.
+                </p>
+              ) : (
+                <div className="divide-y divide-border/40">
+                  {filteredMerch.map((item) => {
+                    const busy = savingKey === `merch-${item.id}`
+                    return (
+                      <div
+                        key={item.id}
+                        className="py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-medium text-foreground truncate">
+                            {item.name}{' '}
+                            <span className="font-normal text-muted-foreground">
+                              · RM {Number(item.price).toFixed(2)}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {item.eventName ?? 'Standalone'} · {item.organizerName} · Effective:{' '}
+                            {item.effectiveFeePct}%
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            aria-label={`Commission % for merch ${item.name}`}
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            placeholder={`${item.effectiveFeePct}`}
+                            value={merchDrafts[item.id] ?? ''}
+                            onChange={(e) =>
+                              setMerchDrafts((p) => ({ ...p, [item.id]: e.target.value }))
+                            }
+                            className="w-24 h-8 text-[12px]"
+                            disabled={busy}
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => saveMerch(item)}
+                            disabled={busy}
+                          >
+                            {busy ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Save className="size-3.5" />
+                            )}
+                            <span>Save</span>
+                          </Button>
+                          {item.platformFeePct != null && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                runPatches(
+                                  `merch-${item.id}`,
+                                  [
+                                    {
+                                      targetType: 'merch',
+                                      targetId: item.id,
+                                      platformFeePct: null,
+                                    },
+                                  ],
+                                  `Cleared override for ${item.name}`,
+                                )
+                              }
+                              disabled={busy}
+                              aria-label={`Reset override for ${item.name}`}
+                            >
+                              <RotateCcw className="size-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
+        )}
+      </div>
+    </div>
+  )
+}

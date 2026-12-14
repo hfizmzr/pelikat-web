@@ -28,9 +28,8 @@ const { requireAuth, revalidatePath, updatePayload, updateError, cleanupThemeAss
 vi.mock('@/lib/auth/requireUser', () => ({ requireAuth }))
 vi.mock('next/cache', () => ({ revalidatePath }))
 // actions.ts's module graph pulls server-only modules (supabase/server via
-// createClient, subscription) — never exercised here, stubbed out.
+// createClient) — never exercised here, stubbed out.
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
-vi.mock('@/lib/subscription', () => ({ getOrganizerSubscriptionPrice: vi.fn() }))
 // P2 Task 7: the storage cleanup runs in its own module — stubbed + pinned by
 // assets.test.ts; here only the wiring (fresh-DB read + invocation) matters.
 vi.mock('@/lib/theme/assets', () => ({ cleanupThemeAssets }))

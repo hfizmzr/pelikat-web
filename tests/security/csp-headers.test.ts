@@ -37,13 +37,14 @@ describe('Security: CSP Headers', () => {
     expect(content).toContain('127.0.0.1')
   })
 
-  it('proxy.ts uses database as source of truth (not JWT)', () => {
+  it('proxy.ts uses database is_active as source of truth (no JWT or sub_expires_at)', () => {
     const proxyPath = join(process.cwd(), 'src', 'proxy.ts')
     const content = readFileSync(proxyPath, 'utf-8')
-    
+
     // The proxy should verify against database, not just JWT
     expect(content).toContain('organizers')
     expect(content).toContain('is_active')
-    expect(content).toContain('sub_expires_at')
+    expect(content).toContain('/organizer/account-inactive')
+    expect(content).not.toContain('sub_expires_at')
   })
 })

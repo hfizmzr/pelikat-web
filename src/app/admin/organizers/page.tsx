@@ -122,30 +122,6 @@ export default function AdminOrganizersPage() {
     }
   }
 
-  const handleUpdateSubExpiry = async (organizer: Organizer, subExpiresAt: string) => {
-    const expiryDate = subExpiresAt
-      ? new Date(subExpiresAt).toISOString()
-      : null
-
-    const { error } = await supabase
-      .from('organizers')
-      .update({ sub_expires_at: expiryDate })
-      .eq('id', organizer.id)
-
-    if (!error) {
-      await logAudit(supabase, 'admin_update_subscription', organizer.id, {
-        name: organizer.name,
-        previous_expiry: organizer.sub_expires_at,
-        new_expiry: expiryDate,
-      })
-      setOrganizers((prev) =>
-        prev.map((o) =>
-          o.id === organizer.id ? { ...o, sub_expires_at: expiryDate } : o
-        )
-      )
-    }
-  }
-
   const handleApprove = async (applicant: Organizer) => {
     const now = new Date().toISOString()
     const { error } = await supabase
@@ -286,7 +262,6 @@ export default function AdminOrganizersPage() {
             onEdit={handleEdit}
             onDelete={handleDelete}
             onToggleActive={handleToggleActive}
-            onUpdateSubExpiry={handleUpdateSubExpiry}
             onAdd={() => setCreateOpen(true)}
           />
         )}

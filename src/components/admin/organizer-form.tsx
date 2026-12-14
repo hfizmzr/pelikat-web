@@ -35,7 +35,6 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [contactEmail, setContactEmail] = useState('')
-  const [subExpiresAt, setSubExpiresAt] = useState('')
 
   const isEdit = !!organizer
 
@@ -43,7 +42,6 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
     setName(organizer?.name || '')
     setSlug(organizer?.slug || '')
     setContactEmail(organizer?.contact_email || '')
-    setSubExpiresAt(organizer?.sub_expires_at ? organizer.sub_expires_at.split('T')[0] : '')
   }
 
    
@@ -64,9 +62,6 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
 
     if (isEdit) {
       const updates: Partial<Organizer> = { name, slug: finalSlug }
-      if (subExpiresAt) {
-        updates.sub_expires_at = new Date(subExpiresAt).toISOString()
-      }
       if (contactEmail) {
         updates.contact_email = contactEmail
       }
@@ -195,18 +190,6 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
             />
             <p className="text-[11px] text-muted-foreground font-inter">Used for login and notifications</p>
           </div>
-          {isEdit && (
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor="edit-expires">Subscription expires</label>
-              <Input
-                id="edit-expires"
-                type="date"
-                value={subExpiresAt}
-                onChange={(e) => setSubExpiresAt(e.target.value)}
-                className="bg-background border-border/40 text-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
-              />
-            </div>
-          )}
           <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"

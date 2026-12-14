@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/requireRole'
+import { COMMISSION_SETTING_KEYS, parseFeePct } from '@/lib/admin/commissions'
 import { NextResponse } from 'next/server'
 
 export async function GET() {
@@ -60,28 +61,11 @@ export async function PATCH(request: Request) {
 
   const updates = []
   for (const [key, value] of Object.entries(settings)) {
-    // The organizer subscription price is admin-configurable MYR money;
-    // validate its shape before persisting (amount ≥ RM 1.00 stored as a
-    // 2dp decimal — never integer sen). Other keys are written verbatim.
-    if (key === 'organizer_subscription_price') {
-      if (!value || typeof value !== 'object') {
+    if (COMMISSION_SETTING_KEYS.has(key)) {
+      const parsed = parseFeePct(value, { allowNull: false })
+      if (!parsed.ok) {
         return NextResponse.json(
-          { success: false, error: 'Subscription pricing must be an object' },
-          { status: 400 }
-        )
-      }
-      const submitted = value as Record<string, unknown>
-      const amount = Number(submitted.amount)
-      const durationDays = Number(submitted.duration_days)
-      if (!Number.isFinite(amount) || amount < 1) {
-        return NextResponse.json(
-          { success: false, error: 'Subscription amount must be a MYR decimal of at least 1.00' },
-          { status: 400 }
-        )
-      }
-      if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
-        return NextResponse.json(
-          { success: false, error: 'Subscription duration must be a whole number of days from 1 to 3650' },
+          { success: false, error: parsed.error },
           { status: 400 }
         )
       }
@@ -90,15 +74,7 @@ export async function PATCH(request: Request) {
         .from('platform_settings')
         .update(
           {
-            value: {
-              amount: Number(amount.toFixed(2)),
-              currency: 'MYR',
-              period:
-                typeof submitted.period === 'string' && submitted.period
-                  ? submitted.period
-                  : 'year',
-              duration_days: durationDays,
-            },
+            value: parsed.value,
             updated_by: user.user.id,
           },
           { count: 'exact' }
@@ -113,10 +89,6 @@ export async function PATCH(request: Request) {
       }
 
       if (!count) {
-        // All platform_settings rows are seeded by migrations; 0 rows
-        // updated means an unknown key (upsert is not an option: RLS
-        // grants only SELECT + UPDATE — migration 073 — so an INSERT
-        // would always be denied).
         return NextResponse.json(
           { success: false, error: `Unknown setting key: ${key}` },
           { status: 404 }
@@ -142,6 +114,10 @@ export async function PATCH(request: Request) {
       }
 
       if (!count) {
+        // All platform_settings rows are seeded by migrations; 0 rows
+        // updated means an unknown key (upsert is not an option: RLS
+        // grants only SELECT + UPDATE — migration 073 — so an INSERT
+        // would always be denied).
         return NextResponse.json(
           { success: false, error: `Unknown setting key: ${key}` },
           { status: 404 }

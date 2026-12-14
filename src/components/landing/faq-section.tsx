@@ -2,7 +2,7 @@ import { Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import styles from "./landing.module.css"
 
-export function FaqSection({ priceLabel }: { priceLabel: string }) {
+export function FaqSection() {
   const faqs = [
     {
       q: "Do runners need to install an app?",
@@ -14,7 +14,7 @@ export function FaqSection({ priceLabel }: { priceLabel: string }) {
     },
     {
       q: "What does it cost?",
-      a: `Organizers pay ${priceLabel}. Runner accounts are free. Runners pay only the entry fee you set and any merch they order.`,
+      a: "Organizers pay RM 0 upfront — a percentage commission is deducted from your listed price per completed transaction. Runner accounts are free.",
     },
     {
       q: "How is runner data protected?",
@@ -30,7 +30,7 @@ export function FaqSection({ priceLabel }: { priceLabel: string }) {
     },
     {
       q: "How do we get started?",
-      a: "Apply as an organizer with your details and your first event. Once the application is approved and you subscribe, you can publish the event and open entries.",
+      a: "Apply as an organizer with your details, payout bank account, and your first event. Once approved, you can publish the event and open entries immediately.",
     },
   ]
 

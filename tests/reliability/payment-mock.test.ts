@@ -109,15 +109,7 @@ describe('Reliability: Mock Payment Provider (Phase 3)', () => {
     expect(read('src', 'components', 'events', 'actions.ts')).not.toContain('export { confirmDummyPayment }')
   })
 
-  it('both payment surfaces route through the module', () => {
-    const organizerPage = read('src', 'app', 'organizer', 'payment', 'page.tsx')
-    expect(organizerPage).toContain("from '@/lib/payments/mock'")
-    expect(organizerPage).toContain('await createCheckout(')
-    expect(organizerPage).toContain('await confirmPayment(session)')
-    // audit log preserved, now with provider traceability
-    expect(organizerPage).toContain("action: 'organizer_subscription_payment'")
-    expect(organizerPage).toContain('payment_reference: paymentReference')
-
+  it('runner payment surface routes through the mock module', () => {
     const runnerPage = read('src', 'app', 'runner', 'events', '[id]', 'payment', 'page.tsx')
     expect(runnerPage).toContain("from '@/lib/payments/mock'")
     expect(runnerPage).toContain('await confirmPayment(session)')
