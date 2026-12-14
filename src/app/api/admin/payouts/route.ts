@@ -61,7 +61,8 @@ function serializeBatch(row: BatchRow) {
 async function fetchBatches(options: { status?: string | null; batchIds?: string[] }) {
   const PAGE_SIZE = 1000
   const allRows: BatchRow[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
+  let lastCursor: { created_at: string; id: string } | null = null
+  for (;;) {
     let query = supabaseAdmin
       .from('payout_batches')
       .select(`
@@ -85,6 +86,7 @@ async function fetchBatches(options: { status?: string | null; batchIds?: string
       `)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
+      .limit(PAGE_SIZE)
 
     if (options.status && options.status !== 'all') {
       query = query.eq('status', options.status)
@@ -92,14 +94,21 @@ async function fetchBatches(options: { status?: string | null; batchIds?: string
     if (options.batchIds && options.batchIds.length > 0) {
       query = query.in('id', options.batchIds)
     }
+    if (lastCursor) {
+      query = query.or(
+        `created_at.lt.${lastCursor.created_at},and(created_at.eq.${lastCursor.created_at},id.lt.${lastCursor.id})`
+      )
+    }
 
-    const { data, error } = await query.range(from, from + PAGE_SIZE - 1)
+    const { data, error } = await query
     if (error) {
       return { data: null, error }
     }
     const page = (data ?? []) as unknown as BatchRow[]
     allRows.push(...page)
     if (page.length < PAGE_SIZE) break
+    const tail = page[page.length - 1]
+    lastCursor = { created_at: tail.created_at, id: tail.id }
   }
 
   return { data: allRows, error: null }

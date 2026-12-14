@@ -41,16 +41,18 @@ export async function GET() {
 
   const PAGE_SIZE = 1000
 
-  async function fetchAllPages<T>(
-    buildQuery: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+  async function fetchAllPages<T extends { id: string }>(
+    buildQuery: (lastId: string | null) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
   ): Promise<{ data: T[]; error: { message: string } | null }> {
     const rows: T[] = []
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data, error } = await buildQuery(from, from + PAGE_SIZE - 1)
+    let lastId: string | null = null
+    for (;;) {
+      const { data, error } = await buildQuery(lastId)
       if (error) return { data: [], error }
       const page = (data ?? []) as T[]
       rows.push(...page)
       if (page.length < PAGE_SIZE) break
+      lastId = page[page.length - 1].id
     }
     return { data: rows, error: null }
   }
@@ -82,25 +84,29 @@ export async function GET() {
       .in('status', ['completed', 'partially_refunded', 'refunded'])
       .order('created_at', { ascending: false })
       .limit(50),
-    fetchAllPages<PaymentRow & { refunded_amount?: number | string | null }>((from, to) =>
-      supabaseAdmin
+    fetchAllPages<PaymentRow & { refunded_amount?: number | string | null }>((lastId) => {
+      let q = supabaseAdmin
         .from('payments')
         .select('id, amount, gross_amount, platform_fee_amount, net_organizer_amount, refunded_amount, settlement_status, status')
         .in('status', ['completed', 'partially_refunded'])
         .order('id', { ascending: true })
-        .range(from, to)
-    ),
+        .limit(PAGE_SIZE)
+      if (lastId) q = q.gt('id', lastId)
+      return q
+    }),
     supabaseAdmin
       .from('payments')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'pending'),
-    fetchAllPages<{ id: string; status: string; net_payout: number | string | null }>((from, to) =>
-      supabaseAdmin
+    fetchAllPages<{ id: string; status: string; net_payout: number | string | null }>((lastId) => {
+      let q = supabaseAdmin
         .from('payout_batches')
         .select('id, status, net_payout')
         .order('id', { ascending: true })
-        .range(from, to)
-    ),
+        .limit(PAGE_SIZE)
+      if (lastId) q = q.gt('id', lastId)
+      return q
+    }),
   ])
 
   if (paymentsError || allPaymentsError || pendingError || batchesError) {
@@ -135,7 +141,10 @@ export async function GET() {
 
     rawGrossVolume += retainedGross
     rawCommissionEarned += retainedFee
-    if (row.settlement_status === 'unsettled' || row.settlement_status === 'queued') {
+    if (
+      row.status === 'completed' &&
+      (row.settlement_status === 'unsettled' || row.settlement_status === 'queued')
+    ) {
       rawPendingPayoutsPayable += retainedNet
     }
   }

@@ -66,29 +66,31 @@ export default async function OrganizerFinancialPage() {
   const organizerId = user?.app_metadata?.organizer_id as string | undefined
 
   const PAGE_SIZE = 1000
-  async function fetchAllOrgPages<T>(
+  async function fetchAllOrgPages<T extends { created_at: string; id: string }>(
     buildQuery: (
-      from: number,
-      to: number
+      cursor: { created_at: string; id: string } | null
     ) => PromiseLike<{ data: unknown[] | null; error?: { message: string } | null }>
   ): Promise<{ rows: T[]; error: string | null }> {
     const rows: T[] = []
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data, error } = await buildQuery(from, from + PAGE_SIZE - 1)
+    let cursor: { created_at: string; id: string } | null = null
+    for (;;) {
+      const { data, error } = await buildQuery(cursor)
       if (error) {
         return { rows: [], error: error.message }
       }
       const page = Array.isArray(data) ? (data as T[]) : []
       rows.push(...page)
       if (page.length < PAGE_SIZE) break
+      const tail = page[page.length - 1]
+      cursor = { created_at: tail.created_at, id: tail.id }
     }
     return { rows, error: null }
   }
 
   const [paymentsResult, batchesResult] = organizerId
     ? await Promise.all([
-        fetchAllOrgPages<FinancialPaymentRow & { refunded_amount?: number | string | null }>((from, to) =>
-          supabase
+        fetchAllOrgPages<FinancialPaymentRow & { refunded_amount?: number | string | null }>((cursor) => {
+          let q = supabase
             .from('payments')
             .select(
               'id, order_type, amount, gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, refunded_amount, settlement_status, status, created_at',
@@ -97,10 +99,14 @@ export default async function OrganizerFinancialPage() {
             .neq('order_type', 'organizer_subscription')
             .order('created_at', { ascending: true })
             .order('id', { ascending: true })
-            .range(from, to)
-        ),
-        fetchAllOrgPages<PayoutBatchRow>((from, to) =>
-          supabase
+            .limit(PAGE_SIZE)
+          if (cursor) {
+            q = q.or(`created_at.gt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
+          }
+          return q
+        }),
+        fetchAllOrgPages<PayoutBatchRow>((cursor) => {
+          let q = supabase
             .from('payout_batches')
             .select(
               'id, scope_type, event_id, period_closed_at, gross_total, fee_total, net_payout, status, disbursed_at, transfer_reference, notes, created_at, events(name)',
@@ -108,8 +114,12 @@ export default async function OrganizerFinancialPage() {
             .eq('organizer_id', organizerId)
             .order('created_at', { ascending: false })
             .order('id', { ascending: false })
-            .range(from, to)
-        ),
+            .limit(PAGE_SIZE)
+          if (cursor) {
+            q = q.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
+          }
+          return q
+        }),
       ])
     : [{ rows: [], error: null }, { rows: [], error: null }]
 
