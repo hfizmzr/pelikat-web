@@ -1,21 +1,19 @@
 import { NextResponse } from 'next/server'
-import { fetchDjangoApi } from '@/lib/django'
-import { createClient } from '@/lib/supabase/server'
-import { getUserRole } from '@/lib/auth/requireRole'
 import {
   REPC_CHECK_IN_RPC,
   normalizeRepcCheckInResult,
   type RepcCheckInResult,
   type RepcCheckInRpcRow,
 } from '@/lib/repc'
-
-type VerifyQrResponse = {
-  valid?: boolean
-  error?: string
-  runner_id?: string
-  event_id?: string
-  bib_number?: string
-}
+import {
+  actorEventId,
+  callRepcCheckIn,
+  linkErrorResponse,
+  linkStatusFromRpcError,
+  resolveRepcActor,
+  staffNameFromBody,
+  verifyRepcQr,
+} from '@/lib/repc-server'
 
 function toApiResponse(result: RepcCheckInResult) {
   return {
@@ -34,25 +32,16 @@ function toApiResponse(result: RepcCheckInResult) {
   }
 }
 
+// Self check-in: organizer/admin session or a part-timer scanner link.
+// The audit row is written by repc_check_in_core in the same transaction.
 export async function POST(request: Request) {
-  const supabase = await createClient()
+  const resolved = await resolveRepcActor(request)
+  if (!resolved.ok) return resolved.response
+  const { actor } = resolved
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    return NextResponse.json({ success: false, valid: false, message: 'Unauthorized' }, { status: 401 })
-  }
-
-  const role = getUserRole(user)
-  if (role !== 'organizer' && role !== 'admin') {
-    return NextResponse.json({ success: false, valid: false, message: 'Forbidden' }, { status: 403 })
-  }
-
-  const body = await request.json()
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const qrPayload = typeof body.qr_payload === 'string' ? body.qr_payload : ''
-  const eventId = typeof body.event_id === 'string' ? body.event_id : ''
+  const eventId = actorEventId(actor, typeof body.event_id === 'string' ? body.event_id : '')
 
   if (!qrPayload || !eventId) {
     return NextResponse.json(
@@ -61,78 +50,26 @@ export async function POST(request: Request) {
     )
   }
 
-  let verified: VerifyQrResponse
-
-  try {
-    verified = await fetchDjangoApi('/ai/qr/verify', {
-      method: 'POST',
-      body: JSON.stringify({ qr_payload: qrPayload }),
-    })
-  } catch {
-    return NextResponse.json(
-      { success: false, valid: false, message: 'Could not verify QR code' },
-      { status: 502 }
-    )
+  const verified = await verifyRepcQr(qrPayload, eventId)
+  if (!verified.ok) {
+    return NextResponse.json({ success: false, valid: false, message: verified.message }, { status: verified.status })
   }
 
-  if (!verified.valid) {
-    return NextResponse.json({
-      success: false,
-      valid: false,
-      message: verified.error || 'Invalid QR code',
-    })
-  }
-
-  if (verified.event_id !== eventId) {
-    return NextResponse.json({
-      success: false,
-      valid: false,
-      message: 'QR code belongs to a different event',
-    })
-  }
-
-  if (!verified.runner_id || !verified.bib_number) {
-    return NextResponse.json({
-      success: false,
-      valid: false,
-      message: 'QR code is missing runner details',
-    })
-  }
-
-  const { data, error } = await supabase.rpc(REPC_CHECK_IN_RPC, {
-    p_event_id: eventId,
-    p_runner_id: verified.runner_id,
-    p_bib_number: verified.bib_number,
-    p_is_proxy: false,
-    p_consent_code: null,
-    p_collected_by: user.email ?? user.id,
+  const { data, error } = await callRepcCheckIn(actor, {
+    eventId,
+    runnerId: verified.runnerId,
+    bibNumber: verified.bibNumber,
+    method: 'self',
+    staffName: staffNameFromBody(body),
   })
 
   if (error) {
-    console.error(`${REPC_CHECK_IN_RPC} RPC error:`, { message: error.message, eventId, runnerId: verified.runner_id, bib: verified.bib_number })
-    return NextResponse.json({
-      success: false,
-      valid: false,
-      message: error.message,
-    })
+    const linkStatus = linkStatusFromRpcError(error)
+    if (linkStatus) return linkErrorResponse(linkStatus)
+    console.error(`${REPC_CHECK_IN_RPC} RPC error:`, { message: error.message, eventId, runnerId: verified.runnerId, bib: verified.bibNumber })
+    return NextResponse.json({ success: false, valid: false, message: error.message })
   }
 
-  const result = normalizeRepcCheckInResult((data?.[0] ?? null) as RepcCheckInRpcRow | null)
-
-  // Log successful check-in
-  if (result.success) {
-    await supabase.from('audit_log').insert({
-      actor_id: user.id,
-      actor_email: user.email,
-      action: 'runner_check_in',
-      target_id: verified.runner_id,
-      metadata: {
-        event_id: eventId,
-        bib_number: verified.bib_number,
-        registration_id: result.registrationId,
-      },
-    })
-  }
-
+  const result = normalizeRepcCheckInResult(((data as RepcCheckInRpcRow[] | null)?.[0] ?? null))
   return NextResponse.json(toApiResponse(result))
 }

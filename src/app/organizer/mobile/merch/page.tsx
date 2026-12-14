@@ -1,9 +1,14 @@
-import { Package, ShoppingBag, TriangleAlert } from "lucide-react"
+import { Package, TriangleAlert } from "lucide-react"
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { MerchEventPicker } from '@/components/merch/event-picker'
 import { OrderTable } from '@/components/merch/order-table'
-import { getMerchHubData, getOrganizerMerchEvents, pickDefaultEvent } from '@/components/merch/queries'
+import {
+  getMerchHubData,
+  getOrganizerMerchEvents,
+  merchScopeValue,
+  pickMerchScope,
+} from '@/components/merch/queries'
 import { formatRM, stockLevel, variantLabel } from '@/lib/merch'
 
 function MobileHeader({ subtitle, alerts }: { subtitle?: string; alerts?: number }) {
@@ -35,26 +40,23 @@ export default async function OrganizerMobileMerchPage({
   const { data: { user } } = await supabase.auth.getUser()
   const organizerId = user?.app_metadata?.organizer_id as string | undefined
 
-  const events = organizerId ? await getOrganizerMerchEvents(supabase, organizerId) : []
-  const event = pickDefaultEvent(events, params.event)
-
-  if (!organizerId || !event) {
+  if (!organizerId) {
     return (
       <div className="flex flex-col min-h-dvh bg-background">
         <MobileHeader />
         <div className="flex flex-col items-center justify-center flex-1 py-16 text-muted-foreground">
-          <ShoppingBag className="size-[48px] mb-3" />
-          <p className="text-[14px] font-medium">No events yet</p>
-          <p className="text-[12px] mt-1">Create an event to sell merchandise</p>
-          <Link href="/organizer/mobile/events" className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium">
-            View events
-          </Link>
+          <p className="text-[14px] font-medium">Organizer account required</p>
         </div>
       </div>
     )
   }
 
-  const { products, orders, sales } = await getMerchHubData(supabase, event.id)
+  const events = await getOrganizerMerchEvents(supabase, organizerId)
+  const scope = pickMerchScope(events, params.event)
+  const subtitle =
+    scope.kind === 'event' ? scope.event.name : scope.kind === 'store' ? 'Store-wide merch' : 'All merch'
+
+  const { products, orders, sales } = await getMerchHubData(supabase, organizerId, scope)
 
   const lowStock = products.flatMap((p) =>
     p.merch_variants
@@ -63,20 +65,20 @@ export default async function OrganizerMobileMerchPage({
   )
   const revenue = sales.reduce((sum, s) => sum + s.revenue, 0)
   const toFulfil = orders.filter((o) => o.status === 'confirmed').length
-  const readyCount = orders.filter((o) => o.status === 'ready').length
+  const readyCount = orders.filter((o) => o.status === 'ready' || o.status === 'shipped').length
 
   return (
     <div className="flex flex-col w-full bg-background min-h-dvh">
-      <MobileHeader subtitle={event.name} alerts={lowStock.length} />
+      <MobileHeader subtitle={subtitle} alerts={lowStock.length} />
 
       <div className="flex flex-col px-4 py-4 space-y-5">
-        {events.length > 1 && <MerchEventPicker events={events} value={event.id} />}
+        <MerchEventPicker events={events} value={merchScopeValue(scope)} />
 
         {/* Summary */}
         <div className="grid grid-cols-3 gap-2">
           {[
             { label: 'To fulfil', value: toFulfil },
-            { label: 'Ready', value: readyCount },
+            { label: 'Ready / shipped', value: readyCount },
             { label: 'Revenue', value: formatRM(revenue) },
           ].map((s) => (
             <div key={s.label} className="rounded-xl bg-card p-3 border border-border/40">

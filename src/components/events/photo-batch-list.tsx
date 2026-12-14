@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Badge } from '@/components/ui/badge'
+import { ownerBadgeLabel } from '@/lib/photos'
 import { Progress } from '@/components/ui/progress'
 import { Loader2 } from 'lucide-react'
 import {
@@ -110,8 +111,13 @@ export function PhotoBatchList({ eventId, initialBatches }: PhotoBatchListProps)
           <li key={batch.id} className="rounded-md border border-border p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-sm font-medium">
+                <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   {batch.source === 'reprocess' ? 'Reprocess' : 'Upload'} · {formatBatchTime(batch.created_at)}
+                  {batch.owner_type && batch.source === 'upload' && (
+                    <Badge variant="outline" className="font-normal">
+                      {ownerBadgeLabel(batch.owner_type, batch.owner_name)}
+                    </Badge>
+                  )}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {batch.processed} of {batch.total} photo{batch.total !== 1 ? 's' : ''} processed · Batch {batch.id.slice(0, 8)}

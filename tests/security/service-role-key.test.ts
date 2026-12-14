@@ -65,8 +65,14 @@ describe('Security: Service Role Key Exposure', () => {
     // reach the service-role client ONLY through src/lib/supabase/safe-name
     // (post-visibility organizer-name fetch), never directly.
     const serverDirs = [join('src', 'app', 'api'), join('src', 'lib', 'actions'), join('src', 'lib', 'supabase')]
+    // Track 4: the REPC actor helper runs scanner-link calls with the service
+    // role (no session exists); it is pinned to the server by 'server-only'.
+    const serverOnlyFiles = [join('src', 'lib', 'repc-server.ts')]
+    for (const file of serverOnlyFiles) {
+      expect(readFileSync(join(process.cwd(), file), 'utf-8')).toMatch(/^import 'server-only'/m)
+    }
     const nonApiImports = importingFiles.filter(
-      (f) => !serverDirs.some((dir) => f.includes(dir))
+      (f) => !serverDirs.some((dir) => f.includes(dir)) && !serverOnlyFiles.some((file) => f.endsWith(file))
     )
     
     expect(nonApiImports).toHaveLength(0)

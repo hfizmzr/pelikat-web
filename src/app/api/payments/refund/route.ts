@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   const { data: payment } = await supabase
     .from('payments')
-    .select('id, organizer_id, settlement_status')
+    .select('id, organizer_id, order_type, amount, settlement_status')
     .eq('provider_request_id', input.provider_request_id)
     .eq('organizer_id', organizerId)
     .maybeSingle()
@@ -58,6 +58,17 @@ export async function POST(request: Request) {
   if (payment.settlement_status === 'queued' || payment.settlement_status === 'disbursed') {
     return NextResponse.json(
       { error: 'Cannot refund a payment that is already queued or disbursed in a payout batch' },
+      { status: 409 }
+    )
+  }
+
+  if (
+    payment.order_type === 'photo_unlock' &&
+    amount !== undefined &&
+    Number(amount) < Number(payment.amount ?? 0)
+  ) {
+    return NextResponse.json(
+      { error: 'Partial refunds are not supported for photo unlock purchases. Issue a full refund instead.' },
       { status: 409 }
     )
   }

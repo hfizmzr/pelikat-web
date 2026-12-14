@@ -1,23 +1,36 @@
-import { ArrowLeft, Bot, Camera, ImageOff, Images } from "lucide-react"
+import { ArrowLeft, Camera } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
-import Image from 'next/image'
 import Link from 'next/link'
-import { RunnerPhotoActions } from '@/components/events/runner-photo-actions'
 import type { Metadata } from 'next'
+import { createSignedPhotoUrlMap, WATERMARKED_PHOTOS_BUCKET } from '@/lib/photo-signed-urls'
+import {
+  RunnerPhotoGallery,
+  type GalleryData,
+  type GalleryPhoto,
+} from '@/components/events/runner-photo-gallery'
 
 export const metadata: Metadata = {
   title: 'My photos - Pelikat',
   description: 'Race photos from your events',
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+type GalleryRpc = Omit<GalleryData, 'photos'> & {
+  photos: (Omit<GalleryPhoto, 'url'> & { watermarked_path: string | null })[]
+}
+
 export default async function RunnerGalleryPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ purchase?: string | string[] }>
 }) {
-  const [{ id }, supabase] = await Promise.all([
+  const [{ id }, query, supabase] = await Promise.all([
     params,
+    searchParams,
     createClient(),
   ])
 
@@ -51,30 +64,35 @@ export default async function RunnerGalleryPage({
     notFound()
   }
 
-  const { data: photos } = await supabase
-    .from('photo_tags')
-    .select('*')
-    .eq('event_id', id)
-    .eq('runner_id', profile?.id)
-    .in('status', ['auto', 'confirmed'])
-    .order('created_at', { ascending: false })
-
-  const photosWithUrls = await Promise.all(
-    (photos ?? []).map(async (photo) => {
-      if (!photo.storage_path) return { ...photo, url: null }
-
-      const { data, error } = await supabase.storage
-        .from('race-photos')
-        .createSignedUrl(photo.storage_path, 3600)
-
-      return {
-        ...photo,
-        fileName: photo.storage_path.split('/').pop() ?? 'Race photo',
-        url: data?.signedUrl ?? null,
-        urlError: error?.message ?? null,
-      }
-    })
+  // Track 5 (100): only watermarked copies reach runners. The RPC returns
+  // the runner's tagged photos with owner, HD state, prices and credits.
+  const { data: galleryData, error: galleryError } = await supabase.rpc('runner_event_gallery', {
+    p_event_id: id,
+  })
+  const gallery = (galleryData ?? null) as GalleryRpc | null
+  const rows = gallery?.photos ?? []
+  const urlMap = await createSignedPhotoUrlMap(
+    supabase,
+    rows.map((photo) => photo.watermarked_path),
+    3600,
+    WATERMARKED_PHOTOS_BUCKET
   )
+
+  const data: GalleryData = {
+    photos: rows.map(({ watermarked_path, ...photo }) => ({
+      ...photo,
+      url: watermarked_path ? urlMap.get(watermarked_path) ?? null : null,
+    })),
+    pricing: gallery?.pricing ?? {},
+    bundles: gallery?.bundles ?? [],
+    credits: gallery?.credits ?? [],
+    all_packs: gallery?.all_packs ?? [],
+    pending_purchase: gallery?.pending_purchase ?? null,
+    pending_purchases: gallery?.pending_purchases ?? [],
+  }
+
+  const rawPurchase = Array.isArray(query.purchase) ? query.purchase[0] : query.purchase
+  const returnedPurchaseId = rawPurchase && UUID_RE.test(rawPurchase) ? rawPurchase : null
 
   return (
     <div className="flex flex-col w-full min-h-full bg-background">
@@ -96,76 +114,30 @@ export default async function RunnerGalleryPage({
       </header>
 
       <div className="flex flex-col px-5 py-6 gap-4">
-        {photosWithUrls.length > 0 ? (
-          <>
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <Images className="size-[18px] text-success" />
-                <span className="text-[14px] font-medium text-foreground">{photosWithUrls.length} photos</span>
-              </div>
-              <span className="px-2 py-0.5 bg-success/10 text-success text-[11px] font-medium rounded border border-success/20">
-                BIB {registration.bib_number}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              {photosWithUrls.map((photo) => (
-                <div key={photo.id} className="relative flex flex-col bg-card rounded-2xl border border-border/60 overflow-hidden active:scale-[0.98] transition-transform">
-                  <div className="aspect-[4/5] relative bg-muted w-full">
-                    {photo.url ? (
-                      <Image
-                        src={photo.url}
-                        alt={`Race photo for BIB ${photo.bib_number ?? registration.bib_number}`}
-                        fill
-                        className="object-cover"
-                        sizes="(max-width: 768px) 50vw, 33vw"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <ImageOff className="size-[32px] text-muted-foreground/50" />
-                      </div>
-                    )}
-                    
-                    {/* Action buttons wrapper overlay */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none" />
-                    
-                    <div className="absolute right-2 bottom-2 z-10 pointer-events-auto flex items-center gap-1">
-                      <RunnerPhotoActions
-                        imageUrl={photo.url}
-                        fileName={photo.fileName}
-                        eventId={id}
-                        photoTagId={photo.id}
-                      />
-                    </div>
-
-                    {photo.confidence && (
-                      <div className="absolute left-2 top-2 z-10">
-                        <span className="px-1.5 py-0.5 rounded bg-black/60 backdrop-blur-md text-success text-[11px] font-medium flex items-center gap-1">
-                          <Bot className="size-[10px]" />
-                          {(photo.confidence * 100).toFixed(0)}%
-                        </span>
-                      </div>
-                    )}
-                    {!photo.url && photo.urlError && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-3 text-center">
-                        <span className="text-[11px] text-destructive">{photo.urlError}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
+        {galleryError && (
+          <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
+            Could not load your photos. Please try again.
+          </p>
+        )}
+        {data.photos.length > 0 || returnedPurchaseId || data.pending_purchase || (data.pending_purchases?.length ?? 0) > 0 ? (
+          <RunnerPhotoGallery
+            eventId={id}
+            bibNumber={registration.bib_number}
+            data={data}
+            returnedPurchaseId={returnedPurchaseId}
+          />
         ) : (
-          <div className="flex flex-col items-center justify-center py-16 px-4 text-center rounded-2xl bg-card border border-border/40">
-            <div className="w-16 h-16 bg-card rounded-full flex items-center justify-center mb-4">
-              <Camera className="size-[32px] text-muted-foreground" />
+          !galleryError && (
+            <div className="flex flex-col items-center justify-center py-16 px-4 text-center rounded-2xl bg-card border border-border/40">
+              <div className="w-16 h-16 bg-card rounded-full flex items-center justify-center mb-4">
+                <Camera className="size-[32px] text-muted-foreground" />
+              </div>
+              <p className="text-[16px] font-medium text-foreground mb-2">No photos found yet</p>
+              <p className="text-[13px] text-muted-foreground">
+                Photos are still being matched to bib numbers. Yours appear here once they are found.
+              </p>
             </div>
-            <p className="text-[16px] font-medium text-foreground mb-2">No photos found yet</p>
-            <p className="text-[13px] text-muted-foreground">
-              Photos are still being matched to bib numbers. Yours appear here once they are found.
-            </p>
-          </div>
+          )
         )}
       </div>
     </div>

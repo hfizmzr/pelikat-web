@@ -72,16 +72,16 @@ begin
   set local role authenticated;
 
   select * into r from public.repc_check_in_registration(v_event, v_runner, v_bib);
-  v_log := v_log || format(E'\n04 inactive organizer check-in: success=%s message=%s  [expect f, Organizer subscription is not active]', r.success, r.message);
+  v_log := v_log || format(E'\n04 inactive organizer check-in: success=%s message=%s  [expect f, Organizer account is not active]', r.success, r.message);
 
   reset role;
   begin perform public.merch_collect_for_runner(v_event, v_runner);
     v_log := v_log || E'\n05 inactive organizer merch hand-over (internal call): FAIL allowed';
-  exception when others then v_log := v_log || E'\n05 inactive organizer merch hand-over (internal call) refused: ' || sqlerrm || '  [expect Organizer subscription is not active]'; end;
+  exception when others then v_log := v_log || E'\n05 inactive organizer merch hand-over (internal call) refused: ' || sqlerrm || '  [expect Organizer account is not active]'; end;
   set local role authenticated;
 
   select * into r from public.repc_check_in_with_merch(v_event, v_runner, v_bib);
-  v_log := v_log || format(E'\n06 inactive organizer check-in with merch: success=%s message=%s merch=%s  [expect f, Organizer subscription is not active, <NULL>]',
+  v_log := v_log || format(E'\n06 inactive organizer check-in with merch: success=%s message=%s merch=%s  [expect f, Organizer account is not active, <NULL>]',
     r.success, r.message, coalesce(r.merch::text, '<NULL>'));
 
   -- ── admin is unaffected by the organizer's inactive state ──
@@ -99,7 +99,8 @@ begin
   v_log := v_log || format(E'\n09 authenticated can execute: check_in=%s merch_collect=%s with_merch=%s  [expect t, f, t]',
     has_function_privilege('authenticated', 'public.repc_check_in_registration(uuid, uuid, text, boolean, text, text)', 'execute'),
     has_function_privilege('authenticated', 'public.merch_collect_for_runner(uuid, uuid)', 'execute'),
-    has_function_privilege('authenticated', 'public.repc_check_in_with_merch(uuid, uuid, text, boolean, text, text)', 'execute'));
+    -- 099 added three defaulted parameters to repc_check_in_with_merch.
+    has_function_privilege('authenticated', 'public.repc_check_in_with_merch(uuid, uuid, text, boolean, text, text, text, uuid, jsonb)', 'execute'));
 
   raise exception 'TEST REPORT (rolled back)%', v_log;
 end

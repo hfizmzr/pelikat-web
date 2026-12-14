@@ -2,16 +2,20 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/lib/auth/requireUser'
-import { MERCH_IMAGE_BUCKET, type MerchOrderStatus } from '@/lib/merch'
+import {
+  MERCH_IMAGE_BUCKET,
+  type MerchFulfillmentMode,
+  type MerchOrderStatus,
+} from '@/lib/merch'
 
 // Results are returned rather than thrown: Next.js hides thrown error messages
 // from Server Actions in production, and these messages are meant for the organizer.
 export type MerchActionResult<T = undefined> =
   | { ok: true; data: T }
-  // `orderId` is only set where the failure hides an order that
+  // `checkoutId` is only set where the failure hides a checkout that
   // merch_checkout already reserved (startMerchCheckout): the caller must
-  // route to that order instead of starting a second checkout.
-  | { ok: false; error: string; orderId?: string }
+  // route to that checkout instead of starting a second one.
+  | { ok: false; error: string; checkoutId?: string }
 
 export type MerchVariantInput = {
   id?: string
@@ -22,7 +26,13 @@ export type MerchVariantInput = {
 
 export type MerchProductInput = {
   id?: string
-  eventId: string
+  /** null = store-wide product (delivery only) */
+  eventId: string | null
+  /** ISO timestamp; null = end of the event day (Malaysia time) */
+  orderDeadline: string | null
+  fulfillmentMode: MerchFulfillmentMode
+  deliveryFee: number
+  deliveryNotes: string | null
   name: string
   description: string | null
   price: number
@@ -57,6 +67,16 @@ function validateProduct(input: MerchProductInput): string | null {
   if (!Number.isInteger(input.lowStockThreshold) || input.lowStockThreshold < 0) {
     return 'Low-stock threshold must be a whole number, 0 or more.'
   }
+  if (!['pickup', 'delivery', 'both'].includes(input.fulfillmentMode)) return 'Choose how runners get this product.'
+  if (!input.eventId && input.fulfillmentMode !== 'delivery') {
+    return 'Pickup happens at an event\'s REPC. Link an event or sell with delivery only.'
+  }
+  if (!input.eventId && !input.orderDeadline) return 'Set an order deadline for this product.'
+  if (input.orderDeadline && Number.isNaN(Date.parse(input.orderDeadline))) return 'Order deadline is not a valid date.'
+  if (input.fulfillmentMode !== 'pickup') {
+    if (!Number.isFinite(input.deliveryFee) || input.deliveryFee < 0) return 'Delivery fee must be 0 or more.'
+  }
+  if ((input.deliveryNotes?.trim().length ?? 0) > 500) return 'Delivery notes must be 500 characters or fewer.'
   if (input.variants.length === 0) return 'Add at least one variant.'
   for (const variant of input.variants) {
     if (!Number.isInteger(variant.stock) || variant.stock < 0) {
@@ -94,6 +114,12 @@ export async function saveMerchProduct(
     low_stock_threshold: input.lowStockThreshold,
     is_active: input.isActive,
     image_path: input.imagePath,
+    event_id: input.eventId,
+    // null lets the database default it to the end of the event day
+    order_deadline: input.orderDeadline,
+    fulfillment_mode: input.fulfillmentMode,
+    delivery_fee: input.fulfillmentMode === 'pickup' ? 0 : Math.round(input.deliveryFee * 100) / 100,
+    delivery_notes: input.fulfillmentMode === 'pickup' ? null : input.deliveryNotes?.trim() || null,
     updated_at: new Date().toISOString(),
   }
 
@@ -101,7 +127,7 @@ export async function saveMerchProduct(
   if (!input.id) {
     const { data: product, error } = await supabase
       .from('merch_products')
-      .insert({ ...productFields, event_id: input.eventId, organizer_id: organizerId })
+      .insert({ ...productFields, organizer_id: organizerId })
       .select('id')
       .single()
 
@@ -273,4 +299,31 @@ export async function updateMerchOrderStatus(
   const updated = Number(data ?? 0)
   revalidateMerch()
   return { ok: true, data: { updated, skipped: orderIds.length - updated } }
+}
+
+// FR-40 (098): delivery orders are shipped by the organizer, who records the
+// courier and (optionally) the tracking number. Calling it again on a
+// shipped order corrects the details.
+export async function shipMerchOrder(input: {
+  orderId: string
+  courierName: string
+  trackingNumber: string | null
+}): Promise<MerchActionResult> {
+  const { supabase } = await requireOrganizer()
+
+  const courier = input.courierName.trim()
+  const tracking = input.trackingNumber?.trim() || null
+  if (!courier) return { ok: false, error: 'Enter the courier name.' }
+  if (courier.length > 60) return { ok: false, error: 'Courier name must be 60 characters or fewer.' }
+  if (tracking && tracking.length > 60) return { ok: false, error: 'Tracking number must be 60 characters or fewer.' }
+
+  const { error } = await supabase.rpc('merch_ship_order', {
+    p_order_id: input.orderId,
+    p_courier_name: courier,
+    p_tracking_number: tracking,
+  })
+  if (error) return { ok: false, error: error.message }
+
+  revalidateMerch()
+  return { ok: true, data: undefined }
 }

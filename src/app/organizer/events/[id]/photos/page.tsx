@@ -16,15 +16,19 @@ import {
 import { buildPhotoManagerHref, type PhotoTab } from '@/components/events/photo-manager-shared'
 import { PhotoReviewActions } from '@/components/events/photo-review-actions'
 import { PhotoGalleryTagActions } from '@/components/events/photo-gallery-tag-actions'
+import { PhotoAddBibForm } from '@/components/events/photo-add-bib-form'
 import { PhotoRestoreActions } from '@/components/events/photo-restore-actions'
 import { PhotoPreviewDialog } from '@/components/events/photo-preview-dialog'
 import type { Metadata } from 'next'
 import { PHOTO_BATCH_COLUMNS, RECENT_PHOTO_BATCH_LIMIT, type PhotoBatch } from '@/lib/photo-batches'
 import {
   chunkArray,
-  createSignedPhotoUrlMap,
+  createPhotoDisplayMap,
   getEventPhotoSummary,
 } from '@/lib/photo-signed-urls'
+import { ownerBadgeLabel, type PhotoOwnerType } from '@/lib/photos'
+import { loadPhotoPricing } from '@/lib/photo-pricing-server'
+import { PhotoPricingPanel } from '@/components/events/photo-pricing-panel'
 import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
 
 export const metadata: Metadata = {
@@ -72,6 +76,8 @@ type PhotoTagRecord = {
 type PhotoWithUrl = PhotoTagRecord & {
   fileName: string
   url: string | null
+  ownerType: PhotoOwnerType | null
+  ownerName: string | null
   registration: { id: string; bib_number: string | null } | null
   runner: { id: string; full_name: string | null } | null
 }
@@ -246,7 +252,7 @@ export default async function OrganizerEventPhotosPage({
   const requestedRejectedPage = parsePage(query.rejectedPage)
   const selectedBatchId = query.batchId && query.batchId !== 'all' ? query.batchId : null
 
-  const [{ data: recentBatches }, summary] = await Promise.all([
+  const [{ data: recentBatches }, summary, organizerPricing] = await Promise.all([
     supabase
       .from('photo_batches')
       .select(PHOTO_BATCH_COLUMNS)
@@ -254,6 +260,7 @@ export default async function OrganizerEventPhotosPage({
       .order('created_at', { ascending: false })
       .limit(RECENT_PHOTO_BATCH_LIMIT),
     getEventPhotoSummary(supabase, id, selectedBatchId),
+    loadPhotoPricing(supabase, id, 'organizer'),
   ])
 
   const batchOptions = summary.batches.map((batch, index) => ({
@@ -395,9 +402,10 @@ export default async function OrganizerEventPhotosPage({
       )
     : []
 
-  const [signedUrlMap, registrationBatches, runnerById] = await Promise.all([
-    createSignedPhotoUrlMap(
+  const [displayMap, registrationBatches, runnerById] = await Promise.all([
+    createPhotoDisplayMap(
       supabase,
+      id,
       photos.map((photo) => photo.storage_path),
       3600
     ),
@@ -428,7 +436,7 @@ export default async function OrganizerEventPhotosPage({
       : null
 
     if (!photo.storage_path) {
-      return { ...photo, registration, runner, fileName: 'Uploaded photo', url: null }
+      return { ...photo, registration, runner, fileName: 'Uploaded photo', url: null, ownerType: null, ownerName: null }
     }
 
     return {
@@ -436,7 +444,9 @@ export default async function OrganizerEventPhotosPage({
       registration,
       runner,
       fileName: photo.storage_path.split('/').pop() ?? 'Uploaded photo',
-      url: signedUrlMap.get(photo.storage_path) ?? null,
+      url: displayMap.get(photo.storage_path)?.url ?? null,
+      ownerType: displayMap.get(photo.storage_path)?.ownerType ?? null,
+      ownerName: displayMap.get(photo.storage_path)?.ownerName ?? null,
     }
   })
 
@@ -526,6 +536,9 @@ export default async function OrganizerEventPhotosPage({
           </div>
         ))}
       </div>
+      {photo.storage_path && (
+        <PhotoAddBibForm eventId={id} storagePath={photo.storage_path} />
+      )}
       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
         <span className="truncate" title={photo.storage_path ?? undefined}>
           {photo.fileName}
@@ -601,6 +614,25 @@ export default async function OrganizerEventPhotosPage({
         </CardHeader>
         <CardContent>
           <PhotoBatchList eventId={event.id} initialBatches={(recentBatches ?? []) as PhotoBatch[]} />
+        </CardContent>
+      </Card>
+
+      <Card className="border-border">
+        <CardHeader>
+          <CardTitle>HD photo sales</CardTitle>
+          <CardDescription>
+            Runners always get a free watermarked copy. Set what they pay to download your organization’s
+            photos in full resolution. Third-party photos are never sold through Pelikat.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <PhotoPricingPanel
+            eventId={event.id}
+            seller="organizer"
+            initial={organizerPricing.initial}
+            feePct={organizerPricing.feePct}
+            loadError={organizerPricing.loadError}
+          />
         </CardContent>
       </Card>
 
@@ -690,6 +722,11 @@ export default async function OrganizerEventPhotosPage({
                           previousHref={previousHref}
                           nextHref={nextHref}
                         >
+                          {photo.ownerType && photo.ownerType !== 'organizer' && (
+                            <Badge variant="outline" className="absolute left-3 top-3 bg-background/85">
+                              {ownerBadgeLabel(photo.ownerType, photo.ownerName)}
+                            </Badge>
+                          )}
                           {photo.confidence != null && (
                             <Badge variant="outline" className="absolute right-3 top-3 bg-background/85">
                               {(photo.confidence * 100).toFixed(0)}%
@@ -785,6 +822,11 @@ export default async function OrganizerEventPhotosPage({
                           >
                             {statusLabel(photo.status)}
                           </Badge>
+                          {photo.ownerType && photo.ownerType !== 'organizer' && (
+                            <Badge variant="secondary" className="text-xs">
+                              {photo.ownerType === 'pelikat' ? 'Pelikat' : photo.ownerName ?? 'Third-party'}
+                            </Badge>
+                          )}
                           {photo.registration_id && (
                             <Badge variant="outline" className="bg-background/80 text-xs">
                               matched

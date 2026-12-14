@@ -113,7 +113,7 @@ describe('PhotoUploader: bulk upload → AI tagging batch (FR-15)', () => {
     await upload(2)
 
     await waitFor(() => expect(h.triggerPhotoProcessing).toHaveBeenCalledTimes(1))
-    expect(h.triggerPhotoProcessing).toHaveBeenCalledWith('evt-1', ['org-user/evt-1/batch-uuid-1/0-run-0.jpg', 'org-user/evt-1/batch-uuid-1/1-run-1.jpg'], 'batch-uuid-1')
+    expect(h.triggerPhotoProcessing).toHaveBeenCalledWith('evt-1', ['org-user/evt-1/batch-uuid-1/0-run-0.jpg', 'org-user/evt-1/batch-uuid-1/1-run-1.jpg'], 'batch-uuid-1', { type: 'organizer' })
     expect(h.uploadCalls.map((u) => u.path)).toEqual([
       'org-user/evt-1/batch-uuid-1/0-run-0.jpg',
       'org-user/evt-1/batch-uuid-1/1-run-1.jpg',

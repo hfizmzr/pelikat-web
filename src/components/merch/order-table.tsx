@@ -3,10 +3,19 @@
 import { StatusTag, type StatusTone } from '@/components/ui/status-tag'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCheck, Loader2, MoreHorizontal, PackageCheck, Search } from 'lucide-react'
+import { CheckCheck, Loader2, MapPin, MoreHorizontal, PackageCheck, Search, Truck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,13 +40,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { updateMerchOrderStatus } from '@/components/merch/actions'
+import { shipMerchOrder, updateMerchOrderStatus } from '@/components/merch/actions'
 import {
   MERCH_ORDER_STATUSES,
   MERCH_ORDER_STATUS_META,
-  MERCH_STATUS_TRANSITIONS,
   formatRM,
+  formatShippingAddress,
+  merchStatusTransitions,
+  type MerchFulfillmentMethod,
   type MerchOrderStatus,
+  type MerchShippingAddress,
 } from '@/lib/merch'
 
 export type OrderRow = {
@@ -48,6 +60,14 @@ export type OrderRow = {
   createdAt: string
   runnerName: string
   bibNumber: string | null
+  eventName?: string | null
+  fulfillmentMethod: MerchFulfillmentMethod
+  /** Part of a runner checkout: a pending order can't be cancelled on its own */
+  inCheckout: boolean
+  shippingAddress: MerchShippingAddress | null
+  deliveryFee: number
+  courierName: string | null
+  trackingNumber: string | null
   items: { label: string; quantity: number }[]
 }
 
@@ -56,12 +76,23 @@ const ACTION_LABEL: Record<MerchOrderStatus, string> = {
   confirmed: 'Undo ready (back to confirmed)',
   ready: 'Mark ready for collection',
   collected: 'Mark collected',
+  shipped: 'Mark shipped',
+  delivered: 'Mark delivered',
   cancelled: 'Cancel order',
 }
 
 function actionLabel(from: MerchOrderStatus, to: MerchOrderStatus) {
   if (from === 'collected' && to === 'ready') return 'Undo collected (back to ready)'
+  if (from === 'shipped' && to === 'confirmed') return 'Undo shipped (back to confirmed)'
   return ACTION_LABEL[to]
+}
+
+function transitionsFor(order: OrderRow) {
+  return merchStatusTransitions({
+    status: order.status,
+    fulfillmentMethod: order.fulfillmentMethod,
+    inCheckout: order.inCheckout,
+  })
 }
 
 type Filter = 'all' | MerchOrderStatus
@@ -73,6 +104,8 @@ function StatusBadge({ status }: { status: MerchOrderStatus }) {
     confirmed: 'primary',
     ready: 'warning',
     collected: 'success',
+    shipped: 'warning',
+    delivered: 'success',
     cancelled: 'destructive',
   }
   return <StatusTag tone={tone[status]}>{meta.label}</StatusTag>
@@ -95,9 +128,21 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [cancelTarget, setCancelTarget] = useState<string[] | null>(null)
+  const [shipTarget, setShipTarget] = useState<OrderRow | null>(null)
+  const hasDelivery = orders.some((o) => o.fulfillmentMethod === 'delivery')
+  const hasPickup = orders.some((o) => o.fulfillmentMethod === 'pickup')
 
   const counts = useMemo(() => {
-    const result: Record<Filter, number> = { all: orders.length, pending: 0, confirmed: 0, ready: 0, collected: 0, cancelled: 0 }
+    const result: Record<Filter, number> = {
+      all: orders.length,
+      pending: 0,
+      confirmed: 0,
+      ready: 0,
+      collected: 0,
+      shipped: 0,
+      delivered: 0,
+      cancelled: 0,
+    }
     for (const order of orders) result[order.status] += 1
     return result
   }, [orders])
@@ -116,8 +161,11 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
   }, [orders, filter, query])
 
   const selectedOrders = orders.filter((o) => selected.has(o.id))
-  const selectedReadyable = selectedOrders.filter((o) => o.status === 'confirmed').map((o) => o.id)
+  const selectedReadyable = selectedOrders
+    .filter((o) => o.status === 'confirmed' && o.fulfillmentMethod === 'pickup')
+    .map((o) => o.id)
   const selectedCollectable = selectedOrders.filter((o) => o.status === 'ready').map((o) => o.id)
+  const selectedDeliverable = selectedOrders.filter((o) => o.status === 'shipped').map((o) => o.id)
   const allVisibleSelected = visible.length > 0 && visible.every((o) => selected.has(o.id))
 
   const toggle = (id: string) =>
@@ -161,16 +209,32 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
   }
 
   const renderRowActions = (order: OrderRow) => {
-    const transitions = MERCH_STATUS_TRANSITIONS[order.status]
-    if (transitions.length === 0) return null
-    const primary = transitions[0]
+    const transitions = transitionsFor(order)
+    const isDelivery = order.fulfillmentMethod === 'delivery'
+    const canShip = isDelivery && (order.status === 'confirmed' || order.status === 'shipped')
+    if (transitions.length === 0 && !canShip) return null
 
     return (
       <div className="flex items-center justify-end gap-1">
         {/* Quick button only for forward moves; undos stay in the menu */}
-        {(order.status === 'confirmed' || order.status === 'ready') && (
-          <Button size="sm" variant="outline" onClick={() => requestStatus([order.id], primary)} disabled={isPending}>
-            {primary === 'ready' ? 'Ready' : 'Collected'}
+        {!isDelivery && order.status === 'confirmed' && (
+          <Button size="sm" variant="outline" onClick={() => requestStatus([order.id], 'ready')} disabled={isPending}>
+            Ready
+          </Button>
+        )}
+        {!isDelivery && order.status === 'ready' && (
+          <Button size="sm" variant="outline" onClick={() => requestStatus([order.id], 'collected')} disabled={isPending}>
+            Collected
+          </Button>
+        )}
+        {isDelivery && order.status === 'confirmed' && (
+          <Button size="sm" variant="outline" onClick={() => setShipTarget(order)} disabled={isPending}>
+            Ship
+          </Button>
+        )}
+        {isDelivery && order.status === 'shipped' && (
+          <Button size="sm" variant="outline" onClick={() => requestStatus([order.id], 'delivered')} disabled={isPending}>
+            Delivered
           </Button>
         )}
         <DropdownMenu>
@@ -180,6 +244,11 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {canShip && (
+              <DropdownMenuItem onSelect={() => setShipTarget(order)}>
+                {order.status === 'shipped' ? 'Edit courier / tracking' : 'Mark shipped…'}
+              </DropdownMenuItem>
+            )}
             {transitions.map((status) => (
               <DropdownMenuItem
                 key={status}
@@ -233,23 +302,38 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
           <span className="text-[13px] text-foreground mr-auto">{selected.size} selected</span>
-          <Button
-            size="sm"
-            onClick={() => requestStatus(selectedReadyable, 'ready')}
-            disabled={isPending || selectedReadyable.length === 0}
-          >
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
-            Mark ready ({selectedReadyable.length})
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => requestStatus(selectedCollectable, 'collected')}
-            disabled={isPending || selectedCollectable.length === 0}
-          >
-            <CheckCheck className="h-4 w-4" />
-            Mark collected ({selectedCollectable.length})
-          </Button>
+          {hasPickup && (
+            <>
+              <Button
+                size="sm"
+                onClick={() => requestStatus(selectedReadyable, 'ready')}
+                disabled={isPending || selectedReadyable.length === 0}
+              >
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
+                Mark ready ({selectedReadyable.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => requestStatus(selectedCollectable, 'collected')}
+                disabled={isPending || selectedCollectable.length === 0}
+              >
+                <CheckCheck className="h-4 w-4" />
+                Mark collected ({selectedCollectable.length})
+              </Button>
+            </>
+          )}
+          {hasDelivery && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => requestStatus(selectedDeliverable, 'delivered')}
+              disabled={isPending || selectedDeliverable.length === 0}
+            >
+              <Truck className="h-4 w-4" />
+              Mark delivered ({selectedDeliverable.length})
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())} disabled={isPending}>
             Clear
           </Button>
@@ -258,7 +342,7 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
 
       {visible.length === 0 ? (
         <div className="rounded-xl border border-border py-12 text-center text-[13px] text-muted-foreground">
-          {orders.length === 0 ? 'No orders yet for this event.' : 'No orders match this filter.'}
+          {orders.length === 0 ? 'No orders yet.' : 'No orders match this filter.'}
         </div>
       ) : (
         <>
@@ -278,6 +362,7 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
                   </TableHead>
                   <TableHead>Order</TableHead>
                   <TableHead>Runner</TableHead>
+                  <TableHead>Fulfilment</TableHead>
                   <TableHead>Items</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead>Status</TableHead>
@@ -303,6 +388,12 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
                     <TableCell>
                       <div className="font-medium">{order.runnerName}</div>
                       {order.bibNumber && <div className="text-[11px] text-muted-foreground">BIB {order.bibNumber}</div>}
+                    </TableCell>
+                    <TableCell className="text-[12px] max-w-[240px]">
+                      <FulfilmentDetails order={order} />
+                      {order.eventName && (
+                        <div className="text-[11px] text-muted-foreground mt-0.5">{order.eventName}</div>
+                      )}
                     </TableCell>
                     <TableCell className="text-[12px]">
                       {order.items.map((item, i) => (
@@ -360,6 +451,12 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
                     <div className="text-[12px] text-muted-foreground mt-1">
                       {order.items.map((item) => `${item.quantity}× ${item.label}`).join(', ')}
                     </div>
+                    <div className="text-[12px] mt-2">
+                      <FulfilmentDetails order={order} />
+                      {order.eventName && (
+                        <div className="text-[11px] text-muted-foreground mt-0.5">{order.eventName}</div>
+                      )}
+                    </div>
                     <div className="flex items-center justify-between mt-3">
                       <span className="text-[13px] font-medium text-foreground">{formatRM(order.total)}</span>
                       {renderRowActions(order)}
@@ -372,13 +469,15 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
         </>
       )}
 
+      <ShipOrderDialog order={shipTarget} onClose={() => setShipTarget(null)} />
+
       <AlertDialog open={cancelTarget !== null} onOpenChange={(open) => !open && setCancelTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel {cancelTarget?.length === 1 ? 'this order' : `${cancelTarget?.length} orders`}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Paid items go back into stock. Refunds are not issued automatically. Handle them through
-              your payment provider.
+              Paid items go back into stock. Refunds are not issued automatically. Contact Pelikat admin to
+              refund the runner. Orders already in a payout batch can only be cancelled by Pelikat admin.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -398,5 +497,125 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+function FulfilmentDetails({ order }: { order: OrderRow }) {
+  if (order.fulfillmentMethod === 'pickup') {
+    return (
+      <span className="flex items-center gap-1 text-muted-foreground">
+        <MapPin className="h-3.5 w-3.5 shrink-0" />
+        Pickup at REPC
+      </span>
+    )
+  }
+  const address = order.shippingAddress
+  return (
+    <div className="flex flex-col gap-0.5 min-w-0">
+      <span className="flex items-center gap-1 text-foreground">
+        <Truck className="h-3.5 w-3.5 shrink-0" />
+        Delivery{order.deliveryFee > 0 ? ` · ${formatRM(order.deliveryFee)}` : ''}
+      </span>
+      {address && (
+        <span className="text-muted-foreground break-words">
+          {address.recipient_name} · {address.phone}
+          <br />
+          {formatShippingAddress(address).join(', ')}
+        </span>
+      )}
+      {order.courierName && (
+        <span className="text-muted-foreground">
+          {order.courierName}
+          {order.trackingNumber ? ` · ${order.trackingNumber}` : ''}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function ShipOrderDialog({ order, onClose }: { order: OrderRow | null; onClose: () => void }) {
+  return (
+    <Dialog open={order !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-[440px]">
+        {order && <ShipOrderForm key={order.id} order={order} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ShipOrderForm({ order, onClose }: { order: OrderRow; onClose: () => void }) {
+  const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const editing = order.status === 'shipped'
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setError(null)
+    startTransition(async () => {
+      const result = await shipMerchOrder({
+        orderId: order.id,
+        courierName: String(form.get('courier') ?? ''),
+        trackingNumber: String(form.get('tracking') ?? ''),
+      })
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      toast.success(editing ? `${order.orderNumber} updated` : `${order.orderNumber} marked shipped`)
+      onClose()
+      router.refresh()
+    })
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>{editing ? 'Edit shipping details' : `Ship ${order.orderNumber}`}</DialogTitle>
+        <DialogDescription>The runner sees the courier and tracking number on their order.</DialogDescription>
+      </DialogHeader>
+      {order.shippingAddress && (
+        <div className="rounded-lg border p-3 text-[12px] text-muted-foreground">
+          <div className="font-medium text-foreground">{order.shippingAddress.recipient_name}</div>
+          <div>{order.shippingAddress.phone}</div>
+          {formatShippingAddress(order.shippingAddress).map((line) => (
+            <div key={line}>{line}</div>
+          ))}
+        </div>
+      )}
+      <div className="grid gap-1.5">
+        <Label htmlFor="ship-courier">Courier *</Label>
+        <Input
+          id="ship-courier"
+          name="courier"
+          defaultValue={order.courierName ?? ''}
+          placeholder="e.g. J&T Express, Pos Laju"
+          maxLength={60}
+          required
+          disabled={isPending}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="ship-tracking">Tracking number</Label>
+        <Input
+          id="ship-tracking"
+          name="tracking"
+          defaultValue={order.trackingNumber ?? ''}
+          maxLength={60}
+          disabled={isPending}
+        />
+      </div>
+      {error && <p className="text-sm text-destructive rounded-md bg-destructive/10 px-3 py-2">{error}</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={isPending}>
+          {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {editing ? 'Save' : 'Mark shipped'}
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }

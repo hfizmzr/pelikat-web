@@ -235,3 +235,87 @@ export async function getEventPhotoSummary(
     error: firstError ? { message: firstError.message, code: firstError.code } : null,
   }
 }
+
+export const WATERMARKED_PHOTOS_BUCKET = 'race-photos-watermarked'
+
+export type PhotoDisplay = {
+  url: string | null
+  ownerType: 'organizer' | 'pelikat' | 'third_party' | null
+  ownerName: string | null
+  watermarked: boolean
+}
+
+type EventPhotoRow = {
+  storage_path: string
+  owner_type: 'organizer' | 'pelikat' | 'third_party'
+  owner_name: string | null
+  watermark_status: 'pending' | 'ready' | 'failed'
+  watermarked_path: string | null
+  original_path: string | null
+}
+
+/**
+ * Track 5 (migration 100): organizer/admin thumbnails. A photo with a ready
+ * watermarked copy shows that copy; otherwise the caller's own upload falls
+ * back to the original (organizer and third-party photos the organizer
+ * uploaded). Pelikat-owned photos show nothing until their watermark is
+ * ready — the organizer can't read an admin's upload folder anyway.
+ * Keyed by photo_tags.storage_path. Never throws.
+ */
+export async function createPhotoDisplayMap(
+  supabase: SupabaseClient,
+  eventId: string,
+  storagePaths: (string | null | undefined)[],
+  expiresInSeconds = 3600
+): Promise<Map<string, PhotoDisplay>> {
+  const paths = Array.from(new Set(storagePaths.filter((p): p is string => Boolean(p))))
+  const out = new Map<string, PhotoDisplay>()
+  if (paths.length === 0) return out
+
+  const results = await Promise.all(
+    chunkArray(paths, 100).map((chunk) =>
+      supabase
+        .from('event_photos')
+        .select('storage_path, owner_type, owner_name, watermark_status, watermarked_path, original_path')
+        .eq('event_id', eventId)
+        .in('storage_path', chunk)
+    )
+  )
+  const rows = new Map<string, EventPhotoRow>()
+  for (const result of results) {
+    if (result.error) console.error('Failed to load event photos:', result.error.message)
+    for (const row of (result.data ?? []) as EventPhotoRow[]) rows.set(row.storage_path, row)
+  }
+
+  const watermarkedPaths: string[] = []
+  const originalPaths: string[] = []
+  for (const path of paths) {
+    const row = rows.get(path)
+    if (row?.watermark_status === 'ready' && row.watermarked_path) watermarkedPaths.push(row.watermarked_path)
+    else if (!row) originalPaths.push(path) // legacy tag without a photo row yet
+    else if (row.owner_type !== 'pelikat' && row.original_path) originalPaths.push(row.original_path)
+  }
+
+  const [watermarkedUrls, originalUrls] = await Promise.all([
+    createSignedPhotoUrlMap(supabase, watermarkedPaths, expiresInSeconds, WATERMARKED_PHOTOS_BUCKET),
+    createSignedPhotoUrlMap(supabase, originalPaths, expiresInSeconds, RACE_PHOTOS_BUCKET),
+  ])
+
+  for (const path of paths) {
+    const row = rows.get(path)
+    const ready = row?.watermark_status === 'ready' && row.watermarked_path
+    out.set(path, {
+      url: ready
+        ? watermarkedUrls.get(row.watermarked_path as string) ?? null
+        : row
+          ? row.original_path && row.owner_type !== 'pelikat'
+            ? originalUrls.get(row.original_path) ?? null
+            : null
+          : originalUrls.get(path) ?? null,
+      ownerType: row?.owner_type ?? null,
+      ownerName: row?.owner_name ?? null,
+      watermarked: Boolean(ready),
+    })
+  }
+  return out
+}

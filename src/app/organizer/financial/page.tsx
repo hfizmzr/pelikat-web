@@ -35,7 +35,7 @@ type PayoutBatchRow = {
 const STREAM_LABELS: Record<string, string> = {
   registration: 'Registrations',
   merch: 'Merchandise',
-  photo_unlock: 'Photos',
+  photo_unlock: 'Photo sales',
 }
 
 const SCOPE_LABELS: Record<string, string> = {

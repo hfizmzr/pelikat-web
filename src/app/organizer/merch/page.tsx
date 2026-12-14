@@ -1,5 +1,4 @@
 import { Plus, Store } from "lucide-react"
-import Link from 'next/link'
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -9,7 +8,12 @@ import { ProductGrid } from '@/components/merch/product-grid'
 import { InventoryTable } from '@/components/merch/inventory-table'
 import { OrderTable } from '@/components/merch/order-table'
 import { SalesSummary } from '@/components/merch/sales-summary'
-import { getMerchHubData, getOrganizerMerchEvents, pickDefaultEvent } from '@/components/merch/queries'
+import {
+  getMerchHubData,
+  getOrganizerMerchEvents,
+  merchScopeValue,
+  pickMerchScope,
+} from '@/components/merch/queries'
 import { formatRM, stockLevel } from '@/lib/merch'
 
 export const metadata: Metadata = {
@@ -29,33 +33,30 @@ export default async function OrganizerMerchPage({
   const { data: { user } } = await supabase.auth.getUser()
   const organizerId = user?.app_metadata?.organizer_id as string | undefined
 
-  const events = organizerId ? await getOrganizerMerchEvents(supabase, organizerId) : []
-  const event = pickDefaultEvent(events, params.event)
   const initialTab: Tab = TABS.includes(params.tab as Tab) ? (params.tab as Tab) : 'products'
 
-  if (!organizerId || !event) {
+  if (!organizerId) {
     return (
       <div className="w-full min-h-full px-6 py-8 bg-background">
         <div className="bg-card rounded-xl border border-border p-16 flex flex-col items-center text-center">
           <Store className="size-[48px] text-primary mb-4" />
-          <h1 className="text-[22px] font-medium text-foreground mb-2">Create an event first</h1>
-          <p className="text-[14px] text-muted-foreground mb-6 max-w-sm">
-            Merchandise is sold per event. Create an event to start listing products.
+          <h1 className="text-[22px] font-medium text-foreground mb-2">Organizer account required</h1>
+          <p className="text-[14px] text-muted-foreground max-w-sm">
+            Sign in with an organizer account to list merchandise.
           </p>
-          <Link
-            href="/organizer/events/new"
-            className="px-5 py-2.5 bg-primary text-primary-foreground text-[14px] font-medium rounded-lg hover:opacity-90 transition-[color,background-color,border-color,opacity]"
-          >
-            Create event
-          </Link>
         </div>
       </div>
     )
   }
 
+  const events = await getOrganizerMerchEvents(supabase, organizerId)
+  const scope = pickMerchScope(events, params.event)
+  // New products default to the event being viewed
+  const defaultEventId = scope.kind === 'event' ? scope.event.id : null
+
   const [{ products, orders, sales, paidOrders, pendingOrders, error }, merchFeeSettingRes] =
     await Promise.all([
-      getMerchHubData(supabase, event.id),
+      getMerchHubData(supabase, organizerId, scope),
       supabase
         .from('platform_settings')
         .select('value')
@@ -71,11 +72,16 @@ export default async function OrganizerMerchPage({
     0
   )
   const toFulfil = orders.filter((o) => o.status === 'confirmed').length
+  const emptyHint =
+    scope.kind === 'event'
+      ? `Add finisher tees, caps and tumblers for ${scope.event.name}. Runners collect them at REPC or get them delivered.`
+      : 'Add merch to the Pelikat marketplace. Sell it with an event for REPC pickup, or on its own with delivery.'
   const revenue = sales.reduce((sum, s) => sum + s.revenue, 0)
 
   const addProductButton = (
     <ProductFormDialog
-      eventId={event.id}
+      events={events}
+      defaultEventId={defaultEventId}
       organizerId={organizerId}
       trigger={
         <button className="h-10 px-4 bg-primary text-primary-foreground text-[14px] font-medium rounded-lg flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap">
@@ -95,11 +101,11 @@ export default async function OrganizerMerchPage({
           <div className="flex flex-col gap-1">
             <h1 className="text-[28px] leading-9 font-medium text-foreground">Merch</h1>
             <p className="text-[14px] text-muted-foreground">
-              Products, stock, orders and sales for each event. Runners collect at kit collection
+              Products, stock, orders and sales in the Pelikat marketplace. Pickup at REPC or delivery by you
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
-            <MerchEventPicker events={events} value={event.id} />
+            <MerchEventPicker events={events} value={merchScopeValue(scope)} />
             {addProductButton}
           </div>
         </div>
@@ -147,16 +153,14 @@ export default async function OrganizerMerchPage({
             {products.length > 0 ? (
               <ProductGrid
                 products={products}
-                eventId={event.id}
+                events={events}
                 organizerId={organizerId}
                 defaultMerchFeePct={defaultMerchFeePct}
               />
             ) : (
               <div className="bg-card rounded-xl border border-border p-16 flex flex-col items-center justify-center text-center">
                 <h3 className="text-[18px] font-medium text-foreground mb-2">No merch yet</h3>
-                <p className="text-[14px] text-muted-foreground mb-6 max-w-sm">
-                  Add finisher tees, caps and tumblers for {event.name}. Runners collect them with their race kit.
-                </p>
+                <p className="text-[14px] text-muted-foreground mb-6 max-w-sm">{emptyHint}</p>
                 {addProductButton}
               </div>
             )}

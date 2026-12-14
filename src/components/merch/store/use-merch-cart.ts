@@ -1,17 +1,22 @@
 'use client'
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { MERCH_MAX_QTY_PER_ITEM, type MerchCartLine } from '@/lib/merch'
+import { MERCH_MAX_QTY_PER_ITEM, type MerchCartLine, type MerchFulfillmentMethod } from '@/lib/merch'
 
-// One cart per event, persisted in localStorage so it survives closing the PWA.
-// localStorage can be missing or throw (private mode, blocked storage), so the
-// in-memory copy is the source of truth and storage is best effort.
+// One cart for the whole marketplace (098), persisted in localStorage so it
+// survives closing the PWA. localStorage can be missing or throw (private
+// mode, blocked storage), so the in-memory copy is the source of truth and
+// storage is best effort. Carts saved per event before 098
+// (`pelikat:merch-cart:<eventId>`) are not migrated: their lines lack the
+// organizer/fulfilment fields checkout needs.
+
+export const MERCH_CART_STORAGE_KEY = 'pelikat:merch-cart'
 
 const EMPTY: MerchCartLine[] = []
-const carts = new Map<string, MerchCartLine[]>()
+let cart: MerchCartLine[] | null = null
 const listeners = new Set<() => void>()
 
-const storageKey = (eventId: string) => `pelikat:merch-cart:${eventId}`
+const FULFILLMENT_MODES = new Set(['pickup', 'delivery', 'both'])
 
 function isCartLine(value: unknown): value is MerchCartLine {
   const line = value as MerchCartLine
@@ -21,31 +26,36 @@ function isCartLine(value: unknown): value is MerchCartLine {
     typeof line.name === 'string' &&
     typeof line.price === 'number' &&
     Number.isInteger(line.quantity) &&
-    line.quantity > 0
+    line.quantity > 0 &&
+    typeof line.organizerId === 'string' &&
+    (line.eventId === null || typeof line.eventId === 'string') &&
+    FULFILLMENT_MODES.has(line.fulfillmentMode) &&
+    typeof line.deliveryFee === 'number' &&
+    typeof line.orderDeadline === 'string' &&
+    (line.fulfillment === undefined || line.fulfillment === 'pickup' || line.fulfillment === 'delivery')
   )
 }
 
-function load(eventId: string): MerchCartLine[] {
-  const cached = carts.get(eventId)
-  if (cached) return cached
+function load(): MerchCartLine[] {
+  if (cart) return cart
 
   let lines = EMPTY
   try {
-    const raw = window.localStorage.getItem(storageKey(eventId))
+    const raw = window.localStorage.getItem(MERCH_CART_STORAGE_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : null
     if (Array.isArray(parsed)) lines = parsed.filter(isCartLine)
   } catch {
     // ignore unreadable storage
   }
-  carts.set(eventId, lines)
+  cart = lines
   return lines
 }
 
-function save(eventId: string, lines: MerchCartLine[]) {
-  carts.set(eventId, lines)
+function save(lines: MerchCartLine[]) {
+  cart = lines
   try {
-    if (lines.length === 0) window.localStorage.removeItem(storageKey(eventId))
-    else window.localStorage.setItem(storageKey(eventId), JSON.stringify(lines))
+    if (lines.length === 0) window.localStorage.removeItem(MERCH_CART_STORAGE_KEY)
+    else window.localStorage.setItem(MERCH_CART_STORAGE_KEY, JSON.stringify(lines))
   } catch {
     // keep the in-memory cart
   }
@@ -55,8 +65,8 @@ function save(eventId: string, lines: MerchCartLine[]) {
 function subscribe(listener: () => void) {
   listeners.add(listener)
   const onStorage = (e: StorageEvent) => {
-    if (!e.key?.startsWith('pelikat:merch-cart:')) return
-    carts.delete(e.key.slice('pelikat:merch-cart:'.length))
+    if (e.key !== MERCH_CART_STORAGE_KEY) return
+    cart = null
     listener()
   }
   window.addEventListener('storage', onStorage)
@@ -66,49 +76,48 @@ function subscribe(listener: () => void) {
   }
 }
 
-function clearMerchCart(eventId: string) {
-  save(eventId, EMPTY)
+/** Test hook: forget the in-memory copy so the next read goes to storage. */
+export function resetMerchCartCache() {
+  cart = null
 }
 
-export function useMerchCart(eventId: string) {
-  const lines = useSyncExternalStore(
-    subscribe,
-    () => load(eventId),
-    () => EMPTY
-  )
+export function useMerchCart() {
+  const lines = useSyncExternalStore(subscribe, load, () => EMPTY)
 
-  const add = useCallback(
-    (line: MerchCartLine) => {
-      const current = load(eventId)
-      const existing = current.find((l) => l.variantId === line.variantId)
-      const next = existing
-        ? current.map((l) =>
-            l.variantId === line.variantId
-              ? { ...line, quantity: Math.min(l.quantity + line.quantity, MERCH_MAX_QTY_PER_ITEM) }
-              : l
+  const add = useCallback((line: MerchCartLine) => {
+    const current = load()
+    const existing = current.find((l) => l.variantId === line.variantId)
+    const next = existing
+      ? current.map((l) =>
+          l.variantId === line.variantId
+            ? {
+                ...line,
+                fulfillment: l.fulfillment ?? line.fulfillment,
+                quantity: Math.min(l.quantity + line.quantity, MERCH_MAX_QTY_PER_ITEM),
+              }
+            : l
+        )
+      : [...current, { ...line, quantity: Math.min(line.quantity, MERCH_MAX_QTY_PER_ITEM) }]
+    save(next)
+  }, [])
+
+  const setQuantity = useCallback((variantId: string, quantity: number) => {
+    const current = load()
+    const next =
+      quantity <= 0
+        ? current.filter((l) => l.variantId !== variantId)
+        : current.map((l) =>
+            l.variantId === variantId ? { ...l, quantity: Math.min(quantity, MERCH_MAX_QTY_PER_ITEM) } : l
           )
-        : [...current, { ...line, quantity: Math.min(line.quantity, MERCH_MAX_QTY_PER_ITEM) }]
-      save(eventId, next)
-    },
-    [eventId]
-  )
+    save(next)
+  }, [])
 
-  const setQuantity = useCallback(
-    (variantId: string, quantity: number) => {
-      const current = load(eventId)
-      const next =
-        quantity <= 0
-          ? current.filter((l) => l.variantId !== variantId)
-          : current.map((l) =>
-              l.variantId === variantId ? { ...l, quantity: Math.min(quantity, MERCH_MAX_QTY_PER_ITEM) } : l
-            )
-      save(eventId, next)
-    },
-    [eventId]
-  )
+  const setFulfillment = useCallback((variantId: string, fulfillment: MerchFulfillmentMethod) => {
+    save(load().map((l) => (l.variantId === variantId ? { ...l, fulfillment } : l)))
+  }, [])
 
   const remove = useCallback((variantId: string) => setQuantity(variantId, 0), [setQuantity])
-  const clear = useCallback(() => clearMerchCart(eventId), [eventId])
+  const clear = useCallback(() => save(EMPTY), [])
 
   const summary = useMemo(
     () => ({
@@ -118,5 +127,5 @@ export function useMerchCart(eventId: string) {
     [lines]
   )
 
-  return { lines, ...summary, add, setQuantity, remove, clear }
+  return { lines, ...summary, add, setQuantity, setFulfillment, remove, clear }
 }

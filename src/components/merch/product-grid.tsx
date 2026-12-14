@@ -18,13 +18,17 @@ import {
 import { ProductFormDialog } from '@/components/merch/product-form-dialog'
 import { deleteMerchProduct, setMerchProductActive } from '@/components/merch/actions'
 import {
+  MERCH_FULFILLMENT_MODE_LABEL,
+  formatMerchDeadline,
   formatRM,
+  isMerchDeadlinePassed,
   merchImageUrl,
   stockLevel,
   variantLabel,
   type MerchProduct,
   type StockLevel,
 } from '@/lib/merch'
+import type { MerchEventOption } from '@/components/merch/queries'
 
 const LEVEL_CHIP: Record<StockLevel, string> = {
   out: 'border-destructive/40 text-destructive bg-destructive/10',
@@ -34,14 +38,14 @@ const LEVEL_CHIP: Record<StockLevel, string> = {
 
 type ProductGridProps = {
   products: MerchProduct[]
-  eventId: string
+  events: MerchEventOption[]
   organizerId: string
   defaultMerchFeePct?: number
 }
 
 export function ProductGrid({
   products,
-  eventId,
+  events,
   organizerId,
   defaultMerchFeePct = 5,
 }: ProductGridProps) {
@@ -51,7 +55,7 @@ export function ProductGrid({
         <ProductCard
           key={product.id}
           product={product}
-          eventId={eventId}
+          events={events}
           organizerId={organizerId}
           defaultMerchFeePct={defaultMerchFeePct}
         />
@@ -62,12 +66,12 @@ export function ProductGrid({
 
 function ProductCard({
   product,
-  eventId,
+  events,
   organizerId,
   defaultMerchFeePct,
 }: {
   product: MerchProduct
-  eventId: string
+  events: MerchEventOption[]
   organizerId: string
   defaultMerchFeePct: number
 }) {
@@ -79,6 +83,8 @@ function ProductCard({
   const totalStock = variants.reduce((sum, v) => sum + v.stock, 0)
   const alertCount = variants.filter((v) => stockLevel(v.stock, product.low_stock_threshold) !== 'ok').length
   const imageUrl = merchImageUrl(product.image_path)
+  const eventName = product.event_id ? events.find((e) => e.id === product.event_id)?.name ?? 'Event' : null
+  const deadlinePassed = isMerchDeadlinePassed(product.order_deadline)
 
   const toggleActive = () => {
     startTransition(async () => {
@@ -148,6 +154,18 @@ function ProductCard({
           </div>
         </div>
 
+        <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+          <span className="truncate">
+            {eventName ?? 'Store-wide'} · {MERCH_FULFILLMENT_MODE_LABEL[product.fulfillment_mode]}
+            {product.fulfillment_mode !== 'pickup' &&
+              ` · delivery ${product.delivery_fee > 0 ? formatRM(product.delivery_fee) : 'free'}`}
+          </span>
+          <span className={deadlinePassed ? 'text-warning' : undefined}>
+            {deadlinePassed ? 'Orders closed ' : 'Orders close '}
+            {formatMerchDeadline(product.order_deadline)}
+          </span>
+        </div>
+
         <div className="flex flex-wrap gap-1.5">
           {variants.map((v) => (
             <span
@@ -161,7 +179,8 @@ function ProductCard({
 
         <div className="mt-auto flex items-center gap-2 pt-3 border-t border-border">
           <ProductFormDialog
-            eventId={eventId}
+            events={events}
+            defaultEventId={product.event_id}
             organizerId={organizerId}
             product={product}
             trigger={

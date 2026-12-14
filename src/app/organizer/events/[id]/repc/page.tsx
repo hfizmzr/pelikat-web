@@ -18,6 +18,8 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import type { Metadata } from 'next'
+import { CollectionLog, COLLECTION_LOG_COLUMNS, type CollectionLogRow } from '@/components/repc/collection-log'
+import { ScannerLinksDialog } from '@/components/repc/scanner-links-dialog'
 
 export const metadata: Metadata = {
   title: 'REPC inventory - Pelikat',
@@ -75,7 +77,7 @@ export default async function OrganizerEventRepcPage({
     notFound()
   }
 
-  const [{ data: inventory }, { data: registrations }] = await Promise.all([
+  const [{ data: inventory }, { data: registrations }, { data: collections }] = await Promise.all([
     supabase
       .from('event_shirt_inventory')
       .select('size, initial_qty, claimed_qty')
@@ -85,6 +87,12 @@ export default async function OrganizerEventRepcPage({
       .from('registrations')
       .select('id, checked_in, runner_id')
       .eq('event_id', id),
+    supabase
+      .from('repc_collections')
+      .select(COLLECTION_LOG_COLUMNS)
+      .eq('event_id', id)
+      .order('collected_at', { ascending: false })
+      .limit(200),
   ])
 
   // Re-attach runner data via the organizer-safe view (raw
@@ -163,6 +171,7 @@ export default async function OrganizerEventRepcPage({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <ScannerLinksDialog eventId={event.id} eventName={event.name} />
           <Link href={`/organizer/events/${event.id}/registrations`}>
             <Button variant="outline">
               <Users className="mr-2 h-4 w-4" />
@@ -281,6 +290,18 @@ export default async function OrganizerEventRepcPage({
           </Card>
         </div>
       </div>
+
+      <Card className="border-border">
+        <CardHeader>
+          <CardTitle>Collection log</CardTitle>
+          <CardDescription>
+            Who collected each race kit, and which staff member or scanner link handed it over. Latest 200.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CollectionLog rows={(collections ?? []) as CollectionLogRow[]} />
+        </CardContent>
+      </Card>
     </div>
   )
 }

@@ -5,17 +5,25 @@ import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { cancelMerchCheckout, resumeMerchCheckout } from '@/components/merch/store-actions'
+import {
+  cancelMerchCheckout,
+  resumeLegacyMerchOrder,
+  resumeMerchCheckout,
+} from '@/components/merch/store-actions'
 import { ReservationCountdown, useReservationTimer } from './reservation-countdown'
 import { Notice } from './store-ui'
 
+/**
+ * Pay or cancel something still awaiting payment: a 098 checkout (one payment
+ * for every organizer order in it), or a single order created before 098.
+ */
 export function PendingOrderActions({
-  orderId,
-  eventId,
+  kind,
+  id,
   expiresAt,
 }: {
-  orderId: string
-  eventId: string
+  kind: 'checkout' | 'order'
+  id: string
   expiresAt: string | null
 }) {
   const router = useRouter()
@@ -24,13 +32,14 @@ export function PendingOrderActions({
   const { expired } = useReservationTimer(expiresAt)
 
   // HitPay can return the runner before the webhook confirms payment, and
-  // the order page read the status once server-side. While the order is
-  // still pending, keep watching the authoritative merch_orders row and
-  // re-render when it leaves pending (same pattern as the runner payment
-  // page). The status is never flipped locally, and the watch is capped
-  // at 10 tries × 3 s so it never polls forever.
+  // the page read the status once server-side. While it is still pending,
+  // keep watching the authoritative row and re-render when it leaves
+  // pending (same pattern as the runner payment page). The status is never
+  // flipped locally, and the watch is capped at 10 tries × 3 s so it never
+  // polls forever.
   useEffect(() => {
     const supabase = createClient()
+    const table = kind === 'checkout' ? 'merch_checkouts' : 'merch_orders'
     let attempts = 0
     let inFlight = false
 
@@ -42,13 +51,9 @@ export function PendingOrderActions({
       }
       attempts += 1
       inFlight = true
-      const { data: order } = await supabase
-        .from('merch_orders')
-        .select('status')
-        .eq('id', orderId)
-        .maybeSingle()
+      const { data: row } = await supabase.from(table).select('status').eq('id', id).maybeSingle()
       inFlight = false
-      const next = (order as { status?: string } | null)?.status
+      const next = (row as { status?: string } | null)?.status
       if (next && next !== 'pending') {
         window.clearInterval(poll)
         router.refresh()
@@ -56,12 +61,12 @@ export function PendingOrderActions({
     }, 3000)
 
     return () => window.clearInterval(poll)
-  }, [orderId, router])
+  }, [kind, id, router])
 
   function cancel() {
     setError(null)
     startTransition(async () => {
-      const result = await cancelMerchCheckout(orderId)
+      const result = await cancelMerchCheckout(id)
       if (!result.ok) setError(result.error)
       router.refresh()
     })
@@ -71,7 +76,7 @@ export function PendingOrderActions({
     return (
       <Notice tone="error" icon={TimerOff}>
         The reservation expired and the items were released.{' '}
-        <Link href={`/runner/events/${eventId}/merch`} className="font-medium underline underline-offset-2">
+        <Link href="/runner/merch" className="font-medium underline underline-offset-2">
           Check out again
         </Link>
         .
@@ -82,7 +87,7 @@ export function PendingOrderActions({
   function resume() {
     setError(null)
     startTransition(async () => {
-      const result = await resumeMerchCheckout(orderId)
+      const result = kind === 'checkout' ? await resumeMerchCheckout(id) : await resumeLegacyMerchOrder(id)
       if (!result.ok) {
         setError(result.error)
         return
@@ -119,7 +124,7 @@ export function PendingOrderActions({
         disabled={isPending}
         className="text-[13px] font-medium text-muted-foreground py-2 disabled:opacity-50"
       >
-        {isPending ? 'Cancelling…' : 'Cancel order'}
+        {isPending ? 'Cancelling…' : kind === 'checkout' ? 'Cancel checkout' : 'Cancel order'}
       </button>
     </div>
   )

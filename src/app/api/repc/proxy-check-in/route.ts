@@ -1,21 +1,19 @@
 import { NextResponse } from 'next/server'
-import { fetchDjangoApi } from '@/lib/django'
-import { createClient } from '@/lib/supabase/server'
-import { getUserRole } from '@/lib/auth/requireRole'
 import {
-  REPC_CHECK_IN_RPC,
   normalizeRepcCheckInResult,
   type RepcCheckInResult,
   type RepcCheckInRpcRow,
 } from '@/lib/repc'
-
-type VerifyQrResponse = {
-  valid?: boolean
-  error?: string
-  runner_id?: string
-  event_id?: string
-  bib_number?: string
-}
+import {
+  actorClient,
+  actorEventId,
+  callRepcCheckIn,
+  linkErrorResponse,
+  linkStatusFromRpcError,
+  resolveRepcActor,
+  staffNameFromBody,
+  verifyRepcQr,
+} from '@/lib/repc-server'
 
 type RunnerProfile = {
   full_name: string | null
@@ -25,11 +23,7 @@ type RegistrationWithProfile = {
   id: string
   runner_id: string
   bib_number: string
-  runner_profiles_safe: RunnerProfile[] | null
-}
-
-type ConsentCodeRecord = {
-  id: string
+  runner_profiles_safe: RunnerProfile[] | RunnerProfile | null
 }
 
 function getProfile(registration: RegistrationWithProfile) {
@@ -37,10 +31,7 @@ function getProfile(registration: RegistrationWithProfile) {
   return Array.isArray(profile) ? profile[0] : profile
 }
 
-function toApiResponse(
-  result: RepcCheckInResult,
-  collector: RegistrationWithProfile
-) {
+function toApiResponse(result: RepcCheckInResult, collector: RegistrationWithProfile) {
   const collectorProfile = getProfile(collector)
 
   return {
@@ -64,24 +55,16 @@ function toApiResponse(
   }
 }
 
+// Consent-code proxy pickup (UC07). Collector verification, consent-code use,
+// the collector fields on repc_collections and the audit row all happen inside
+// repc_check_in_core (migration 099), in the check-in transaction.
 export async function POST(request: Request) {
-  const supabase = await createClient()
+  const resolved = await resolveRepcActor(request)
+  if (!resolved.ok) return resolved.response
+  const { actor } = resolved
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    return NextResponse.json({ success: false, valid: false, message: 'Unauthorized' }, { status: 401 })
-  }
-
-  const role = getUserRole(user)
-  if (role !== 'organizer' && role !== 'admin') {
-    return NextResponse.json({ success: false, valid: false, message: 'Forbidden' }, { status: 403 })
-  }
-
-  const body = await request.json()
-  const eventId = typeof body.event_id === 'string' ? body.event_id : ''
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const eventId = actorEventId(actor, typeof body.event_id === 'string' ? body.event_id : '')
   const absentBibNumber = typeof body.absent_bib_number === 'string' ? body.absent_bib_number.trim() : ''
   const consentCode = typeof body.consent_code === 'string' ? body.consent_code.trim().toUpperCase() : ''
   const collectorQrPayload = typeof body.collector_qr_payload === 'string' ? body.collector_qr_payload : ''
@@ -93,50 +76,28 @@ export async function POST(request: Request) {
     )
   }
 
-  let verifiedCollector: VerifyQrResponse
-
-  try {
-    verifiedCollector = await fetchDjangoApi('/ai/qr/verify', {
-      method: 'POST',
-      body: JSON.stringify({ qr_payload: collectorQrPayload }),
-    })
-  } catch {
+  const verifiedCollector = await verifyRepcQr(collectorQrPayload, eventId, {
+    invalid: 'Invalid collector QR code',
+    otherEvent: 'Collector must be registered in the same event',
+    missing: 'Collector QR is missing runner details',
+    down: 'Could not verify collector QR code',
+  })
+  if (!verifiedCollector.ok) {
     return NextResponse.json(
-      { success: false, valid: false, message: 'Could not verify collector QR code' },
-      { status: 502 }
+      { success: false, valid: false, message: verifiedCollector.message },
+      { status: verifiedCollector.status }
     )
   }
 
-  if (!verifiedCollector.valid) {
-    return NextResponse.json({
-      success: false,
-      valid: false,
-      message: verifiedCollector.error || 'Invalid collector QR code',
-    })
-  }
+  // Scanner links read with the service role, always filtered by the token's event.
+  const db = actorClient(actor)
 
-  if (verifiedCollector.event_id !== eventId) {
-    return NextResponse.json({
-      success: false,
-      valid: false,
-      message: 'Collector must be registered in the same event',
-    })
-  }
-
-  if (!verifiedCollector.runner_id || !verifiedCollector.bib_number) {
-    return NextResponse.json({
-      success: false,
-      valid: false,
-      message: 'Collector QR is missing runner details',
-    })
-  }
-
-  const { data: collectorRegistration, error: collectorError } = await supabase
+  const { data: collectorRegistration, error: collectorError } = await db
     .from('registrations')
     .select('id, runner_id, bib_number, runner_profiles_safe(full_name)')
     .eq('event_id', eventId)
-    .eq('runner_id', verifiedCollector.runner_id)
-    .eq('bib_number', verifiedCollector.bib_number)
+    .eq('runner_id', verifiedCollector.runnerId)
+    .eq('bib_number', verifiedCollector.bibNumber)
     .maybeSingle()
 
   if (collectorError) {
@@ -151,7 +112,7 @@ export async function POST(request: Request) {
     })
   }
 
-  let { data: absentRegistration, error: absentError } = await supabase
+  let { data: absentRegistration, error: absentError } = await db
     .from('registrations')
     .select('runner_id, bib_number')
     .eq('event_id', eventId)
@@ -159,7 +120,7 @@ export async function POST(request: Request) {
     .maybeSingle()
 
   if (!absentRegistration && !absentError) {
-    const fallback = await supabase
+    const fallback = await db
       .from('registrations')
       .select('runner_id, bib_number')
       .eq('event_id', eventId)
@@ -190,19 +151,19 @@ export async function POST(request: Request) {
     })
   }
 
-  const collectorProfile = getProfile(collectorRegistration as RegistrationWithProfile)
-  const collectorLabel = `${collectorProfile?.full_name ?? 'Unknown collector'} (BIB ${collectorRegistration.bib_number})`
-
-  const { data, error } = await supabase.rpc(REPC_CHECK_IN_RPC, {
-    p_event_id: eventId,
-    p_runner_id: absentRegistration.runner_id,
-    p_bib_number: absentRegistration.bib_number,
-    p_is_proxy: true,
-    p_consent_code: consentCode,
-    p_collected_by: collectorLabel,
+  const { data, error } = await callRepcCheckIn(actor, {
+    eventId,
+    runnerId: absentRegistration.runner_id,
+    bibNumber: absentRegistration.bib_number,
+    method: 'proxy_consent',
+    consentCode,
+    collectorRegistrationId: collectorRegistration.id,
+    staffName: staffNameFromBody(body),
   })
 
   if (error) {
+    const linkStatus = linkStatusFromRpcError(error)
+    if (linkStatus) return linkErrorResponse(linkStatus)
     console.error('repc proxy check-in RPC error:', {
       message: error.message,
       eventId,
@@ -216,64 +177,6 @@ export async function POST(request: Request) {
     })
   }
 
-  const result = normalizeRepcCheckInResult((data?.[0] ?? null) as RepcCheckInRpcRow | null)
-
-  if (result.success && !result.alreadyCheckedIn) {
-    let consentCodeId: string | null = null
-
-    const { data: consentRecord } = await supabase
-      .from('repc_consent_codes')
-      .select('id')
-      .eq('registration_id', result.registrationId)
-      .eq('code', consentCode)
-      .maybeSingle<ConsentCodeRecord>()
-
-    consentCodeId = consentRecord?.id ?? null
-
-    const now = new Date().toISOString()
-
-    if (result.registrationId) {
-      await supabase
-        .from('repc_collections')
-        .update({
-          collector_registration_id: collectorRegistration.id,
-          collector_runner_id: collectorRegistration.runner_id,
-          collector_bib_number: collectorRegistration.bib_number,
-          collector_name: collectorProfile?.full_name ?? null,
-          collection_method: 'proxy',
-          qr_verified_at: now,
-          staff_email: user.email ?? null,
-          notes: `Proxy collection by ${collectorLabel}`,
-        })
-        .eq('registration_id', result.registrationId)
-    }
-
-    if (consentCodeId) {
-      await supabase
-        .from('repc_consent_codes')
-        .update({
-          used_by_runner_id: collectorRegistration.runner_id,
-          used_by_registration_id: collectorRegistration.id,
-          used_at: now,
-        })
-        .eq('id', consentCodeId)
-    }
-
-    await supabase.from('audit_log').insert({
-      actor_id: user.id,
-      actor_email: user.email,
-      action: 'runner_proxy_check_in',
-      target_id: absentRegistration.runner_id,
-      metadata: {
-        event_id: eventId,
-        bib_number: absentRegistration.bib_number,
-        registration_id: result.registrationId,
-        collector_runner_id: collectorRegistration.runner_id,
-        collector_bib_number: collectorRegistration.bib_number,
-        collector_name: collectorProfile?.full_name ?? null,
-      },
-    })
-  }
-
+  const result = normalizeRepcCheckInResult(((data as RepcCheckInRpcRow[] | null)?.[0] ?? null))
   return NextResponse.json(toApiResponse(result, collectorRegistration as RegistrationWithProfile))
 }

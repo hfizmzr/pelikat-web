@@ -240,7 +240,7 @@ export default async function RunnerEventDetailPage({
                     </Link>
                   )}
                   <Link
-                    href={`/runner/events/${event.id}/merch`}
+                    href={`/runner/merch?event=${event.id}`}
                     className="w-full py-3.5 rounded-xl bg-accent text-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
                   >
                     <ShoppingBag className="size-[18px]" />

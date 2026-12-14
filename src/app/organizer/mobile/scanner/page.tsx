@@ -6,8 +6,17 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { checkInRegistrationByBib } from '@/components/events/actions'
-import type { MerchHandover, RepcCheckInResult } from '@/lib/repc'
+import type { MerchHandover, RepcCheckInResult, RepcPreview, RepresentativeInput } from '@/lib/repc'
 import { MerchHandoverNote } from '@/components/repc/merch-handover-note'
+import { ScanConfirmCard } from '@/components/repc/scan-confirm-card'
+import { RepresentativeForm } from '@/components/repc/representative-form'
+import {
+  confirmSelfCheckIn,
+  previewScan,
+  representativeCheckIn,
+  type RepcCallResult,
+  type RepcScanOutcome,
+} from '@/components/repc/repc-client'
 import { RACE_CONSOLE_STATUSES, malaysiaToday } from '@/lib/event-dates'
 
 type ScanResult = {
@@ -44,26 +53,20 @@ type PendingHandover = {
   merch: MerchHandover
 }
 
-/** /api/repc/check-in response (snake_case), same contract the desktop
- * check-in page uses. */
-type CheckInApiResponse = {
-  success?: boolean
-  message?: string
-  already_checked_in?: boolean
-  runner?: { name?: string; bib?: string; shirt_size?: string | null } | null
-  merch?: MerchHandover | null
+function resultFromOutcome(outcome: RepcScanOutcome): ScanResult {
+  return {
+    success: outcome.success,
+    message: outcome.message,
+    alreadyCheckedIn: outcome.alreadyCheckedIn,
+    runner: outcome.success && outcome.runner
+      ? { name: outcome.runner.name, bib: outcome.runner.bib, shirtSize: outcome.runner.shirtSize }
+      : undefined,
+    merch: outcome.merch ?? null,
+  }
 }
 
-function resultFromApi(data: CheckInApiResponse): ScanResult {
-  return {
-    success: !!data.success,
-    message: data.message || (data.success ? 'Checked in' : 'Invalid QR code'),
-    alreadyCheckedIn: !!data.already_checked_in,
-    runner: data.success && data.runner?.bib
-      ? { name: data.runner.name || 'Unknown', bib: data.runner.bib, shirtSize: data.runner.shirt_size ?? null }
-      : undefined,
-    merch: data.merch ?? null,
-  }
+function resultFromCall(result: RepcCallResult<RepcScanOutcome>): ScanResult {
+  return result.kind === 'ok' ? resultFromOutcome(result.value) : { success: false, message: result.message }
 }
 
 function resultFromRpc(result: RepcCheckInResult): ScanResult {
@@ -117,6 +120,12 @@ export default function OrganizerMobileScannerPage({
   const eventStatus = currentEvent?.status ?? 'loading'
   const [scanCount, setScanCount] = useState(0)
   const [pendingHandovers, setPendingHandovers] = useState<PendingHandover[]>([])
+  // Verify-then-confirm (Track 4): a camera scan only previews the runner;
+  // staff confirm self pickup or switch to a representative.
+  const [pendingPreview, setPendingPreview] = useState<{ preview: RepcPreview; step: 'confirm' | 'representative' } | null>(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [repError, setRepError] = useState<string | null>(null)
+  const previewPendingRef = useRef(false)
 
   const qrRef = useRef<Html5Qrcode | null>(null)
   const busyRef = useRef(false)
@@ -177,9 +186,57 @@ export default function OrganizerMobileScannerPage({
     }
   }, [supabase, requestedEventId])
 
+  // Shared by typed bibs, confirmed scans and representative check-ins.
+  const applyScanResult = useCallback((scanRes: ScanResult, source: 'qr' | 'bib', cleaned: string) => {
+    setScanResult(scanRes)
+
+    // Orders this check-in marked collected: hold them on screen until
+    // staff confirm the hand-over. The repeat scan of a pass still in view
+    // returns no merch (already collected), so it must not wipe them.
+    const collected = scanRes.success && scanRes.merch ? scanRes.merch.collected : []
+    if (collected.length > 0 && scanRes.merch) {
+      handoverPendingRef.current = true
+      const merch = scanRes.merch
+      const key = ++handoverKeyRef.current
+      setPendingHandovers((prev) => [
+        {
+          key,
+          name: scanRes.runner?.name || 'Runner',
+          bib: scanRes.runner?.bib || '',
+          merch: { collected: merch.collected, notPacked: [] },
+        },
+        ...prev,
+      ])
+    }
+
+    if (scanRes.success && !scanRes.alreadyCheckedIn) {
+      vibrate([100, 50, 100])
+      setScanCount((c) => c + 1)
+    } else if (scanRes.alreadyCheckedIn) {
+      vibrate([200])
+    } else {
+      vibrate([500])
+    }
+
+    // A QR payload is a long token: show the runner's bib, never the
+    // token. A failed scan shows why it failed instead of a name.
+    setRecentScans((prev) => [
+      {
+        bib: scanRes.runner?.bib || (source === 'bib' ? cleaned.toUpperCase() : '—'),
+        name: scanRes.runner?.name || scanRes.message,
+        time: new Date(),
+        success: scanRes.success,
+        alreadyCheckedIn: scanRes.alreadyCheckedIn,
+        merchOrders: collected.map((o) => o.orderNumber),
+      },
+      ...prev.slice(0, 9),
+    ])
+  }, [])
+
   // Camera scans carry the runner's signed QR payload: verified server-side
-  // through /api/repc/check-in (never uppercased, it is a token). Typed input
-  // is a bib number: checked in by bib, exactly like the desktop page.
+  // through /api/repc/preview (never uppercased, it is a token), then checked
+  // in once staff confirm who is collecting. Typed input is a bib number:
+  // checked in by bib, exactly like the desktop page.
   const processCheckIn = useCallback(
     async (input: string, source: 'qr' | 'bib') => {
       const cleaned = input.trim()
@@ -202,61 +259,19 @@ export default function OrganizerMobileScannerPage({
       setScanResult(null)
 
       try {
-        let scanRes: ScanResult
         if (source === 'qr') {
-          const res = await fetch('/api/repc/check-in', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ qr_payload: cleaned, event_id: eventId }),
-          })
-          scanRes = resultFromApi(await res.json())
-        } else {
-          scanRes = resultFromRpc(await checkInRegistrationByBib(eventId, cleaned))
+          const preview = await previewScan({ eventId }, cleaned)
+          if (preview.kind === 'ok') {
+            previewPendingRef.current = true
+            setRepError(null)
+            setPendingPreview({ preview: preview.value, step: 'confirm' })
+            vibrate([60])
+          } else {
+            applyScanResult({ success: false, message: preview.message }, source, cleaned)
+          }
+          return
         }
-
-        setScanResult(scanRes)
-
-        // Orders this check-in marked collected: hold them on screen until
-        // staff confirm the hand-over. The repeat scan of a pass still in view
-        // returns no merch (already collected), so it must not wipe them.
-        const collected = scanRes.success && scanRes.merch ? scanRes.merch.collected : []
-        if (collected.length > 0 && scanRes.merch) {
-          handoverPendingRef.current = true
-          const merch = scanRes.merch
-          const key = ++handoverKeyRef.current
-          setPendingHandovers((prev) => [
-            {
-              key,
-              name: scanRes.runner?.name || 'Runner',
-              bib: scanRes.runner?.bib || '',
-              merch: { collected: merch.collected, notPacked: [] },
-            },
-            ...prev,
-          ])
-        }
-
-        if (scanRes.success && !scanRes.alreadyCheckedIn) {
-          vibrate([100, 50, 100])
-          setScanCount((c) => c + 1)
-        } else if (scanRes.alreadyCheckedIn) {
-          vibrate([200])
-        } else {
-          vibrate([500])
-        }
-
-        // A QR payload is a long token: show the runner's bib, never the
-        // token. A failed scan shows why it failed instead of a name.
-        setRecentScans((prev) => [
-          {
-            bib: scanRes.runner?.bib || (source === 'bib' ? cleaned.toUpperCase() : '—'),
-            name: scanRes.runner?.name || scanRes.message,
-            time: new Date(),
-            success: scanRes.success,
-            alreadyCheckedIn: scanRes.alreadyCheckedIn,
-            merchOrders: collected.map((o) => o.orderNumber),
-          },
-          ...prev.slice(0, 9),
-        ])
+        applyScanResult(resultFromRpc(await checkInRegistrationByBib(eventId, cleaned)), source, cleaned)
       } catch {
         setScanResult({ success: false, message: 'Network error. Please try again.' })
         vibrate([500])
@@ -265,7 +280,45 @@ export default function OrganizerMobileScannerPage({
         setProcessingBib(null)
       }
     },
-    [eventId, eventStatus]
+    [eventId, eventStatus, applyScanResult]
+  )
+
+
+  const closePreview = useCallback(() => {
+    previewPendingRef.current = false
+    setPendingPreview(null)
+    setRepError(null)
+  }, [])
+
+  const confirmPreview = useCallback(async (preview: RepcPreview) => {
+    if (!eventId) return
+    setPreviewBusy(true)
+    const scanRes = resultFromCall(await confirmSelfCheckIn({ eventId }, preview.qrPayload))
+    setPreviewBusy(false)
+    closePreview()
+    applyScanResult(scanRes, 'qr', preview.qrPayload)
+  }, [eventId, applyScanResult, closePreview])
+
+  const submitRepresentative = useCallback(
+    async (preview: RepcPreview, input: RepresentativeInput, photos: { face: Blob; ic: Blob }) => {
+      if (!eventId) return
+      setPreviewBusy(true)
+      setRepError(null)
+      const result = await representativeCheckIn({ eventId }, preview.qrPayload, input, photos)
+      setPreviewBusy(false)
+      if (result.kind !== 'ok' || !result.value.success) {
+        // Keep the form (and the photos) so staff can fix and resend.
+        setRepError(result.kind === 'ok' ? result.value.message : result.message)
+        return
+      }
+      closePreview()
+      applyScanResult(
+        resultFromOutcome({ ...result.value, message: `Checked in · collected by ${input.name.trim()}` }),
+        'qr',
+        preview.qrPayload
+      )
+    },
+    [eventId, applyScanResult, closePreview]
   )
 
   // The camera callback is registered once, when the camera starts: route it
@@ -282,7 +335,7 @@ export default function OrganizerMobileScannerPage({
     const last = lastQrRef.current
     // Camera paused while a merch hand-over awaits confirmation; typed bibs
     // (deliberate) still go through.
-    if (busyRef.current || handoverPendingRef.current) return
+    if (busyRef.current || handoverPendingRef.current || previewPendingRef.current) return
     if (last && last.text === decodedText && Date.now() - last.at < QR_REPEAT_COOLDOWN_MS) return
     lastQrRef.current = { text: decodedText, at: Date.now() }
     await processRef.current(decodedText, 'qr')
@@ -451,7 +504,7 @@ export default function OrganizerMobileScannerPage({
                 <div className="bg-card/90 backdrop-blur-md px-3 py-1 rounded-full flex items-center gap-2 shadow-sm">
                   <span className="w-2 h-2 rounded-full bg-primary" />
                   <span className="text-[11px] font-medium text-foreground">
-                    {handoverPending ? 'PAUSED: confirm merch below' : 'SCANNING'}
+                    {pendingPreview ? 'PAUSED: confirm the runner below' : handoverPending ? 'PAUSED: confirm merch below' : 'SCANNING'}
                   </span>
                 </div>
               </div>
@@ -505,6 +558,29 @@ export default function OrganizerMobileScannerPage({
             {processingBib ? '...' : 'Check in'}
           </button>
         </div>
+
+        {/* Scanned runner waiting for staff to confirm who collects (camera paused) */}
+        {pendingPreview?.step === 'confirm' && (
+          <ScanConfirmCard
+            preview={pendingPreview.preview}
+            busy={previewBusy}
+            onConfirm={() => confirmPreview(pendingPreview.preview)}
+            onRepresentative={() => {
+              setRepError(null)
+              setPendingPreview({ preview: pendingPreview.preview, step: 'representative' })
+            }}
+            onCancel={closePreview}
+          />
+        )}
+        {pendingPreview?.step === 'representative' && (
+          <RepresentativeForm
+            preview={pendingPreview.preview}
+            busy={previewBusy}
+            error={repError}
+            onSubmit={(input, photos) => submitRepresentative(pendingPreview.preview, input, photos)}
+            onCancel={() => setPendingPreview({ preview: pendingPreview.preview, step: 'confirm' })}
+          />
+        )}
 
         {/* Merch hand-overs waiting for confirmation (camera paused) */}
         {pendingHandovers.map((h) => (

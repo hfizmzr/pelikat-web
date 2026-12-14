@@ -30,9 +30,16 @@ import {
   triggerPhotoProcessingForPrefix,
 } from '@/components/events/actions'
 import type { PhotoBatch } from '@/lib/photo-batches'
+import { normalizePhotoOwner, type PhotoOwnerInput, type PhotoOwnerType } from '@/lib/photos'
+import { PhotoOwnerFields } from '@/components/events/photo-owner-fields'
 
 interface PhotoUploaderProps {
   eventId: string
+  /**
+   * Owner choices (Track 5). Organizers: their organization or a third
+   * party; admins: Pelikat or a third party. The first is the default.
+   */
+  ownerChoices?: PhotoOwnerType[]
 }
 
 type UploadState = 'idle' | 'uploading' | 'queuing' | 'queued' | 'error'
@@ -73,7 +80,7 @@ function ReprocessConfirm({
   )
 }
 
-export function PhotoUploader({ eventId }: PhotoUploaderProps) {
+export function PhotoUploader({ eventId, ownerChoices = ['organizer', 'third_party'] }: PhotoUploaderProps) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<UploadState>('idle')
@@ -91,10 +98,29 @@ export function PhotoUploader({ eventId }: PhotoUploaderProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [isPending, startTransition] = useTransition()
+  const [owner, setOwner] = useState<PhotoOwnerInput>({ type: ownerChoices[0] })
+  // The owner the last upload was queued with, so a retry of the same
+  // batch keeps it even if the form changed meanwhile.
+  const [batchOwner, setBatchOwner] = useState<PhotoOwnerInput | undefined>(undefined)
+
+  const checkedOwner = (): PhotoOwnerInput | null => {
+    const result = normalizePhotoOwner(owner, { allowPelikat: ownerChoices.includes('pelikat') })
+    if (!result.ok) {
+      setErrorMsg(result.error)
+      return null
+    }
+    return owner
+  }
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return
     const fileArray = Array.from(files)
+    // Validate the owner before anything reaches storage.
+    const uploadOwner = checkedOwner()
+    if (!uploadOwner) {
+      if (inputRef.current) inputRef.current.value = ''
+      return
+    }
     const supabase = createClient()
     const { data: userData, error: userError } = await supabase.auth.getUser()
 
@@ -143,7 +169,8 @@ export function PhotoUploader({ eventId }: PhotoUploaderProps) {
       return
     }
 
-    queueAutoTagging(() => triggerPhotoProcessing(eventId, paths, nextBatchId))
+    setBatchOwner(uploadOwner)
+    queueAutoTagging(() => triggerPhotoProcessing(eventId, paths, nextBatchId, uploadOwner))
   }
 
   // Both entry points only queue the batch; the photo worker tags it in the
@@ -169,7 +196,7 @@ export function PhotoUploader({ eventId }: PhotoUploaderProps) {
   const handleRetryQueue = () => {
     if (!batchId || storagePaths.length === 0) return
 
-    queueAutoTagging(() => triggerPhotoProcessing(eventId, storagePaths, batchId))
+    queueAutoTagging(() => triggerPhotoProcessing(eventId, storagePaths, batchId, batchOwner))
   }
 
   const handleLoadExistingBatches = async () => {
@@ -221,6 +248,11 @@ export function PhotoUploader({ eventId }: PhotoUploaderProps) {
       return
     }
 
+    // Photos already queued keep their owner; this one only applies to
+    // uploads in the folder that were never queued.
+    const prefixOwner = checkedOwner()
+    if (!prefixOwner) return
+
     const nextBatchId = crypto.randomUUID()
     setBatchId(nextBatchId)
     setQueuedBatch(null)
@@ -228,7 +260,9 @@ export function PhotoUploader({ eventId }: PhotoUploaderProps) {
     setUploadedCount(0)
     setTotalCount(0)
 
-    queueAutoTagging(() => triggerPhotoProcessingForPrefix(eventId, selectedExistingPrefix, nextBatchId))
+    queueAutoTagging(() =>
+      triggerPhotoProcessingForPrefix(eventId, selectedExistingPrefix, nextBatchId, prefixOwner)
+    )
   }
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -263,6 +297,12 @@ export function PhotoUploader({ eventId }: PhotoUploaderProps) {
 
   return (
     <div className="space-y-4">
+      {state === 'idle' && (
+        <PhotoOwnerFields choices={ownerChoices} value={owner} onChange={setOwner} />
+      )}
+      {state === 'idle' && !showExistingTools && errorMsg && (
+        <p className="text-sm text-destructive" role="alert">{errorMsg}</p>
+      )}
       {state === 'idle' && (
         <div
           className={`border-2 border-dashed rounded-lg p-10 text-center transition-colors cursor-pointer ${

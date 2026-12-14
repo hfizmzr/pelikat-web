@@ -16,6 +16,8 @@ import {
   type RepcCheckInRpcRow,
 } from '@/lib/repc'
 import { requireAuth } from '@/lib/auth/requireUser'
+import { getUserRole } from '@/lib/auth/requireRole'
+import { normalizePhotoOwner, type PhotoOwnerInput } from '@/lib/photos'
 import { validateThemeConfig } from '@/lib/theme/validate'
 import { cleanupThemeAssets } from '@/lib/theme/assets'
 import { isPlainObject } from '@/lib/theme/utils'
@@ -652,16 +654,19 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * Gate for the Django photo pipeline, which writes photo_tags with the
- * service-role key (RLS bypassed). The caller must own the event; the
- * organizer id comes from the verified session, never from the client.
+ * service-role key (RLS bypassed). The caller must own the event, or be a
+ * Pelikat admin (Track 5: admins upload Pelikat-owned photos for any
+ * event, filed under the event's organizer). The organizer id comes from
+ * the verified session or the event row, never from the client.
  * Returns the only storage folder the caller may process — the same
  * `{uid}/{eventId}` folder the race-photos upload policy allows.
  */
 async function requireEventPhotoOwner(eventId: string, batchId: string) {
   const { supabase, user } = await requireAuth()
-  const organizerId = user.app_metadata?.organizer_id
+  const isAdmin = getUserRole(user) === 'admin'
+  const sessionOrganizerId = user.app_metadata?.organizer_id
 
-  if (typeof organizerId !== 'string' || !organizerId) {
+  if (!isAdmin && (typeof sessionOrganizerId !== 'string' || !sessionOrganizerId)) {
     throw new Error('Only organizers can run AI photo tagging.')
   }
   if (!UUID_RE.test(eventId) || !UUID_RE.test(batchId)) {
@@ -675,11 +680,30 @@ async function requireEventPhotoOwner(eventId: string, batchId: string) {
     .maybeSingle()
 
   if (error) throw new Error(error.message)
-  if (!event || event.organizer_id !== organizerId) {
+  if (!event || !event.organizer_id || (!isAdmin && event.organizer_id !== sessionOrganizerId)) {
     throw new Error('You can only run AI photo tagging for your own events.')
   }
 
-  return { organizerId, userId: user.id, eventFolder: `${user.id}/${eventId}` }
+  return {
+    organizerId: event.organizer_id as string,
+    userId: user.id,
+    isAdmin,
+    eventFolder: `${user.id}/${eventId}`,
+  }
+}
+
+function photoOwnerPayload(owner: PhotoOwnerInput | undefined, isAdmin: boolean) {
+  // Admin uploads default to Pelikat-owned; organizer uploads to their own.
+  const result = normalizePhotoOwner(owner ?? { type: isAdmin ? 'pelikat' : 'organizer' }, {
+    allowPelikat: isAdmin,
+  })
+  if (!result.ok) throw new Error(result.error)
+  return result.owner
+}
+
+function revalidatePhotoPages(eventId: string) {
+  revalidatePath(`/organizer/events/${eventId}/photos`)
+  revalidatePath(`/admin/events/${eventId}/photos`)
 }
 
 /** True when `path` is `folder` itself or sits inside it, with no `..` hops. */
@@ -696,9 +720,11 @@ function isInsideFolder(path: string, folder: string) {
 export async function triggerPhotoProcessing(
   eventId: string,
   storagePaths: string[],
-  batchId = crypto.randomUUID()
+  batchId = crypto.randomUUID(),
+  owner?: PhotoOwnerInput
 ): Promise<PhotoBatch> {
-  const { organizerId, userId, eventFolder } = await requireEventPhotoOwner(eventId, batchId)
+  const { organizerId, userId, isAdmin, eventFolder } = await requireEventPhotoOwner(eventId, batchId)
+  const ownerPayload = photoOwnerPayload(owner, isAdmin)
 
   if (
     !Array.isArray(storagePaths) ||
@@ -716,10 +742,11 @@ export async function triggerPhotoProcessing(
       organizer_id: organizerId,
       created_by: userId,
       storage_paths: storagePaths,
+      owner: ownerPayload,
     }),
   })
 
-  revalidatePath(`/organizer/events/${eventId}/photos`)
+  revalidatePhotoPages(eventId)
   return batch
 }
 
@@ -727,9 +754,13 @@ export async function triggerPhotoProcessing(
 export async function triggerPhotoProcessingForPrefix(
   eventId: string,
   prefix: string,
-  batchId = crypto.randomUUID()
+  batchId = crypto.randomUUID(),
+  owner?: PhotoOwnerInput
 ): Promise<PhotoBatch> {
-  const { organizerId, userId, eventFolder } = await requireEventPhotoOwner(eventId, batchId)
+  const { organizerId, userId, isAdmin, eventFolder } = await requireEventPhotoOwner(eventId, batchId)
+  // Only photos never queued before take this owner: a reprocess keeps
+  // every existing photo's owner (enqueue_photo_batch, migration 100).
+  const ownerPayload = photoOwnerPayload(owner, isAdmin)
 
   if (typeof prefix !== 'string' || !isInsideFolder(prefix, eventFolder)) {
     throw new Error('You can only reprocess uploads for this event.')
@@ -744,10 +775,11 @@ export async function triggerPhotoProcessingForPrefix(
       created_by: userId,
       bucket: 'race-photos',
       prefix,
+      owner: ownerPayload,
     }),
   })
 
-  revalidatePath(`/organizer/events/${eventId}/photos`)
+  revalidatePhotoPages(eventId)
   return batch
 }
 
@@ -836,6 +868,82 @@ export async function confirmReviewPhoto(
     return {
       status: 'error',
       message: error instanceof Error ? error.message : 'Could not confirm this photo.',
+    }
+  }
+}
+
+/**
+ * Add a BIB the detector missed to a photo that is already in this event
+ * (e.g. a second runner the OCR did not read). The new tag is confirmed
+ * straight away since an organizer typed it against a real registration.
+ */
+export async function addManualPhotoTag(
+  _previousState: ReviewPhotoActionState,
+  formData: FormData
+): Promise<ReviewPhotoActionState> {
+  const { supabase } = await requireAuth()
+
+  try {
+    const eventId = getRequiredFormValue(formData, 'eventId')
+    const storagePath = getRequiredFormValue(formData, 'storagePath')
+    const bibNumber = getRequiredFormValue(formData, 'bibNumber')
+
+    // The photo must already have a tag in this event; reuse its organizer
+    // and batch so the new tag stays under the same batch filter.
+    const { data: sibling, error: siblingError } = await supabase
+      .from('photo_tags')
+      .select('organizer_id, batch_id')
+      .eq('event_id', eventId)
+      .eq('storage_path', storagePath)
+      .limit(1)
+      .maybeSingle()
+
+    if (siblingError) {
+      return { status: 'error', message: siblingError.message }
+    }
+    if (!sibling) {
+      return { status: 'error', message: 'Photo not found for this event.' }
+    }
+
+    const registration = await findRegistrationForBib(supabase, eventId, bibNumber)
+
+    if (!registration) {
+      return {
+        status: 'error',
+        message: `No registration found for BIB ${bibNumber} in this event.`,
+      }
+    }
+
+    const { error: insertError } = await supabase.from('photo_tags').insert({
+      event_id: eventId,
+      organizer_id: sibling.organizer_id,
+      batch_id: sibling.batch_id,
+      storage_path: storagePath,
+      bib_number: registration.bib_number,
+      registration_id: registration.id,
+      runner_id: registration.runner_id,
+      status: 'confirmed',
+    })
+
+    if (insertError) {
+      if (insertError.code === '23505') {
+        return {
+          status: 'error',
+          message: `BIB ${registration.bib_number} is already tagged on this photo.`,
+        }
+      }
+      return { status: 'error', message: insertError.message }
+    }
+
+    revalidatePath(`/organizer/events/${eventId}/photos`)
+    return {
+      status: 'success',
+      message: `Added BIB ${registration.bib_number}.`,
+    }
+  } catch (error) {
+    return {
+      status: 'error',
+      message: error instanceof Error ? error.message : 'Could not add this BIB.',
     }
   }
 }
