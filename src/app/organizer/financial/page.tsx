@@ -65,39 +65,65 @@ export default async function OrganizerFinancialPage() {
   } = await supabase.auth.getUser()
   const organizerId = user?.app_metadata?.organizer_id as string | undefined
 
-  const [paymentsRes, batchesRes] = organizerId
-    ? await Promise.all([
-        supabase
-          .from('payments')
-          .select(
-            'id, order_type, amount, gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, settlement_status, status, created_at',
-          )
-          .eq('organizer_id', organizerId)
-          .neq('order_type', 'organizer_subscription')
-          .order('created_at', { ascending: true }),
-        supabase
-          .from('payout_batches')
-          .select(
-            'id, scope_type, event_id, period_closed_at, gross_total, fee_total, net_payout, status, disbursed_at, transfer_reference, notes, created_at, events(name)',
-          )
-          .eq('organizer_id', organizerId)
-          .order('created_at', { ascending: false }),
-      ])
-    : [{ data: [] }, { data: [] }]
+  const PAGE_SIZE = 1000
+  async function fetchAllOrgPages<T>(
+    buildQuery: (from: number, to: number) => PromiseLike<{ data: unknown[] | null }>
+  ): Promise<T[]> {
+    const rows: T[] = []
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data } = await buildQuery(from, from + PAGE_SIZE - 1)
+      const page = Array.isArray(data) ? (data as T[]) : []
+      rows.push(...page)
+      if (page.length < PAGE_SIZE) break
+    }
+    return rows
+  }
 
-  const rawPayments = Array.isArray(paymentsRes?.data)
-    ? (paymentsRes.data as unknown as FinancialPaymentRow[])
-    : []
-  const batches = Array.isArray(batchesRes?.data)
-    ? (batchesRes.data as unknown as PayoutBatchRow[])
-    : []
+  const [rawPayments, batches] = organizerId
+    ? await Promise.all([
+        fetchAllOrgPages<FinancialPaymentRow & { refunded_amount?: number | string | null }>((from, to) =>
+          supabase
+            .from('payments')
+            .select(
+              'id, order_type, amount, gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, refunded_amount, settlement_status, status, created_at',
+            )
+            .eq('organizer_id', organizerId)
+            .neq('order_type', 'organizer_subscription')
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
+        fetchAllOrgPages<PayoutBatchRow>((from, to) =>
+          supabase
+            .from('payout_batches')
+            .select(
+              'id, scope_type, event_id, period_closed_at, gross_total, fee_total, net_payout, status, disbursed_at, transfer_reference, notes, created_at, events(name)',
+            )
+            .eq('organizer_id', organizerId)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to)
+        ),
+      ])
+    : [[], []]
 
   const completedPayments = rawPayments
-    .filter((p) => p.status === 'completed' && p.settlement_status !== 'not_applicable')
+    .filter(
+      (p) =>
+        (p.status === 'completed' || p.status === 'partially_refunded') &&
+        p.settlement_status !== 'not_applicable'
+    )
     .map((p) => {
-      const gross = Number(p.gross_amount ?? p.amount ?? 0)
-      const fee = Number(p.platform_fee_amount ?? 0)
-      const net = Number(p.net_organizer_amount ?? gross - fee)
+      const rawGross = Number(p.gross_amount ?? p.amount ?? 0)
+      const rawFee = Number(p.platform_fee_amount ?? 0)
+      const refunded = p.status === 'partially_refunded' ? Number(p.refunded_amount ?? 0) : 0
+      const gross = p.status === 'partially_refunded' ? Math.max(rawGross - refunded, 0) : rawGross
+      const ratio = p.status === 'partially_refunded' && rawGross > 0 ? gross / rawGross : 1
+      const fee = p.status === 'partially_refunded' ? Number((rawFee * ratio).toFixed(2)) : rawFee
+      const net =
+        p.status === 'partially_refunded'
+          ? Math.max(gross - fee, 0)
+          : Number(p.net_organizer_amount ?? gross - fee)
       const feePct =
         p.fee_pct_applied != null
           ? Number(p.fee_pct_applied)

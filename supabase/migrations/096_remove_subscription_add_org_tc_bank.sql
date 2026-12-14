@@ -17,7 +17,10 @@
 -- ── 1. Unschedule legacy subscription expiry cron job ────────────────────────
 do $$
 begin
-  perform cron.unschedule('deactivate-expired-organizers');
+  if to_regclass('cron.job') is not null
+     and exists (select 1 from cron.job where jobname = 'deactivate-expired-organizers') then
+    perform cron.unschedule('deactivate-expired-organizers');
+  end if;
 exception when others then
   null;
 end $$;

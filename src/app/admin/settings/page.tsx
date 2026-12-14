@@ -76,19 +76,22 @@ export default function AdminSettingsPage() {
   }, [])
 
   const handleSaveCommissions = async () => {
-    const reg = Number(commissions.registration)
-    const merch = Number(commissions.merch)
-    const photo = Number(commissions.photo)
-    for (const [label, val] of [
-      ['Registration', reg],
-      ['Merch', merch],
-      ['Org-owned photo', photo],
-    ] as const) {
+    const entries = [
+      ['Registration', commissions.registration],
+      ['Merch', commissions.merch],
+      ['Org-owned photo', commissions.photo],
+    ] as const
+    const parsed: number[] = []
+    for (const [label, raw] of entries) {
+      const trimmed = raw.trim()
+      const val = trimmed === '' ? Number.NaN : Number(trimmed)
       if (!Number.isFinite(val) || val < 0 || val > 100) {
         toast.error(`${label} commission must be between 0% and 100%`)
         return
       }
+      parsed.push(val)
     }
+    const [reg, merch, photo] = parsed
 
     setSavingCommissions(true)
     try {

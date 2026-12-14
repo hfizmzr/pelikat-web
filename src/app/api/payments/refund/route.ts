@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   const { data: payment } = await supabase
     .from('payments')
-    .select('id, organizer_id')
+    .select('id, organizer_id, settlement_status')
     .eq('provider_request_id', input.provider_request_id)
     .eq('organizer_id', organizerId)
     .maybeSingle()
@@ -52,6 +52,13 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: 'Payment not found for this organizer' },
       { status: 403 }
+    )
+  }
+
+  if (payment.settlement_status === 'queued' || payment.settlement_status === 'disbursed') {
+    return NextResponse.json(
+      { error: 'Cannot refund a payment that is already queued or disbursed in a payout batch' },
+      { status: 409 }
     )
   }
 
