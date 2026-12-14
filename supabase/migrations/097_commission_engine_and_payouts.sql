@@ -613,7 +613,7 @@ begin
         coalesce(p.organizer_id, e.organizer_id) as organizer_id,
         'event_registration'::text as scope_type,
         e.id as event_id,
-        coalesce(e.reg_close, e.updated_at, now()) as period_closed_at,
+        coalesce(e.reg_close, now()) as period_closed_at,
         coalesce(p.gross_amount, p.amount) as gross_amount,
         coalesce(p.platform_fee_amount, 0.00) as fee_amount,
         coalesce(p.net_organizer_amount, p.amount - coalesce(p.platform_fee_amount, 0.00)) as net_amount

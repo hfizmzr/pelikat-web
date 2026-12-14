@@ -21,8 +21,6 @@ begin
      and exists (select 1 from cron.job where jobname = 'deactivate-expired-organizers') then
     perform cron.unschedule('deactivate-expired-organizers');
   end if;
-exception when others then
-  null;
 end $$;
 
 -- ── 2. Add T&C & payout bank columns to organizers ───────────────────────────

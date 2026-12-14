@@ -67,19 +67,25 @@ export default async function OrganizerFinancialPage() {
 
   const PAGE_SIZE = 1000
   async function fetchAllOrgPages<T>(
-    buildQuery: (from: number, to: number) => PromiseLike<{ data: unknown[] | null }>
-  ): Promise<T[]> {
+    buildQuery: (
+      from: number,
+      to: number
+    ) => PromiseLike<{ data: unknown[] | null; error?: { message: string } | null }>
+  ): Promise<{ rows: T[]; error: string | null }> {
     const rows: T[] = []
     for (let from = 0; ; from += PAGE_SIZE) {
-      const { data } = await buildQuery(from, from + PAGE_SIZE - 1)
+      const { data, error } = await buildQuery(from, from + PAGE_SIZE - 1)
+      if (error) {
+        return { rows: [], error: error.message }
+      }
       const page = Array.isArray(data) ? (data as T[]) : []
       rows.push(...page)
       if (page.length < PAGE_SIZE) break
     }
-    return rows
+    return { rows, error: null }
   }
 
-  const [rawPayments, batches] = organizerId
+  const [paymentsResult, batchesResult] = organizerId
     ? await Promise.all([
         fetchAllOrgPages<FinancialPaymentRow & { refunded_amount?: number | string | null }>((from, to) =>
           supabase
@@ -105,7 +111,11 @@ export default async function OrganizerFinancialPage() {
             .range(from, to)
         ),
       ])
-    : [[], []]
+    : [{ rows: [], error: null }, { rows: [], error: null }]
+
+  const rawPayments = paymentsResult.rows
+  const batches = batchesResult.rows
+  const loadError = paymentsResult.error || batchesResult.error
 
   const completedPayments = rawPayments
     .filter(
@@ -220,6 +230,11 @@ export default async function OrganizerFinancialPage() {
   return (
     <div className="mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-8">
       <div className="flex flex-col gap-6">
+        {loadError && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            Failed to load complete financial data: {loadError}
+          </div>
+        )}
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <h1 className="text-[28px] leading-9 font-medium text-foreground">Finance</h1>
