@@ -43,6 +43,8 @@ vi.mock('@/lib/supabase/server', () => ({
         in: () => builder,
         order: () => builder,
         range: () => builder,
+        or: () => builder,
+        limit: () => builder,
         single: () => resolveSingle(),
         maybeSingle: () => resolveSingle(),
         then: (res: (v: unknown) => void, rej: (v: unknown) => void) =>

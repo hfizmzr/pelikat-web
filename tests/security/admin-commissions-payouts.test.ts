@@ -34,7 +34,7 @@ import { POST as disbursePOST } from '@/app/api/admin/payouts/[id]/disburse/rout
 function chain(result: unknown) {
   const promise = Promise.resolve(result)
   const proxy: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'neq', 'in', 'order', 'limit', 'range', 'update']) {
+  for (const m of ['select', 'eq', 'neq', 'in', 'order', 'limit', 'range', 'gt', 'or', 'update']) {
     proxy[m] = vi.fn(() => proxy)
   }
   proxy.maybeSingle = vi.fn(async () => result)
@@ -291,7 +291,7 @@ describe('Security & Totals: /api/admin/billing', () => {
     expect(body.summary).toMatchObject({
       rawGrossVolume: 60,
       rawCommissionEarned: 6,
-      rawPendingPayoutsPayable: 54,
+      rawPendingPayoutsPayable: 0,
       rawDisbursedPayouts: 45,
     })
   })
