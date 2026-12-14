@@ -59,37 +59,50 @@ function serializeBatch(row: BatchRow) {
 }
 
 async function fetchBatches(options: { status?: string | null; batchIds?: string[] }) {
-  let query = supabaseAdmin
-    .from('payout_batches')
-    .select(`
-      id,
-      organizer_id,
-      scope_type,
-      event_id,
-      period_closed_at,
-      gross_total,
-      fee_total,
-      net_payout,
-      status,
-      disbursed_at,
-      disbursed_by,
-      transfer_reference,
-      notes,
-      created_at,
-      organizers:organizer_id (*),
-      events:event_id (id, name),
-      payout_items (id)
-    `)
-    .order('created_at', { ascending: false })
+  const PAGE_SIZE = 1000
+  const allRows: BatchRow[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    let query = supabaseAdmin
+      .from('payout_batches')
+      .select(`
+        id,
+        organizer_id,
+        scope_type,
+        event_id,
+        period_closed_at,
+        gross_total,
+        fee_total,
+        net_payout,
+        status,
+        disbursed_at,
+        disbursed_by,
+        transfer_reference,
+        notes,
+        created_at,
+        organizers:organizer_id (*),
+        events:event_id (id, name),
+        payout_items (id)
+      `)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
 
-  if (options.status && options.status !== 'all') {
-    query = query.eq('status', options.status)
-  }
-  if (options.batchIds && options.batchIds.length > 0) {
-    query = query.in('id', options.batchIds)
+    if (options.status && options.status !== 'all') {
+      query = query.eq('status', options.status)
+    }
+    if (options.batchIds && options.batchIds.length > 0) {
+      query = query.in('id', options.batchIds)
+    }
+
+    const { data, error } = await query.range(from, from + PAGE_SIZE - 1)
+    if (error) {
+      return { data: null, error }
+    }
+    const page = (data ?? []) as unknown as BatchRow[]
+    allRows.push(...page)
+    if (page.length < PAGE_SIZE) break
   }
 
-  return query
+  return { data: allRows, error: null }
 }
 
 function buildPayoutCsvResponse(rows: BatchRow[]) {
@@ -210,7 +223,12 @@ export async function POST(request: Request) {
 
   const { data: hydrated, error: hydrateError } = await fetchBatches({ batchIds: createdIds })
   if (hydrateError) {
-    return NextResponse.json({ success: false, error: hydrateError.message }, { status: 500 })
+    return NextResponse.json({
+      success: true,
+      createdCount: createdIds.length,
+      batches: [],
+      hydrateWarning: hydrateError.message,
+    })
   }
 
   return NextResponse.json({

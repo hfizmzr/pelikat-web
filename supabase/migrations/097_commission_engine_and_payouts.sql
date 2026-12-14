@@ -66,15 +66,19 @@ begin
       if new.platform_fee_pct is not null then
         raise exception 'Only platform admins can set commission rates';
       end if;
-      if TG_TABLE_NAME = 'events' and new.photo_fee_pct is not null then
-        raise exception 'Only platform admins can set photo commission rates';
+      if TG_TABLE_NAME = 'events' then
+        if new.photo_fee_pct is not null then
+          raise exception 'Only platform admins can set photo commission rates';
+        end if;
       end if;
     elsif TG_OP = 'UPDATE' then
       if new.platform_fee_pct is distinct from old.platform_fee_pct then
         raise exception 'Only platform admins can modify commission rates';
       end if;
-      if TG_TABLE_NAME = 'events' and new.photo_fee_pct is distinct from old.photo_fee_pct then
-        raise exception 'Only platform admins can modify photo commission rates';
+      if TG_TABLE_NAME = 'events' then
+        if new.photo_fee_pct is distinct from old.photo_fee_pct then
+          raise exception 'Only platform admins can modify photo commission rates';
+        end if;
       end if;
     end if;
   end if;
@@ -163,23 +167,71 @@ begin
   v_reg_default := coalesce(v_reg_default, 5.00);
   v_merch_default := coalesce(v_merch_default, 5.00);
 
+  with ranked_reg_payments as (
+    select
+      p.id,
+      (
+        exists (
+          select 1
+          from public.audit_log al
+          where al.action = 'payment_duplicate_detected'
+            and al.metadata->>'provider_request_id' = p.provider_request_id
+        )
+        or (
+          p.status = 'completed'
+          and p.registration_id is not null
+          and row_number() over (
+            partition by p.registration_id, (p.status = 'completed')
+            order by p.created_at asc, p.id asc
+          ) > 1
+        )
+      ) as is_duplicate
+    from public.payments p
+    where p.order_type = 'registration'
+      and p.status in ('completed', 'refunded', 'partially_refunded')
+      and p.gross_amount is null
+  )
   update public.payments p
   set gross_amount = p.amount,
-      fee_pct_applied = v_reg_default,
-      platform_fee_amount = round(p.amount * v_reg_default / 100.0, 2),
-      net_organizer_amount = p.amount - round(p.amount * v_reg_default / 100.0, 2)
-  where p.order_type = 'registration'
-    and p.status in ('completed', 'refunded', 'partially_refunded')
-    and p.gross_amount is null;
+      fee_pct_applied = case when not r.is_duplicate then v_reg_default else 0.00 end,
+      platform_fee_amount = case when not r.is_duplicate then round(p.amount * v_reg_default / 100.0, 2) else 0.00 end,
+      net_organizer_amount = case when not r.is_duplicate then p.amount - round(p.amount * v_reg_default / 100.0, 2) else 0.00 end,
+      settlement_status = case when not r.is_duplicate then p.settlement_status else 'not_applicable' end
+  from ranked_reg_payments r
+  where p.id = r.id;
 
+  with ranked_merch_payments as (
+    select
+      p.id,
+      (
+        exists (
+          select 1
+          from public.audit_log al
+          where al.action = 'payment_duplicate_detected'
+            and al.metadata->>'provider_request_id' = p.provider_request_id
+        )
+        or (
+          p.status = 'completed'
+          and p.merch_order_id is not null
+          and row_number() over (
+            partition by p.merch_order_id, (p.status = 'completed')
+            order by p.created_at asc, p.id asc
+          ) > 1
+        )
+      ) as is_duplicate
+    from public.payments p
+    where p.order_type = 'merch'
+      and p.status in ('completed', 'refunded', 'partially_refunded')
+      and p.gross_amount is null
+  )
   update public.payments p
   set gross_amount = p.amount,
-      fee_pct_applied = v_merch_default,
-      platform_fee_amount = round(p.amount * v_merch_default / 100.0, 2),
-      net_organizer_amount = p.amount - round(p.amount * v_merch_default / 100.0, 2)
-  where p.order_type = 'merch'
-    and p.status in ('completed', 'refunded', 'partially_refunded')
-    and p.gross_amount is null;
+      fee_pct_applied = case when not r.is_duplicate then v_merch_default else 0.00 end,
+      platform_fee_amount = case when not r.is_duplicate then round(p.amount * v_merch_default / 100.0, 2) else 0.00 end,
+      net_organizer_amount = case when not r.is_duplicate then p.amount - round(p.amount * v_merch_default / 100.0, 2) else 0.00 end,
+      settlement_status = case when not r.is_duplicate then p.settlement_status else 'not_applicable' end
+  from ranked_merch_payments r
+  where p.id = r.id;
 end $$;
 
 -- Enforce snapshot immutability once a payment is confirmed.
@@ -561,7 +613,7 @@ begin
         coalesce(p.organizer_id, e.organizer_id) as organizer_id,
         'event_registration'::text as scope_type,
         e.id as event_id,
-        e.reg_close as period_closed_at,
+        coalesce(e.reg_close, now()) as period_closed_at,
         coalesce(p.gross_amount, p.amount) as gross_amount,
         coalesce(p.platform_fee_amount, 0.00) as fee_amount,
         coalesce(p.net_organizer_amount, p.amount - coalesce(p.platform_fee_amount, 0.00)) as net_amount
@@ -571,8 +623,10 @@ begin
       where p.order_type = 'registration'
         and p.status = 'completed'
         and p.settlement_status = 'unsettled'
-        and e.reg_close is not null
-        and e.reg_close < now()
+        and (
+          e.status = 'closed'
+          or (e.reg_close is not null and e.reg_close < now())
+        )
         and not exists (
           select 1 from public.payout_items pi where pi.payment_id = p.id
         )
@@ -689,9 +743,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_batch public.payout_batches;
-  v_ref   text := nullif(trim(coalesce(p_transfer_ref, '')), '');
-  v_notes text := nullif(trim(coalesce(p_notes, '')), '');
+  v_batch       public.payout_batches;
+  v_ref         text := nullif(trim(coalesce(p_transfer_ref, '')), '');
+  v_notes       text := nullif(trim(coalesce(p_notes, '')), '');
+  v_actor_email text;
+  v_actor_name  text;
 begin
   if v_ref is null then
     raise exception 'Transfer reference is required';
@@ -717,6 +773,16 @@ begin
     raise exception 'Payout batch in status % cannot be disbursed', v_batch.status;
   end if;
 
+  if exists (
+    select 1
+    from public.payout_items pi
+    join public.payments p on p.id = pi.payment_id
+    where pi.payout_batch_id = p_batch_id
+      and (p.status <> 'completed' or coalesce(p.refunded_amount, 0) > 0)
+  ) then
+    raise exception 'Cannot disburse batch containing refunded or non-completed payments';
+  end if;
+
   update public.payout_batches
   set status = 'disbursed',
       disbursed_at = now(),
@@ -733,6 +799,30 @@ begin
   from public.payout_items pi
   where pi.payout_batch_id = p_batch_id
     and pi.payment_id = p.id;
+
+  if p_disbursed_by is not null then
+    select email, coalesce(raw_user_meta_data->>'full_name', raw_user_meta_data->>'name', email)
+    into v_actor_email, v_actor_name
+    from auth.users
+    where id = p_disbursed_by;
+  end if;
+
+  insert into public.audit_log (actor_id, actor_email, actor_name, action, target_id, metadata)
+  values (
+    p_disbursed_by,
+    coalesce(v_actor_email, 'system@pelikat.com'),
+    coalesce(v_actor_name, 'System'),
+    'payout_batch_disbursed',
+    p_batch_id,
+    jsonb_build_object(
+      'organizer_id', v_batch.organizer_id,
+      'scope_type', v_batch.scope_type,
+      'event_id', v_batch.event_id,
+      'net_payout', v_batch.net_payout,
+      'transfer_reference', v_batch.transfer_reference,
+      'notes', v_batch.notes
+    )
+  );
 
   return v_batch;
 end;

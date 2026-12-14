@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/service-role'
-import { logAudit } from '@/lib/audit'
 import { formatMYR, isValidUuid, requireAdmin } from '@/lib/admin/commissions'
 
 const RESEND_API_URL = 'https://api.resend.com/emails'
@@ -22,7 +21,6 @@ async function sendPayoutStatementEmail(params: {
   feeTotal: number
   netPayout: number
   transferReference: string
-  notes: string | null
 }): Promise<'sent' | 'skipped' | 'failed'> {
   const resendKey = process.env.RESEND_API_KEY
   if (!resendKey || process.env.EMAILS_DISABLED === 'true' || !params.to) {
@@ -42,7 +40,6 @@ async function sendPayoutStatementEmail(params: {
     <p><strong>Pelikat Commission:</strong> -${escapeHtml(formatMYR(params.feeTotal))}</p>
     <p><strong>Net Payout:</strong> ${escapeHtml(formatMYR(params.netPayout))}</p>
     <p><strong>Transfer Reference:</strong> ${escapeHtml(params.transferReference)}</p>
-    ${params.notes ? `<p><strong>Notes:</strong> ${escapeHtml(params.notes)}</p>` : ''}
   `
 
   try {
@@ -120,15 +117,6 @@ export async function POST(
     return NextResponse.json({ success: false, error: 'Payout batch not found' }, { status: 404 })
   }
 
-  await logAudit(gate.supabase, 'payout_batch_disbursed', batch.id, {
-    organizer_id: batch.organizer_id,
-    scope_type: batch.scope_type,
-    event_id: batch.event_id,
-    net_payout: Number(batch.net_payout),
-    transfer_reference: batch.transfer_reference,
-    notes: batch.notes,
-  })
-
   const { data: org } = await supabaseAdmin
     .from('organizers')
     .select('name, contact_email')
@@ -144,7 +132,6 @@ export async function POST(
     feeTotal: Number(batch.fee_total ?? 0),
     netPayout: Number(batch.net_payout ?? 0),
     transferReference: batch.transfer_reference,
-    notes: batch.notes,
   })
 
   return NextResponse.json({

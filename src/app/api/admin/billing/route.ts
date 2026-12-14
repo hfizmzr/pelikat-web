@@ -39,8 +39,25 @@ export async function GET() {
   const gate = await requireAdmin()
   if (gate.error) return gate.error
 
+  const PAGE_SIZE = 1000
+
+  async function fetchAllPages<T>(
+    buildQuery: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+  ): Promise<{ data: T[]; error: { message: string } | null }> {
+    const rows: T[] = []
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await buildQuery(from, from + PAGE_SIZE - 1)
+      if (error) return { data: [], error }
+      const page = (data ?? []) as T[]
+      rows.push(...page)
+      if (page.length < PAGE_SIZE) break
+    }
+    return { data: rows, error: null }
+  }
+
   const [
     { data: payments, error: paymentsError },
+    { data: allPayments, error: allPaymentsError },
     { count: pendingCount, error: pendingError },
     { data: batches, error: batchesError },
   ] = await Promise.all([
@@ -69,22 +86,35 @@ export async function GET() {
       // parent is left out to avoid counting the payment twice.
       .neq('order_type', 'merch_checkout')
       .order('created_at', { ascending: false })
-      .limit(200),
+      .limit(50),
+    fetchAllPages<PaymentRow & { refunded_amount?: number | string | null }>((from, to) =>
+      supabaseAdmin
+        .from('payments')
+        .select('id, amount, gross_amount, platform_fee_amount, net_organizer_amount, refunded_amount, settlement_status, status')
+        .in('status', ['completed', 'partially_refunded'])
+        .order('id', { ascending: true })
+        .range(from, to)
+    ),
     supabaseAdmin
       .from('payments')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'pending'),
-    supabaseAdmin
-      .from('payout_batches')
-      .select('id, status, net_payout'),
+    fetchAllPages<{ id: string; status: string; net_payout: number | string | null }>((from, to) =>
+      supabaseAdmin
+        .from('payout_batches')
+        .select('id, status, net_payout')
+        .order('id', { ascending: true })
+        .range(from, to)
+    ),
   ])
 
-  if (paymentsError || pendingError || batchesError) {
+  if (paymentsError || allPaymentsError || pendingError || batchesError) {
     return NextResponse.json(
       {
         success: false,
         error:
           paymentsError?.message ||
+          allPaymentsError?.message ||
           pendingError?.message ||
           batchesError?.message ||
           'Failed to load billing summary',
@@ -98,6 +128,27 @@ export async function GET() {
   let rawPendingPayoutsPayable = 0
   let rawDisbursedPayouts = 0
 
+  for (const row of allPayments) {
+    const gross = Number(row.gross_amount ?? row.amount ?? 0)
+    const feeAmount = Number(row.platform_fee_amount ?? 0)
+    const netAmount = Number(row.net_organizer_amount ?? Math.max(gross - feeAmount, 0))
+    const refunded = row.status === 'partially_refunded' ? Number(row.refunded_amount ?? 0) : 0
+    const retainedGross = row.status === 'partially_refunded' ? Math.max(gross - refunded, 0) : gross
+    const ratio = row.status === 'partially_refunded' && gross > 0 ? retainedGross / gross : 1
+    const retainedFee = row.status === 'partially_refunded' ? Number((feeAmount * ratio).toFixed(2)) : feeAmount
+    const retainedNet = row.status === 'partially_refunded' ? Math.max(retainedGross - retainedFee, 0) : netAmount
+
+    rawGrossVolume += retainedGross
+    rawCommissionEarned += retainedFee
+    if (row.settlement_status === 'unsettled' || row.settlement_status === 'queued') {
+      rawPendingPayoutsPayable += retainedNet
+    }
+  }
+
+  rawDisbursedPayouts = batches
+    .filter((b) => b.status === 'disbursed')
+    .reduce((sum, b) => sum + Number(b.net_payout ?? 0), 0)
+
   const ledger = ((payments ?? []) as unknown as PaymentRow[]).map((row) => {
     const gross = Number(row.gross_amount ?? row.amount ?? 0)
     const feePct = Number(row.fee_pct_applied ?? 0)
@@ -107,16 +158,6 @@ export async function GET() {
     const reg = firstRel(row.registrations)
     const regEvent = firstRel(reg?.events)
     const merch = firstRel(row.merch_orders)
-
-    if (row.status === 'completed') {
-      rawGrossVolume += gross
-      rawCommissionEarned += feeAmount
-      if (row.settlement_status === 'unsettled' || row.settlement_status === 'queued') {
-        rawPendingPayoutsPayable += netAmount
-      } else if (row.settlement_status === 'disbursed') {
-        rawDisbursedPayouts += netAmount
-      }
-    }
 
     let description = 'Platform payment'
     if (row.order_type === 'registration') {

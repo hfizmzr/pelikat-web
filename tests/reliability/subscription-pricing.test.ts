@@ -159,7 +159,7 @@ describe('Track 1: Migration 096 schema & RLS invariants', () => {
 
   it('unschedules deactivate-expired-organizers safely', () => {
     expect(migration).toContain("cron.unschedule('deactivate-expired-organizers')")
-    expect(migration).toContain('exception when others then')
+    expect(migration).toContain("to_regclass('cron.job')")
   })
 
   it('adds T&C and bank detail columns to organizers', () => {
