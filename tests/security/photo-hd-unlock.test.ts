@@ -207,12 +207,23 @@ describe('purchase status, resume, cancel and credits', () => {
     expect(await actions.getPhotoPurchaseStatus('nope')).toBe('unknown')
   })
 
-  it('stays pending when Django has no payment yet', async () => {
+  it('stays pending when Django has no payment yet, and keeps cancelled provisional on transient errors', async () => {
     h.rows.photo_purchases = { status: 'pending' }
     h.djangoImpl = () => {
       throw new django.DjangoApiError('Payment not found', null, 404)
     }
     expect(await actions.getPhotoPurchaseStatus(PURCHASE)).toBe('pending')
+
+    h.rows.photo_purchases = { status: 'cancelled' }
+    h.djangoImpl = () => {
+      throw new django.DjangoApiError('Gateway unavailable', null, 502)
+    }
+    expect(await actions.getPhotoPurchaseStatus(PURCHASE)).toBe('pending')
+
+    h.djangoImpl = () => {
+      throw new django.DjangoApiError('Payment not found', null, 404)
+    }
+    expect(await actions.getPhotoPurchaseStatus(PURCHASE)).toBe('cancelled')
   })
 
   it('resumes only pending purchases', async () => {

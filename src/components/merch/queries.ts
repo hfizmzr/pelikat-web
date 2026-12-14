@@ -44,48 +44,88 @@ export function merchScopeValue(scope: MerchScope) {
   return scope.kind === 'event' ? scope.event.id : scope.kind
 }
 
-export async function getMerchHubData(supabase: SupabaseClient, organizerId: string, scope: MerchScope) {
-  let productsQuery = supabase
-    .from('merch_products')
-    .select(
-      'id, event_id, name, description, price, is_active, image_path, low_stock_threshold, platform_fee_pct, order_deadline, fulfillment_mode, delivery_fee, delivery_notes, merch_variants(id, size, color, stock)'
-    )
-    .eq('organizer_id', organizerId)
-  let ordersQuery = supabase
-    .from('merch_orders')
-    .select(
-      'id, order_number, status, total_amount, created_at, ready_at, collected_at, event_id, checkout_id, fulfillment_method, shipping_address, delivery_fee, courier_name, tracking_number, shipped_at, delivered_at, runner_id, events:event_id(name), merch_order_items(quantity, unit_price, merch_variants(size, color, merch_products(name)))'
-    )
-    .eq('organizer_id', organizerId)
-  let salesQuery = supabase
-    .from('merch_product_sales')
-    .select('product_id, name, items_sold, revenue')
-    .eq('organizer_id', organizerId)
+const PAGE_SIZE = 1000
 
-  if (scope.kind === 'event') {
-    productsQuery = productsQuery.eq('event_id', scope.event.id)
-    ordersQuery = ordersQuery.eq('event_id', scope.event.id)
-    salesQuery = salesQuery.eq('event_id', scope.event.id)
-  } else if (scope.kind === 'store') {
-    productsQuery = productsQuery.is('event_id', null)
-    ordersQuery = ordersQuery.is('event_id', null)
-    salesQuery = salesQuery.is('event_id', null)
+async function fetchAllPages<T>(
+  fetchPage: (cursor: T | null) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const rows: T[] = []
+  let cursor: T | null = null
+  for (;;) {
+    const { data, error } = await fetchPage(cursor)
+    if (error) return { data: rows, error }
+    const page = data ?? []
+    rows.push(...page)
+    if (page.length < PAGE_SIZE) return { data: rows, error: null }
+    cursor = page[page.length - 1]
   }
+}
+
+export async function getMerchHubData(supabase: SupabaseClient, organizerId: string, scope: MerchScope) {
+  type ProductRow = MerchProduct & { created_at: string }
 
   const [productsRes, ordersRes, salesRes] = await Promise.all([
-    productsQuery.order('created_at', { ascending: true }),
-    ordersQuery.order('created_at', { ascending: false }),
-    salesQuery,
+    fetchAllPages<ProductRow>((last) => {
+      let q = supabase
+        .from('merch_products')
+        .select(
+          'id, event_id, created_at, name, description, price, is_active, image_path, low_stock_threshold, platform_fee_pct, order_deadline, fulfillment_mode, delivery_fee, delivery_notes, merch_variants(id, size, color, stock)'
+        )
+        .eq('organizer_id', organizerId)
+      if (scope.kind === 'event') q = q.eq('event_id', scope.event.id)
+      else if (scope.kind === 'store') q = q.is('event_id', null)
+      if (last) {
+        q = q.or(`created_at.gt.${last.created_at},and(created_at.eq.${last.created_at},id.gt.${last.id})`)
+      }
+      return q
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(PAGE_SIZE) as unknown as PromiseLike<{ data: ProductRow[] | null; error: { message: string } | null }>
+    }),
+    fetchAllPages<MerchOrder>((last) => {
+      let q = supabase
+        .from('merch_orders')
+        .select(
+          'id, order_number, status, total_amount, created_at, ready_at, collected_at, event_id, checkout_id, fulfillment_method, shipping_address, delivery_fee, courier_name, tracking_number, shipped_at, delivered_at, runner_id, events:event_id(name), merch_order_items(quantity, unit_price, merch_variants(size, color, merch_products(name)))'
+        )
+        .eq('organizer_id', organizerId)
+      if (scope.kind === 'event') q = q.eq('event_id', scope.event.id)
+      else if (scope.kind === 'store') q = q.is('event_id', null)
+      if (last) {
+        q = q.or(`created_at.lt.${last.created_at},and(created_at.eq.${last.created_at},id.lt.${last.id})`)
+      }
+      return q
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(PAGE_SIZE) as unknown as PromiseLike<{ data: MerchOrder[] | null; error: { message: string } | null }>
+    }),
+    fetchAllPages<MerchProductSales>((last) => {
+      let q = supabase
+        .from('merch_product_sales')
+        .select('product_id, name, items_sold, revenue')
+        .eq('organizer_id', organizerId)
+      if (scope.kind === 'event') q = q.eq('event_id', scope.event.id)
+      else if (scope.kind === 'store') q = q.is('event_id', null)
+      if (last) {
+        q = q.gt('product_id', last.product_id)
+      }
+      return q
+        .order('product_id', { ascending: true })
+        .limit(PAGE_SIZE) as unknown as PromiseLike<{
+        data: MerchProductSales[] | null
+        error: { message: string } | null
+      }>
+    }),
   ])
 
-  const products = ((productsRes.data ?? []) as unknown as MerchProduct[]).map((p) => ({
+  const products = productsRes.data.map((p) => ({
     ...p,
     price: Number(p.price),
     delivery_fee: Number(p.delivery_fee ?? 0),
     merch_variants: [...(p.merch_variants ?? [])].sort(compareVariants),
   }))
 
-  const rawOrders = (ordersRes.data ?? []) as unknown as MerchOrder[]
+  const rawOrders = ordersRes.data
   const runnerIds = [...new Set(rawOrders.map((o) => o.runner_id).filter((id): id is string => !!id))]
   const eventIds = [...new Set(rawOrders.map((o) => o.event_id).filter((id): id is string => !!id))]
 

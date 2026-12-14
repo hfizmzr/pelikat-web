@@ -311,7 +311,29 @@ begin
   update public.organizers set is_active = true where id = v_org_a;
 
   -- ── 30-day purge ─────────────────────────────────────────────────────────
+  insert into storage.objects (bucket_id, name) values
+    ('repc-proxy-proofs', v_ev_a || '/' || v_reg2 || '/1765612345678-face.enc'),
+    ('repc-proxy-proofs', v_ev_a || '/' || v_reg2 || '/1765612345678-ic.enc')
+  on conflict (bucket_id, name) do nothing;
+
   update public.events set event_date = current_date - 31 where id = v_ev_a;
+  v_j := public.repc_purge_expired_proofs();
+  select format('%s/%s/%s/%s', representative_name, representative_phone,
+                representative_ic_encrypted is null, proof_purged_at is null)
+    into v_s from public.repc_collections where id = v_coll;
+  v_log := v_log || format(E'\n%s 53a pass1 while storage objects exist: %s  result=%s', case when v_s = 'Ahmad Rep/0137778888/t/t' then 'ok  ' else 'FAIL' end, v_s, v_j);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_org_a_user, 'role', 'authenticated',
+    'app_metadata', json_build_object('organizer_id', v_org_a))::text, true);
+  set local role authenticated;
+  select format('%s/%s', path is null, purged) into v_s from public.repc_proof_path(v_coll, 'ic');
+  reset role;
+  v_log := v_log || format(E'\n%s 53b proof path blocked at 30-day cutoff before deletion: %s', case when v_s = 't/t' then 'ok  ' else 'FAIL' end, v_s);
+
+  delete from storage.objects
+   where bucket_id = 'repc-proxy-proofs'
+     and name in (v_ev_a || '/' || v_reg2 || '/1765612345678-face.enc',
+                  v_ev_a || '/' || v_reg2 || '/1765612345678-ic.enc');
   v_j := public.repc_purge_expired_proofs();
   select format('%s/%s/%s/%s/%s', representative_name, representative_phone, representative_photo_path is null,
                 representative_ic_encrypted is null, proof_purged_at is not null)

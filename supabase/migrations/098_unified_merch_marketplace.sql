@@ -541,6 +541,7 @@ begin
     raise exception 'Your cart has an invalid item';
   end if;
 
+  perform pg_advisory_xact_lock(hashtextextended('merch_checkout:' || v_runner_id::text, 98));
   perform public.merch_release_expired_orders();
 
   -- Drop the runner's earlier unpaid checkouts and return their stock.
@@ -1712,19 +1713,14 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_group     record;
-  v_batch     public.payout_batches;
+  v_group       record;
+  v_batch       public.payout_batches;
+  v_payment_ids uuid[];
+  v_gross       numeric(12,2);
+  v_fee         numeric(12,2);
+  v_net         numeric(12,2);
 begin
   perform pg_advisory_xact_lock(hashtextextended('generate_ready_payouts', 0));
-
-  -- Lock candidate unsettled payments first so concurrent merch cancellation
-  -- cannot race under READ COMMITTED.
-  perform 1
-  from public.payments p
-  where p.status = 'completed'
-    and p.settlement_status = 'unsettled'
-  order by p.id
-  for update;
 
   for v_group in
     with eligible_payments as (
@@ -1799,6 +1795,40 @@ begin
     group by ep.organizer_id, ep.scope_type, ep.event_id
     having count(*) > 0
   loop
+    with locked as (
+      select
+        p.id,
+        coalesce(p.gross_amount, p.amount) as gross_amount,
+        coalesce(p.platform_fee_amount, 0.00) as fee_amount,
+        coalesce(p.net_organizer_amount, p.amount - coalesce(p.platform_fee_amount, 0.00)) as net_amount
+      from public.payments p
+      left join public.merch_orders mo
+        on v_group.scope_type = 'merch_deadline' and mo.id = p.merch_order_id
+      where p.id = any(v_group.payment_ids)
+        and p.status = 'completed'
+        and p.settlement_status = 'unsettled'
+        and (
+          v_group.scope_type <> 'merch_deadline'
+          or mo.status in ('confirmed', 'ready', 'collected', 'shipped', 'delivered')
+        )
+        and not exists (
+          select 1 from public.payout_items pi where pi.payment_id = p.id
+        )
+      order by p.id
+      for update of p
+    )
+    select
+      coalesce(array_agg(l.id order by l.id), '{}'),
+      coalesce(sum(l.gross_amount), 0.00)::numeric(12,2),
+      coalesce(sum(l.fee_amount), 0.00)::numeric(12,2),
+      coalesce(sum(l.net_amount), 0.00)::numeric(12,2)
+    into v_payment_ids, v_gross, v_fee, v_net
+    from locked l;
+
+    if cardinality(v_payment_ids) = 0 then
+      continue;
+    end if;
+
     insert into public.payout_batches (
       organizer_id,
       scope_type,
@@ -1813,9 +1843,9 @@ begin
       v_group.scope_type,
       v_group.event_id,
       v_group.period_closed_at,
-      v_group.gross_total,
-      v_group.fee_total,
-      v_group.net_payout,
+      v_gross,
+      v_fee,
+      v_net,
       'ready'
     )
     returning * into v_batch;
@@ -1834,12 +1864,12 @@ begin
       coalesce(p.platform_fee_amount, 0.00),
       coalesce(p.net_organizer_amount, p.amount - coalesce(p.platform_fee_amount, 0.00))
     from public.payments p
-    where p.id = any(v_group.payment_ids);
+    where p.id = any(v_payment_ids);
 
     update public.payments
     set settlement_status = 'queued',
         updated_at = now()
-    where id = any(v_group.payment_ids);
+    where id = any(v_payment_ids);
 
     return next v_batch;
   end loop;

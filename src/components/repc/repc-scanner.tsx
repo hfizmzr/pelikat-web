@@ -74,6 +74,7 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
   const [collectorQrPayload, setCollectorQrPayload] = useState('')
   const scannerRef = useRef<Html5Qrcode | null>(null)
   const scanBusyRef = useRef(false)
+  const actionBusyRef = useRef(false)
   const scanning = scannerMode !== null
 
   // Unwrap a call: link problems go to the page, errors become a failed result.
@@ -105,7 +106,7 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
 
   const handleScan = useCallback(
     async (qrPayload: string) => {
-      if (scanBusyRef.current) return
+      if (scanBusyRef.current || actionBusyRef.current) return
       scanBusyRef.current = true
       setScanResult(null)
 
@@ -125,18 +126,23 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
         return
       }
 
+      actionBusyRef.current = true
       setBusy(true)
-      const preview = settle(await previewScan(context, qrPayload))
-      setBusy(false)
-      if (preview) {
-        // Stop the camera while staff decide; the next runner restarts it.
-        setScannerMode(null)
-        setStep({ kind: 'confirm', preview })
-        vibrate(60)
+      try {
+        const preview = settle(await previewScan(context, qrPayload))
+        if (preview) {
+          // Stop the camera while staff decide; the next runner restarts it.
+          setScannerMode(null)
+          setStep({ kind: 'confirm', preview })
+          vibrate(60)
+        }
+      } finally {
+        setBusy(false)
+        actionBusyRef.current = false
+        window.setTimeout(() => {
+          scanBusyRef.current = false
+        }, 700)
       }
-      window.setTimeout(() => {
-        scanBusyRef.current = false
-      }, 700)
     },
     [context, scannerMode, settle]
   )
@@ -155,6 +161,11 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
           },
           () => {}
         )
+        .then(() => {
+          if (cancelled) {
+            Promise.resolve().then(() => scanner.stop()).then(() => scanner.clear()).catch(() => {})
+          }
+        })
         .catch(() => {
           if (!cancelled) setCameraError('Could not start camera. Check camera permissions for this site.')
         })
@@ -179,12 +190,18 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
   }
 
   const confirm = async (preview: RepcPreview) => {
+    if (actionBusyRef.current) return
+    actionBusyRef.current = true
     setBusy(true)
-    const outcome = settle(await confirmSelfCheckIn(context, preview.qrPayload))
-    setBusy(false)
-    if (outcome) {
-      record(outcome, 'Self')
-      setStep({ kind: 'idle' })
+    try {
+      const outcome = settle(await confirmSelfCheckIn(context, preview.qrPayload))
+      if (outcome) {
+        record(outcome, 'Self')
+        setStep({ kind: 'idle' })
+      }
+    } finally {
+      setBusy(false)
+      actionBusyRef.current = false
     }
   }
 
@@ -193,31 +210,38 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
     input: Parameters<typeof representativeCheckIn>[2],
     photos: { face: Blob; ic: Blob }
   ) => {
+    if (actionBusyRef.current) return
+    actionBusyRef.current = true
     setBusy(true)
     setRepError(null)
-    const result = await representativeCheckIn(context, preview.qrPayload, input, photos)
-    setBusy(false)
-    if (result.kind === 'link') {
-      onLinkLost?.(result.status, result.message)
-      return
+    try {
+      const result = await representativeCheckIn(context, preview.qrPayload, input, photos)
+      if (result.kind === 'link') {
+        onLinkLost?.(result.status, result.message)
+        return
+      }
+      if (result.kind === 'error') {
+        setRepError(result.message)
+        return
+      }
+      if (!result.value.success) {
+        setRepError(result.value.message)
+        return
+      }
+      record(
+        { ...result.value, message: `Checked in · collected by ${result.value.representativeName ?? input.name.trim()}` },
+        'Representative'
+      )
+      setStep({ kind: 'idle' })
+    } finally {
+      setBusy(false)
+      actionBusyRef.current = false
     }
-    if (result.kind === 'error') {
-      setRepError(result.message)
-      return
-    }
-    if (!result.value.success) {
-      setRepError(result.value.message)
-      return
-    }
-    record(
-      { ...result.value, message: `Checked in · collected by ${result.value.representativeName ?? input.name.trim()}` },
-      'Representative'
-    )
-    setStep({ kind: 'idle' })
   }
 
   const handleManualSearch = async () => {
-    if (!manualSearch || !searchQuery.trim()) return
+    if (actionBusyRef.current || !manualSearch || !searchQuery.trim()) return
+    actionBusyRef.current = true
     setBusy(true)
     setScanResult(null)
     try {
@@ -226,28 +250,34 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
       record({ success: false, message: 'Could not check in this runner', alreadyCheckedIn: false, merch: null })
     } finally {
       setBusy(false)
+      actionBusyRef.current = false
     }
   }
 
   const handleProxyCheckIn = async () => {
-    if (!proxyBib || !proxyCode || !collectorQrPayload) return
+    if (actionBusyRef.current || !proxyBib || !proxyCode || !collectorQrPayload) return
+    actionBusyRef.current = true
     setBusy(true)
     setScanResult(null)
-    const outcome = settle(
-      await consentProxyCheckIn(context, { absentBib: proxyBib, consentCode: proxyCode, collectorQrPayload })
-    )
-    setBusy(false)
-    if (!outcome) return
-    record(
-      outcome.success && outcome.collectorName
-        ? { ...outcome, message: `${outcome.message} · collected by ${outcome.collectorName}` }
-        : outcome,
-      'Consent code'
-    )
-    if (outcome.success) {
-      setProxyBib('')
-      setProxyCode('')
-      setCollectorQrPayload('')
+    try {
+      const outcome = settle(
+        await consentProxyCheckIn(context, { absentBib: proxyBib, consentCode: proxyCode, collectorQrPayload })
+      )
+      if (!outcome) return
+      record(
+        outcome.success && outcome.collectorName
+          ? { ...outcome, message: `${outcome.message} · collected by ${outcome.collectorName}` }
+          : outcome,
+        'Consent code'
+      )
+      if (outcome.success) {
+        setProxyBib('')
+        setProxyCode('')
+        setCollectorQrPayload('')
+      }
+    } finally {
+      setBusy(false)
+      actionBusyRef.current = false
     }
   }
 

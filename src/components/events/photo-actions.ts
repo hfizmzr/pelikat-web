@@ -200,8 +200,13 @@ export async function getPhotoPurchaseStatus(purchaseId: string): Promise<PhotoP
   if (status !== 'pending' && status !== 'cancelled') return status ?? 'unknown'
   try {
     await fetchDjangoApi(`/payments/status?reference_number=${encodeURIComponent(purchaseId)}`)
-  } catch {
-    // No payment yet, or Django unreachable: keep the purchase's own status.
+  } catch (err) {
+    // If the purchase was cancelled locally (e.g., replaced by a newer checkout)
+    // and reconciliation failed for any reason other than a confirmed 404, keep
+    // polling as 'pending' so we never report an unverified non-charge.
+    if (status === 'cancelled' && !(err instanceof DjangoApiError && err.status === 404)) {
+      return 'pending'
+    }
     return status
   }
   return (await read()) ?? 'unknown'

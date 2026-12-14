@@ -71,9 +71,15 @@ export function PhotoPricingPanel({
   loadError?: string | null
 }) {
   const router = useRouter()
+  const [hydrated, setHydrated] = useState(!loadError)
   const [draft, setDraft] = useState<PricingDraft>(() => toDraft(initial))
   const [error, setError] = useState<string | null>(null)
   const [isSaving, startSaving] = useTransition()
+
+  if (!hydrated && !loadError) {
+    setHydrated(true)
+    setDraft(toDraft(initial))
+  }
 
   const update = (next: Partial<PricingDraft>) => {
     setDraft((current) => ({ ...current, ...next }))

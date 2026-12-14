@@ -92,7 +92,7 @@ function makeClient() {
       select: undefined as string | undefined,
       eqs: [] as unknown[][],
       ins: [] as unknown[][],
-      nulls: [] as string[],
+      nulls: [] as unknown[][],
     }
     h.selects.push(q)
     const b: Record<string, unknown> = {
@@ -108,10 +108,13 @@ function makeClient() {
         q.ins.push([col, vals])
         return b
       },
-      is: (col: string) => {
-        q.nulls.push(col)
+      is: (col: string, val: unknown) => {
+        q.nulls.push([col, val])
         return b
       },
+      gt: () => b,
+      or: () => b,
+      limit: () => b,
       order: () => b,
       // plain select chains are awaited directly → { data: rows[] }
       then: (res: (v: unknown) => void, rej: (v: unknown) => void) =>
@@ -815,7 +818,7 @@ describe('FR-41: getMerchHubData — sales summary aggregation', () => {
     await getMerchHubData(makeClient() as never, 'org-1', { kind: 'store' })
     for (const q of scoped()) {
       expect(q.eqs).toEqual([['organizer_id', 'org-1']])
-      expect(q.nulls).toEqual(['event_id'])
+      expect(q.nulls).toEqual([['event_id', null]])
     }
 
     h.selects = []

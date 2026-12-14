@@ -1000,26 +1000,38 @@ declare
   v_org uuid := public.get_my_organizer_id();
   v_admin boolean := coalesce(public.is_admin(), false);
   v_row public.repc_collections;
+  v_event_date date;
+  v_expired boolean;
 begin
   if p_kind not in ('face', 'ic') then
     raise exception 'Unknown proof kind';
   end if;
 
-  select rc.* into v_row from public.repc_collections rc where rc.id = p_collection_id;
+  select rc.*, e.event_date
+  into v_row, v_event_date
+  from public.repc_collections rc
+  join public.events e on e.id = rc.event_id
+  where rc.id = p_collection_id;
   if v_row.id is null or v_row.collection_method <> 'proxy_qr_proof'
      or (not v_admin and (v_org is null or v_row.organizer_id <> v_org)) then
     return;
   end if;
 
-  if v_row.proof_purged_at is null then
-    insert into public.audit_log (actor_id, actor_email, action, target_id, metadata)
-    values (auth.uid(), auth.jwt() ->> 'email', 'repc_proof_viewed', v_row.id,
-            jsonb_build_object('event_id', v_row.event_id, 'registration_id', v_row.registration_id, 'kind', p_kind));
+  v_expired := (v_row.proof_purged_at is not null)
+    or (v_event_date + 30 <= (now() at time zone 'Asia/Kuala_Lumpur')::date);
+
+  if v_expired then
+    return query select v_row.registration_id, null::text, true;
+    return;
   end if;
+
+  insert into public.audit_log (actor_id, actor_email, action, target_id, metadata)
+  values (auth.uid(), auth.jwt() ->> 'email', 'repc_proof_viewed', v_row.id,
+          jsonb_build_object('event_id', v_row.event_id, 'registration_id', v_row.registration_id, 'kind', p_kind));
 
   return query select v_row.registration_id,
     case p_kind when 'face' then v_row.representative_photo_path else v_row.representative_ic_photo_path end,
-    v_row.proof_purged_at is not null;
+    false;
 end;
 $function$;
 

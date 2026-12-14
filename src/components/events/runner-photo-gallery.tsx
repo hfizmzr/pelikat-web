@@ -135,11 +135,12 @@ function PurchaseReturnBanner({ purchaseId, onDone }: { purchaseId: string; onDo
       attempts += 1
       const next = await getPhotoPurchaseStatus(purchaseId).catch(() => 'pending' as const)
       if (cancelled) return
-      if (next === 'paid' || next === 'cancelled' || next === 'unknown') {
+      if (next === 'paid' || next === 'unknown') {
         setStatus(next)
         if (next === 'paid') onDone()
         return
       }
+      setStatus(next)
       if (attempts >= 40) {
         setStatus('timeout')
         return
@@ -161,11 +162,12 @@ function PurchaseReturnBanner({ purchaseId, onDone }: { purchaseId: string; onDo
         : 'border-warning/30 bg-warning/10 text-warning'
   return (
     <div className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-[13px] ${tone}`} role="status">
-      {status === 'pending' && <LoaderCircle className="size-4 animate-spin" />}
+      {(status === 'pending' || status === 'cancelled') && <LoaderCircle className="size-4 animate-spin" />}
       {status === 'paid' && <CheckCircle2 className="size-4" />}
       {status === 'pending' && 'Confirming your payment…'}
       {status === 'paid' && 'Payment received. Your HD photos are unlocked.'}
-      {status === 'cancelled' && 'This purchase was cancelled. Nothing was charged for it.'}
+      {status === 'cancelled' &&
+        'This checkout was cancelled or replaced. Checking payment status — if you were charged, your photos will unlock automatically.'}
       {status === 'unknown' && 'We couldn’t find this purchase.'}
       {status === 'timeout' &&
         'Still waiting for the payment to confirm. Refresh in a minute; if you paid, your photos unlock automatically.'}

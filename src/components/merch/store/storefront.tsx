@@ -272,7 +272,8 @@ function ProductSheetBody({
   onAdd: (variant: MerchVariant, quantity: number) => void
   inCart: (variantId: string) => number
 }) {
-  const disabled = isMerchDeadlinePassed(product.order_deadline)
+  const [deadlineClosed, setDeadlineClosed] = useState(() => isMerchDeadlinePassed(product.order_deadline))
+  const disabled = deadlineClosed || isMerchDeadlinePassed(product.order_deadline)
   const variants = product.merch_variants
   const firstAvailable = variants.find((v) => v.stock > 0) ?? null
   const [variantId, setVariantId] = useState<string | null>(
@@ -388,7 +389,13 @@ function ProductSheetBody({
         <button
           type="button"
           disabled={!canAdd}
-          onClick={() => variant && onAdd(variant, qty)}
+          onClick={() => {
+            if (isMerchDeadlinePassed(product.order_deadline)) {
+              setDeadlineClosed(true)
+              return
+            }
+            if (variant) onAdd(variant, qty)
+          }}
           className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-40 disabled:active:scale-100"
         >
           <ShoppingCart className="size-[18px]" />

@@ -88,6 +88,7 @@ export default async function RunnerGalleryPage({
     credits: gallery?.credits ?? [],
     all_packs: gallery?.all_packs ?? [],
     pending_purchase: gallery?.pending_purchase ?? null,
+    pending_purchases: gallery?.pending_purchases ?? [],
   }
 
   const rawPurchase = Array.isArray(query.purchase) ? query.purchase[0] : query.purchase
@@ -118,7 +119,7 @@ export default async function RunnerGalleryPage({
             Could not load your photos. Please try again.
           </p>
         )}
-        {data.photos.length > 0 || returnedPurchaseId || data.pending_purchase ? (
+        {data.photos.length > 0 || returnedPurchaseId || data.pending_purchase || (data.pending_purchases?.length ?? 0) > 0 ? (
           <RunnerPhotoGallery
             eventId={id}
             bibNumber={registration.bib_number}
