@@ -69,7 +69,8 @@
       "esbuild": "0.28.2",
       "@babel/core@^7": "7.29.7",
       "baseline-browser-mapping@^2": "2.11.27",
-      "sharp@^0.34": "0.35.5"
+      "sharp@^0.34": "0.35.5",
+      "zod@^4": ">=4.6.6"
     }
   },
   "devDependencies": {

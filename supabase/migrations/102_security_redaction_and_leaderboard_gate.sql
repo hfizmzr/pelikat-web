@@ -40,6 +40,17 @@ as $$
   end;
 $$;
 
+-- One-time backfill: scrub historical organizer audit rows written between
+-- migrations 096 and 102 that still carry bank_account_no_encrypted.
+update public.audit_log
+   set old_data = audit.redact_sensitive(old_data),
+       new_data = audit.redact_sensitive(new_data)
+ where metadata->>'table' = 'organizers'
+   and (
+     (old_data is not null and old_data ? 'bank_account_no_encrypted')
+     or (new_data is not null and new_data ? 'bank_account_no_encrypted')
+   );
+
 -- ── 2. public.leaderboard_virtual: enforce results_published gate (FR-68) ───
 -- Stays definer-mode (security_invoker = false) so published leaderboards keep
 -- aggregating across all runners' run_logs/registrations (see migration 069).

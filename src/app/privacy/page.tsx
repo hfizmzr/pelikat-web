@@ -74,13 +74,25 @@ export default function PrivacyPolicyPage() {
         <section className="rounded-2xl border border-border bg-card p-6 space-y-3">
           <h2 className="text-lg font-medium">4. Your rights &amp; account erasure</h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            You may review, update, or erase your personal data at any time. To exercise your right to erasure under
-            PDPA, open{' '}
+            <strong>Runners:</strong> You may review, update, or erase your personal data at any time. To exercise your
+            right to erasure under PDPA, open{' '}
             <Link href="/runner/profile" className="underline text-foreground hover:text-primary">
               Profile → Danger zone → Delete my account
             </Link>
-            . Account erasure anonymizes your name, removes contact and emergency details, wipes encrypted IC data,
-            and scrubs sensitive fields from historical audit log entries.
+            . Self-service account erasure is available to runner accounts only and anonymizes your name, removes
+            contact and emergency details, wipes encrypted IC data, and scrubs sensitive fields from historical audit
+            log entries.
+          </p>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            <strong>Organizers:</strong> To request erasure of your organizer onboarding data, contact Pelikat platform
+            support at{' '}
+            <a
+              href="mailto:admin@pelikat.com?subject=Organizer%20PDPA%20Data%20Erasure%20Request"
+              className="underline text-foreground hover:text-primary"
+            >
+              admin@pelikat.com
+            </a>
+            . Confirmed payment commission snapshots and payout records remain retained for financial auditability.
           </p>
         </section>
       </article>

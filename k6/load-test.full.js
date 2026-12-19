@@ -21,7 +21,7 @@ import { check, sleep } from 'k6';
  *   k6 run k6/load-test.full.js
  *
  * Staging NFR01/NFR08 500-VU run:
- *   K6_VUS=500 \
+ *   K6_MAX_VUS=500 \
  *   K6_SUPABASE_URL=https://<ref>.supabase.co \
  *   K6_SUPABASE_ANON_KEY=<public anon key> \
  *   WEB_BASE_URL=https://staging.example.com \
@@ -34,7 +34,7 @@ import { check, sleep } from 'k6';
  *   K6_PASSWORD          — seeded login password (default: Pelikat-Dev-2026!)
  *   WEB_BASE_URL         — Base URL (default: http://localhost:3000)
  *   K6_EVENT_SLUG        — Public event slug (default: cyberjaya-green-run-8df2ee4b)
- *   K6_VUS               — Max VU count (default: 50; supports up to 500)
+ *   K6_MAX_VUS           — Max VU count (default: 50; supports up to 500)
  *   K6_P95_MS            — p(95) latency threshold in ms (default: 1000)
  *   K6_ERROR_RATE        — Max http_req_failed rate (default: 0.01)
  */
@@ -43,7 +43,7 @@ const SB_URL = (__ENV.K6_SUPABASE_URL || '').replace(/\/+$/, '');
 const APIKEY = __ENV.K6_SUPABASE_ANON_KEY || '';
 const BASE_URL = (__ENV.WEB_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const PUBLIC_SLUG = __ENV.K6_EVENT_SLUG || 'cyberjaya-green-run-8df2ee4b';
-const MAX_VUS = Math.min(Math.max(parseInt(__ENV.K6_VUS, 10) || 50, 1), 500);
+const MAX_VUS = Math.min(Math.max(parseInt(__ENV.K6_MAX_VUS, 10) || 50, 1), 500);
 const P95_MS = parseInt(__ENV.K6_P95_MS, 10) || 1000;
 const ERROR_RATE = __ENV.K6_ERROR_RATE || '0.01';
 
@@ -85,12 +85,18 @@ export function setup() {
 }
 
 export const options = {
-  stages: [
-    // Integer targets only — k6 rejects fractional stage targets.
-    { duration: '15s', target: Math.min(Math.ceil(MAX_VUS * 0.3), 100) },
-    { duration: '30s', target: MAX_VUS },
-    { duration: '10s', target: 0 },
-  ],
+  scenarios: {
+    load: {
+      executor: 'ramping-vus',
+      startVUs: 0,
+      stages: [
+        // Integer targets only — k6 rejects fractional stage targets.
+        { duration: '15s', target: Math.min(Math.ceil(MAX_VUS * 0.3), 100) },
+        { duration: '30s', target: MAX_VUS },
+        { duration: '10s', target: 0 },
+      ],
+    },
+  },
   thresholds: {
     http_req_duration: [`p(95)<${P95_MS}`],
     http_req_failed: [`rate<${ERROR_RATE}`],

@@ -32,15 +32,27 @@ function StatusChip({ status }: { status: string }) {
 export function HealthMonitor() {
   const [loading, setLoading] = useState(true)
   const [health, setHealth] = useState<HealthResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const fetchHealth = async () => {
     setLoading(true)
+    setError(null)
     try {
       const res = await fetch('/api/admin/health')
       if (res.ok) {
         const data = await res.json()
         setHealth(data)
+      } else {
+        setHealth(null)
+        setError(
+          res.status === 401 || res.status === 403
+            ? 'Admin authorization required to check system health.'
+            : 'Unable to fetch health status.'
+        )
       }
+    } catch {
+      setHealth(null)
+      setError('Unable to fetch health status.')
     } finally {
       setLoading(false)
     }
@@ -82,6 +94,8 @@ export function HealthMonitor() {
         <div className="flex items-center justify-center py-6">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
+      ) : error ? (
+        <p role="alert" className="text-[13px] text-destructive py-4 text-center">{error}</p>
       ) : health && Object.entries(health.checks).length > 0 ? (
         <div className="flex flex-col gap-2">
           {Object.entries(health.checks).map(([service, check]) => (

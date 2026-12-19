@@ -539,6 +539,35 @@ begin
               ])
          then 'ok  ' else 'FAIL' end);
 
+  -- 28b: historical organizer audit_log backfill strips bank_account_no_encrypted
+  insert into public.audit_log (action, target_id, old_data, new_data, metadata)
+  values (
+    'UPDATE organizers',
+    v_org_a,
+    jsonb_build_object('bank_account_no_encrypted', 'enc:old-bank', 'name', 'Org Test'),
+    jsonb_build_object('bank_account_no_encrypted', 'enc:new-bank', 'name', 'Org Test'),
+    jsonb_build_object('table', 'organizers', 'operation', 'UPDATE')
+  );
+  update public.audit_log
+     set old_data = audit.redact_sensitive(old_data),
+         new_data = audit.redact_sensitive(new_data)
+   where metadata->>'table' = 'organizers'
+     and target_id = v_org_a
+     and (
+       (old_data is not null and old_data ? 'bank_account_no_encrypted')
+       or (new_data is not null and new_data ? 'bank_account_no_encrypted')
+     );
+  select count(*) into v_n
+    from public.audit_log
+   where metadata->>'table' = 'organizers'
+     and target_id = v_org_a
+     and (
+       (old_data is not null and old_data ? 'bank_account_no_encrypted')
+       or (new_data is not null and new_data ? 'bank_account_no_encrypted')
+     );
+  v_log := v_log || format(E'\n%s 28b organizers historical audit backfill scrubs bank_account_no_encrypted (leaks=%s)',
+    case when v_n = 0 then 'ok  ' else 'FAIL' end, v_n);
+
   -- ── 5. UC03 / FR-08 / NFR13 — audit_log append-only immutability ─────────
   perform set_config('request.jwt.claims',
     json_build_object('sub', v_runner_b_user, 'role', 'authenticated')::text, true);
