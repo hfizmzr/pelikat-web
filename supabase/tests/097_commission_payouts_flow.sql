@@ -281,19 +281,19 @@ begin
 
   -- ── 4. confirm_payment() precedence + percentage-only snapshot ───────────
   insert into public.registrations (runner_id, event_id, category_id, organizer_id, bib_number, payment_status)
-    values (v_runner_1, v_ev_closed, v_cat_default, v_org_a, 'PEND-097-D', 'pending')
+    values (v_runner_1, v_ev_closed, v_cat_default, v_org_a, null, 'pending')
     returning id into v_reg_default;
   insert into public.registrations (runner_id, event_id, category_id, organizer_id, bib_number, payment_status)
-    values (v_runner_1, v_ev_override, v_cat_ev_ovr, v_org_a, 'PEND-097-E', 'pending')
+    values (v_runner_1, v_ev_override, v_cat_ev_ovr, v_org_a, null, 'pending')
     returning id into v_reg_ev_ovr;
   insert into public.registrations (runner_id, event_id, category_id, organizer_id, bib_number, payment_status)
-    values (v_runner_2, v_ev_override, v_cat_ovr, v_org_a, 'PEND-097-C', 'pending')
+    values (v_runner_2, v_ev_override, v_cat_ovr, v_org_a, null, 'pending')
     returning id into v_reg_cat_ovr;
   insert into public.registrations (runner_id, event_id, category_id, organizer_id, bib_number, payment_status)
-    values (v_runner_1, v_ev_open, v_cat_open, v_org_a, 'PEND-097-O', 'pending')
+    values (v_runner_1, v_ev_open, v_cat_open, v_org_a, null, 'pending')
     returning id into v_reg_open;
   insert into public.registrations (runner_id, event_id, category_id, organizer_id, bib_number, payment_status)
-    values (v_runner_1, v_ev_b_closed, v_cat_b, v_org_b, 'PEND-097-B', 'pending')
+    values (v_runner_1, v_ev_b_closed, v_cat_b, v_org_b, null, 'pending')
     returning id into v_reg_b;
 
   insert into public.merch_orders (runner_id, organizer_id, event_id, total_amount, status, payment_method)

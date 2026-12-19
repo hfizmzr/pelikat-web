@@ -687,7 +687,7 @@ begin
     case when v_method = 'proxy_qr_proof' then now() end,
     p_scanner_token_id, p_actor_label
   )
-  on conflict (registration_id) do update set
+  on conflict on constraint repc_collections_registration_id_unique do update set
     organizer_id = excluded.organizer_id,
     collected_by = excluded.collected_by,
     collected_at = excluded.collected_at,
@@ -1007,13 +1007,20 @@ begin
     raise exception 'Unknown proof kind';
   end if;
 
-  select rc.*, e.event_date
-  into v_row, v_event_date
+  select rc.*
+  into v_row
   from public.repc_collections rc
-  join public.events e on e.id = rc.event_id
   where rc.id = p_collection_id;
   if v_row.id is null or v_row.collection_method <> 'proxy_qr_proof'
      or (not v_admin and (v_org is null or v_row.organizer_id <> v_org)) then
+    return;
+  end if;
+
+  select e.event_date
+  into v_event_date
+  from public.events e
+  where e.id = v_row.event_id;
+  if v_event_date is null then
     return;
   end if;
 

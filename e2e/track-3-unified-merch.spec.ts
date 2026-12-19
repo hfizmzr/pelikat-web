@@ -34,15 +34,15 @@ test.describe('Track 3 — Runner unified merch marketplace (FR-69–FR-73)', ()
 
     const fulfillment = page.getByLabel('Get it by')
     await fulfillment.click()
-    await page.getByRole('option', { name: 'Pickup at REPC' }).click()
+    await page.getByRole('option', { name: 'Pickup at REPC', exact: true }).click()
     await page.waitForURL((url) => url.searchParams.get('fulfillment') === 'pickup', { timeout: 15000 })
 
     await fulfillment.click()
-    await page.getByRole('option', { name: 'Delivery' }).click()
+    await page.getByRole('option', { name: 'Delivery', exact: true }).click()
     await page.waitForURL((url) => url.searchParams.get('fulfillment') === 'delivery', { timeout: 15000 })
 
     await fulfillment.click()
-    await page.getByRole('option', { name: 'Pickup or delivery' }).click()
+    await page.getByRole('option', { name: 'Pickup or delivery', exact: true }).click()
     await page.waitForURL((url) => !url.searchParams.has('fulfillment'), { timeout: 15000 })
   })
 

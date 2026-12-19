@@ -83,7 +83,7 @@ test.describe('Track 4 — UC06, UC07 organizer scanner links & collection log',
     // Check duration preset choices without creating a token in the DB.
     await page.getByLabel('Valid for').click()
     for (const preset of ['4 hours', '12 hours', '24 hours', 'Custom']) {
-      await expect(page.getByRole('option', { name: preset })).toBeVisible()
+      await expect(page.getByRole('option', { name: preset, exact: true })).toBeVisible()
     }
     await page.keyboard.press('Escape')
   })

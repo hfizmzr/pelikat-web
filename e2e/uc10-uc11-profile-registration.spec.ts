@@ -103,7 +103,7 @@ test.describe('UC10 runner dashboard & profile (PDPA / PII / IC states)', () => 
     await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible({ timeout: 15000 })
     await expect(page.getByRole('status')).toContainText('Finish your profile to unlock Pelikat.')
     await expect(page.locator('#ic_number')).toBeVisible()
-    await expect(page.getByText('Save your profile before uploading your document.')).toBeVisible()
+    await expect(page.getByText('Save your profile before uploading your document.').first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Save encrypted' })).toBeDisabled()
   })
 })
@@ -129,7 +129,7 @@ test.describe('UC11 explore events listing and registration page states', () => 
 
     await goto(page, '/runner/events?period=upcoming&search=JB%20Ultra')
     await expect(page.getByRole('heading', { name: 'Search results' })).toBeVisible({ timeout: 15000 })
-    await expect(page.getByText('JB Ultra Marathon 2027')).toBeVisible()
+    await expect(page.getByText('JB Ultra Marathon 2027').first()).toBeVisible()
   })
 
   test('already-registered physical event displays BIB, category, and post-registration links', async ({ page }) => {
@@ -137,7 +137,7 @@ test.describe('UC11 explore events listing and registration page states', () => 
     await goto(page, `/runner/events/${KL_NIGHT_RUN_ID}`)
 
     await expect(page.getByRole('heading', { name: 'My registration' })).toBeVisible({ timeout: 15000 })
-    await expect(page.getByText("You're registered")).toBeVisible()
+    await expect(page.getByText("You're registered").first()).toBeVisible()
     await expect(page.getByText('N10-001')).toBeVisible()
     await expect(page.getByText('Payment status')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Event photos' })).toBeVisible()
@@ -149,7 +149,7 @@ test.describe('UC11 explore events listing and registration page states', () => 
     await goto(page, `/runner/events/${VIRTUAL_60K_ID}`)
 
     await expect(page.getByText('Virtual run')).toBeVisible({ timeout: 15000 })
-    await expect(page.getByText("You're registered")).toBeVisible()
+    await expect(page.getByText("You're registered").first()).toBeVisible()
     await expect(page.getByText('Progress', { exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Event leaderboard' })).toBeVisible()
   })
@@ -170,7 +170,7 @@ test.describe('UC11 explore events listing and registration page states', () => 
     await goto(page, `/runner/events/${KL_NIGHT_RUN_ID}`)
 
     await expect(page.getByRole('heading', { name: 'My registration' })).toBeVisible({ timeout: 15000 })
-    await expect(page.getByText('Registration is closed for this event.')).toBeVisible()
+    await expect(page.getByText('Registration is closed for this event.').first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Register now' })).toHaveCount(0)
   })
 })

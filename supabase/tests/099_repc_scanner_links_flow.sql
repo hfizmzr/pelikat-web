@@ -166,7 +166,7 @@ begin
     ('repc-proxy-proofs', v_ev_a || '/' || v_reg2 || '/1765612345678-ic.enc'),
     ('repc-proxy-proofs', v_ev_a2 || '/' || v_reg5 || '/1765612345679-face.enc'),
     ('repc-proxy-proofs', v_ev_a2 || '/' || v_reg5 || '/1765612345679-ic.enc')
-  on conflict (bucket_id, name) do nothing;
+  on conflict do nothing;
 
   v_rep := jsonb_build_object('name', 'Ahmad Rep', 'phone', '013-777 8888',
     'photo_path', v_ev_a || '/' || v_reg2 || '/1765612345678-face.enc',
@@ -314,7 +314,7 @@ begin
   insert into storage.objects (bucket_id, name) values
     ('repc-proxy-proofs', v_ev_a || '/' || v_reg2 || '/1765612345678-face.enc'),
     ('repc-proxy-proofs', v_ev_a || '/' || v_reg2 || '/1765612345678-ic.enc')
-  on conflict (bucket_id, name) do nothing;
+  on conflict do nothing;
 
   update public.events set event_date = current_date - 31 where id = v_ev_a;
   v_j := public.repc_purge_expired_proofs();
@@ -330,10 +330,12 @@ begin
   reset role;
   v_log := v_log || format(E'\n%s 53b proof path blocked at 30-day cutoff before deletion: %s', case when v_s = 't/t' then 'ok  ' else 'FAIL' end, v_s);
 
+  perform set_config('storage.allow_delete_query', 'true', true);
   delete from storage.objects
    where bucket_id = 'repc-proxy-proofs'
      and name in (v_ev_a || '/' || v_reg2 || '/1765612345678-face.enc',
                   v_ev_a || '/' || v_reg2 || '/1765612345678-ic.enc');
+  perform set_config('storage.allow_delete_query', 'false', true);
   v_j := public.repc_purge_expired_proofs();
   select format('%s/%s/%s/%s/%s', representative_name, representative_phone, representative_photo_path is null,
                 representative_ic_encrypted is null, proof_purged_at is not null)

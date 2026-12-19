@@ -1153,7 +1153,7 @@ values
    'S', 'd0e5e000-0000-4000-8000-000000000082', 'd0e5e000-0000-4000-8000-0000000000c1',
    'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000052', 'N10-002', 'Nurul Aisyah binti Zulkifli',
    'd0e5e000-0000-4000-8000-000000000061', 'd0e5e000-0000-4000-8000-000000000051', 'N10-001', 'Adam Faizal bin Harun',
-   'proxy', (current_date - 45)::timestamptz + interval '20 hours', 99, 'klcityrunners@pelikat.test', 'Proxy collection by Adam Faizal bin Harun'),
+   'proxy_consent', (current_date - 45)::timestamptz + interval '20 hours', 99, 'klcityrunners@pelikat.test', 'Proxy collection by Adam Faizal bin Harun'),
   ('d0e5e000-0000-4000-8000-0000000000b9', 'd0e5e000-0000-4000-8000-000000000063', 'd0e5e000-0000-4000-8000-000000000011',
    'd0e5e000-0000-4000-8000-0000000000b1', (current_date - 45)::timestamptz + interval '21 hours', false, null,
    'L', 'd0e5e000-0000-4000-8000-000000000084', 'd0e5e000-0000-4000-8000-0000000000c3',
@@ -1185,7 +1185,7 @@ values
    'L', 'd0e5e000-0000-4000-8000-00000000007c', 'd0e5e000-0000-4000-8000-0000000000c1',
    'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000053', 'PH21-003', 'Tan Wei Ming',
    'd0e5e000-0000-4000-8000-00000000006a', 'd0e5e000-0000-4000-8000-000000000051', 'PH21-001', 'Adam Faizal bin Harun',
-   'proxy', now() - interval '5 hours', 99, 'klcityrunners@pelikat.test', 'Proxy collection by Adam Faizal bin Harun')
+   'proxy_consent', now() - interval '5 hours', 99, 'klcityrunners@pelikat.test', 'Proxy collection by Adam Faizal bin Harun')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════

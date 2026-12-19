@@ -76,7 +76,7 @@ test.describe('UC17 runner notifications & Web Push settings', () => {
     await login(page, RUNNER)
     await goto(page, '/runner/notifications')
 
-    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible({ timeout: 15000 })
     await expect(page.getByRole('link', { name: 'Back' })).toBeVisible()
 
     // PushSettingsCard resolves device/browser support asynchronously.
@@ -126,6 +126,6 @@ test.describe('UC17 organizer broadcast composer (FR-32, non-mutating)', () => {
     await page.getByRole('tab', { name: 'Push' }).click()
     await expect(page.getByText('Race-kit reminder')).toBeVisible()
 
-    await expect(page.getByRole('heading', { name: 'Sent messages' })).toBeVisible()
+    await expect(page.getByText('Sent messages', { exact: true })).toBeVisible()
   })
 })
