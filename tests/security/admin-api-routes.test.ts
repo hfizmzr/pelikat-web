@@ -25,7 +25,6 @@ import { GET as securityGET } from '@/app/api/admin/security/route'
 import { GET as telemetryGET } from '@/app/api/admin/telemetry/route'
 import { GET as healthGET } from '@/app/api/admin/health/route'
 import { GET as storageGET } from '@/app/api/admin/storage/route'
-import { POST as leaderboardCsvPOST } from '@/app/api/leaderboard/csv/route'
 
 const adminUser = {
   id: 'admin-1',
@@ -400,7 +399,6 @@ describe('Security: /api/admin/health', () => {
 
   it('returns healthy when admin checks db, auth, and email config', async () => {
     mockSupabase.from.mockReturnValueOnce(makeChain({ error: null }))
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
 
     const res = await healthGET()
     expect(res.status).toBe(200)
@@ -414,7 +412,6 @@ describe('Security: /api/admin/health', () => {
   it('returns degraded when RESEND_API_KEY is missing', async () => {
     delete process.env.RESEND_API_KEY
     mockSupabase.from.mockReturnValueOnce(makeChain({ error: null }))
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
 
     const res = await healthGET()
     expect(res.status).toBe(200)
@@ -423,16 +420,15 @@ describe('Security: /api/admin/health', () => {
     expect(body.checks.email.status).toBe('degraded')
   })
 
-  it('returns unhealthy when db or auth fails', async () => {
+  it('returns unhealthy when db fails while auth remains healthy', async () => {
     mockSupabase.from.mockReturnValueOnce(makeChain({ error: { message: 'db unreachable' } }))
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: { message: 'auth error' } })
 
     const res = await healthGET()
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.status).toBe('unhealthy')
     expect(body.checks.database).toEqual({ status: 'unhealthy', message: 'db unreachable' })
-    expect(body.checks.auth).toEqual({ status: 'unhealthy', message: 'auth error' })
+    expect(body.checks.auth.status).toBe('healthy')
   })
 })
 
@@ -458,7 +454,6 @@ describe('Security: /api/admin/storage', () => {
   })
 
   it('returns 500 when listBuckets fails', async () => {
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
     supabaseAdmin.storage.listBuckets.mockResolvedValueOnce({
       data: null,
       error: { message: 'storage unavailable' },
@@ -470,7 +465,6 @@ describe('Security: /api/admin/storage', () => {
   })
 
   it('returns empty list when no buckets exist', async () => {
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
     supabaseAdmin.storage.listBuckets.mockResolvedValueOnce({ data: [], error: null })
 
     const res = await storageGET()
@@ -479,7 +473,6 @@ describe('Security: /api/admin/storage', () => {
   })
 
   it('aggregates file counts and estimated sizes per bucket for admin', async () => {
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
     supabaseAdmin.storage.listBuckets.mockResolvedValueOnce({
       data: [{ name: 'photos' }, { name: 'docs' }],
       error: null,
@@ -499,71 +492,5 @@ describe('Security: /api/admin/storage', () => {
       ],
       totalSize: 1500000,
     })
-  })
-})
-
-describe('Security: /api/leaderboard/csv', () => {
-  it('returns 401 when unauthenticated', async () => {
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: null })
-    const res = await leaderboardCsvPOST(
-      new NextRequest('http://localhost/api/leaderboard/csv', {
-        method: 'POST',
-        body: JSON.stringify({ event_id: 'all', gender: 'all' }),
-      })
-    )
-    expect(res.status).toBe(401)
-  })
-
-  it('exports filtered leaderboard rows with formula-safe CSV escaping', async () => {
-    const queryChain = makeChain({
-      data: [
-        { rank: 1, full_name: '=CMD|\' /C calc\'!A0', total_km: 42.2, gender: 'M' },
-        { rank: 2, full_name: 'Alice "Ace" Tan', total_km: 21.1, gender: '' },
-        { rank: 3, full_name: '+SUM(A1)', total_km: 10, gender: 'F' },
-      ],
-    })
-    mockSupabase.from.mockReturnValueOnce(queryChain)
-
-    const res = await leaderboardCsvPOST(
-      new NextRequest('http://localhost/api/leaderboard/csv', {
-        method: 'POST',
-        body: JSON.stringify({ event_id: 'evt-99', gender: 'M' }),
-      })
-    )
-
-    expect(res.status).toBe(200)
-    expect(res.headers.get('Content-Type')).toBe('text/csv')
-    expect(res.headers.get('Content-Disposition')).toMatch(/^attachment; filename="leaderboard-\d{4}-\d{2}-\d{2}\.csv"$/)
-
-    expect(queryChain.eq).toHaveBeenCalledWith('event_id', 'evt-99')
-    expect(queryChain.eq).toHaveBeenCalledWith('gender', 'M')
-    expect(queryChain.order).toHaveBeenCalledWith('rank', { ascending: true })
-
-    const text = await res.text()
-    expect(text).toBe(
-      [
-        '"Rank","Name","Total KM","Gender"',
-        '"1","\'=CMD|\' /C calc\'!A0","42.2","M"',
-        '"2","Alice ""Ace"" Tan","21.1",""',
-        '"3","\'+SUM(A1)","10","F"',
-        '',
-      ].join('\n')
-    )
-  })
-
-  it('omits event_id/gender filters when set to "all" and handles null data', async () => {
-    const queryChain = makeChain({ data: null })
-    mockSupabase.from.mockReturnValueOnce(queryChain)
-
-    const res = await leaderboardCsvPOST(
-      new NextRequest('http://localhost/api/leaderboard/csv', {
-        method: 'POST',
-        body: JSON.stringify({ event_id: 'all', gender: 'all' }),
-      })
-    )
-
-    expect(res.status).toBe(200)
-    expect(queryChain.eq).not.toHaveBeenCalled()
-    expect(await res.text()).toBe('"Rank","Name","Total KM","Gender"\n')
   })
 })

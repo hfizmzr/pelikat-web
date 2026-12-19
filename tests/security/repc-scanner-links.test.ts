@@ -4,6 +4,14 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
+import {
+  REPC_CHECK_IN_RPC,
+  REPC_METHOD_LABEL,
+  normalizeRepcCheckInResult,
+  normalizeRepresentativePhone,
+  scannerLinkState,
+  validateRepresentative,
+} from '@/lib/repc'
 
 const h = vi.hoisted(() => ({
   user: null as Record<string, unknown> | null,
@@ -420,5 +428,77 @@ describe('GET /api/repc/proofs/:collectionId/:kind', () => {
     h.user = { id: 'r', app_metadata: { role: 'runner' } }
     expect((await get()).status).toBe(403)
     expect(h.rpcCalls).toHaveLength(0)
+  })
+})
+
+describe('REPC check-in & representative helpers', () => {
+  it('normalizes REPC check-in RPC results safely and partitions merch handover', () => {
+    expect(REPC_CHECK_IN_RPC).toBe('repc_check_in_with_merch')
+    expect(REPC_METHOD_LABEL.proxy_qr_proof).toBe('Representative')
+
+    expect(normalizeRepcCheckInResult(null)).toEqual({
+      success: false,
+      message: 'Could not complete check-in.',
+      registrationId: null,
+      bibNumber: null,
+      runnerName: null,
+      shirtSize: null,
+      remainingQty: null,
+      alreadyCheckedIn: false,
+      merch: null,
+    })
+
+    const res = normalizeRepcCheckInResult({
+      success: true,
+      message: 'Checked in',
+      registration_id: 'reg-1',
+      bib_number: 'A101',
+      runner_name: 'Aina',
+      shirt_size: 'M',
+      remaining_qty: 9,
+      already_checked_in: false,
+      merch: [
+        { order_number: 'ORD-1', item_count: 2, collected: true },
+        { order_number: 'ORD-2', item_count: 1, collected: false },
+      ],
+    })
+    expect(res.merch).toEqual({
+      collected: [{ orderNumber: 'ORD-1', itemCount: 2 }],
+      notPacked: [{ orderNumber: 'ORD-2', itemCount: 1 }],
+    })
+  })
+
+  it('evaluates scanner link lifecycle with revocation taking precedence over expiry', () => {
+    const now = Date.parse('2026-12-19T12:00:00Z')
+    expect(scannerLinkState({ expires_at: '2026-12-19T11:00:00Z', revoked_at: '2026-12-19T10:00:00Z' }, now)).toBe('revoked')
+    expect(scannerLinkState({ expires_at: '2026-12-19T12:00:00Z', revoked_at: null }, now)).toBe('expired')
+    expect(scannerLinkState({ expires_at: '2026-12-19T13:00:00Z', revoked_at: null }, now)).toBe('active')
+  })
+
+  it('normalizes representative phones and validates required proof fields', () => {
+    expect(normalizeRepresentativePhone('+60 12-345 6789')).toBe('+60123456789')
+    const blob = new Blob(['x'], { type: 'image/jpeg' })
+
+    expect(
+      validateRepresentative({ name: 'A', phone: '+60123456789', icNumber: '' }, { face: blob, ic: blob }),
+    ).toMatch(/full name/i)
+    expect(
+      validateRepresentative({ name: 'Ali Bin Abu', phone: '123', icNumber: '' }, { face: blob, ic: blob }),
+    ).toMatch(/phone number/i)
+    expect(
+      validateRepresentative({ name: 'Ali Bin Abu', phone: '+60123456789', icNumber: '!' }, { face: blob, ic: blob }),
+    ).toMatch(/IC or passport/i)
+    expect(
+      validateRepresentative({ name: 'Ali Bin Abu', phone: '+60123456789', icNumber: '' }, { face: null, ic: blob }),
+    ).toMatch(/face/i)
+    expect(
+      validateRepresentative({ name: 'Ali Bin Abu', phone: '+60123456789', icNumber: '' }, { face: blob, ic: null }),
+    ).toMatch(/IC/i)
+    expect(
+      validateRepresentative(
+        { name: 'Ali Bin Abu', phone: '+60 12-345 6789', icNumber: '900101-14-5555' },
+        { face: blob, ic: blob },
+      ),
+    ).toBeNull()
   })
 })

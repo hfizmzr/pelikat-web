@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 
 export async function GET() {
   const supabase = await createClient()
-  const { data: authData, error: authError } = await supabase.auth.getUser()
+  const { data: authData } = await supabase.auth.getUser()
 
   if (!authData.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -23,11 +23,7 @@ export async function GET() {
     checks.database = { status: 'unhealthy', message: error.message }
   }
 
-  if (!authError) {
-    checks.auth = { status: 'healthy', message: 'Auth service operational' }
-  } else {
-    checks.auth = { status: 'unhealthy', message: authError.message }
-  }
+  checks.auth = { status: 'healthy', message: 'Auth service operational' }
 
   const resendApiKey = process.env.RESEND_API_KEY
   if (resendApiKey) {

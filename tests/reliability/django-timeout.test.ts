@@ -32,6 +32,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 process.env.DJANGO_URL = 'https://django.pelikat.test'
 process.env.INTERNAL_API_KEY = 'test-key'
 
+import { DjangoApiError, getDjangoConfig } from '@/lib/django'
 import { startMerchCheckout } from '@/components/merch/store-actions'
 
 describe('fetchDjangoApi bounded timeout', () => {
@@ -73,5 +74,32 @@ describe('fetchDjangoApi bounded timeout', () => {
 
     expect(result).toMatchObject({ ok: false, checkoutId: 'chk-1' })
     expect(result.error).toBeTruthy()
+  })
+})
+
+describe('DjangoApiError and getDjangoConfig', () => {
+  const prevUrl = process.env.DJANGO_URL
+  const prevKey = process.env.INTERNAL_API_KEY
+
+  afterEach(() => {
+    if (prevUrl === undefined) delete process.env.DJANGO_URL
+    else process.env.DJANGO_URL = prevUrl
+    if (prevKey === undefined) delete process.env.INTERNAL_API_KEY
+    else process.env.INTERNAL_API_KEY = prevKey
+  })
+
+  it('preserves DjangoApiError metadata and fails fast when Django config env vars are missing', () => {
+    const err = new DjangoApiError('bad request', { amount: ['invalid'] }, 400)
+    expect(err.name).toBe('DjangoApiError')
+    expect(err.status).toBe(400)
+    expect(err.errors).toEqual({ amount: ['invalid'] })
+    expect(new DjangoApiError('unknown').status).toBe(0)
+
+    delete process.env.DJANGO_URL
+    expect(() => getDjangoConfig()).toThrow(/INTERNAL_API_KEY \/ DJANGO_URL not configured/)
+
+    process.env.DJANGO_URL = 'http://django-test.local'
+    delete process.env.INTERNAL_API_KEY
+    expect(() => getDjangoConfig()).toThrow(/INTERNAL_API_KEY \/ DJANGO_URL not configured/)
   })
 })

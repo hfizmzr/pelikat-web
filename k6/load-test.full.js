@@ -3,28 +3,29 @@ import httpEnc from 'k6/encoding';
 import { check, sleep } from 'k6';
 
 /**
- * Full UC01–UC17 / NFR01 / NFR08 Load Test: pelikat-web (Next.js) + Supabase
+ * Full Load Test: pelikat-web (Next.js) + Supabase
  *
- * Covers public, authenticated runner, admin health, and read-only Supabase
- * REST surfaces across UC01–UC17:
+ * Covers public, authenticated runner, admin health, REPC scanner-session,
+ * and read-only Supabase REST surfaces across UC01–UC17 and Tracks 1–5:
  *   - Public:  /, /events/<slug>, /organizer/apply (UC01), /api/admin/health (UC03)
  *   - Runner:  /runner, /runner/events, /runner/profile (UC10/11),
  *              /runner/run-log, /runner/badges (UC14),
  *              /runner/leaderboard?event_id=all (UC15), /runner/merch,
  *              /runner/merch/orders (UC16), /runner/notifications (UC17)
- *   - REST:    events, leaderboard_virtual, notifications (read-only)
+ *   - REPC:    /api/repc/scanner-session (missing & invalid x-scanner-token -> 400/401/403)
+ *   - REST:    events, leaderboard_virtual, notifications, merch_products, photo_tags (read-only)
  *
  * Usage:
  *   K6_SUPABASE_URL=https://<ref>.supabase.co \
  *   K6_SUPABASE_ANON_KEY=<public anon key> \
- *   k6 run k6/load-test.uc-full.js
+ *   k6 run k6/load-test.full.js
  *
  * Staging NFR01/NFR08 500-VU run:
  *   K6_VUS=500 \
  *   K6_SUPABASE_URL=https://<ref>.supabase.co \
  *   K6_SUPABASE_ANON_KEY=<public anon key> \
  *   WEB_BASE_URL=https://staging.example.com \
- *   k6 run k6/load-test.uc-full.js
+ *   k6 run k6/load-test.full.js
  *
  * Environment variables:
  *   K6_SUPABASE_URL      — hosted Supabase project URL (required)
@@ -45,6 +46,11 @@ const PUBLIC_SLUG = __ENV.K6_EVENT_SLUG || 'cyberjaya-green-run-8df2ee4b';
 const MAX_VUS = Math.min(Math.max(parseInt(__ENV.K6_VUS, 10) || 50, 1), 500);
 const P95_MS = parseInt(__ENV.K6_P95_MS, 10) || 1000;
 const ERROR_RATE = __ENV.K6_ERROR_RATE || '0.01';
+
+// Matches REPC_SCANNER_TOKEN_HEADER in src/lib/repc.ts.
+const REPC_SCANNER_TOKEN_HEADER = 'x-scanner-token';
+// Well-formed 43-char base64url token that does not exist in the DB.
+const INVALID_SCANNER_TOKEN = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 if (!SB_URL || !APIKEY) {
   throw new Error('Set K6_SUPABASE_URL and K6_SUPABASE_ANON_KEY (public values, not secrets).');
@@ -192,7 +198,28 @@ export default function (data) {
   });
   check(notificationsRes, { 'Runner notifications 200 (authed)': (r) => r.status === 200 });
 
-  // ── Read-only Supabase REST queries (verified against migrations 003/069/077/084) ──
+  // ── REPC scanner-session rejects missing/invalid tokens ──
+  const expectedReject = http.expectedStatuses(400, 401, 403);
+  const noTokenRes = http.get(`${BASE_URL}/api/repc/scanner-session`, {
+    responseCallback: expectedReject,
+    tags: { name: 'repc scanner-session missing token' },
+  });
+  check(noTokenRes, {
+    'REPC scanner-session missing token rejected (400/401/403)': (r) =>
+      r.status === 400 || r.status === 401 || r.status === 403,
+  });
+
+  const badTokenRes = http.get(`${BASE_URL}/api/repc/scanner-session`, {
+    headers: { [REPC_SCANNER_TOKEN_HEADER]: INVALID_SCANNER_TOKEN },
+    responseCallback: expectedReject,
+    tags: { name: 'repc scanner-session invalid token' },
+  });
+  check(badTokenRes, {
+    'REPC scanner-session invalid token rejected (400/401/403)': (r) =>
+      r.status === 400 || r.status === 401 || r.status === 403,
+  });
+
+  // ── Read-only Supabase REST queries ──
   const eventsRestRes = http.get(
     `${SB_URL}/rest/v1/events?select=id,organizer_id,name,event_date,location,status,slug,created_at&status=eq.published&limit=50`,
     { ...restHeaders, tags: { name: 'events rest' } },
@@ -210,6 +237,18 @@ export default function (data) {
     { ...restHeaders, tags: { name: 'notifications rest' } },
   );
   check(notificationsRestRes, { 'notifications REST 200': (r) => r.status === 200 });
+
+  const merchRestRes = http.get(
+    `${SB_URL}/rest/v1/merch_products?select=id,event_id,organizer_id,name,price,is_active,fulfillment_mode,delivery_fee,delivery_notes,order_deadline,platform_fee_pct&is_active=eq.true&limit=50`,
+    { ...restHeaders, tags: { name: 'merch_products rest' } },
+  );
+  check(merchRestRes, { 'merch_products REST 200': (r) => r.status === 200 });
+
+  const photoTagsRestRes = http.get(
+    `${SB_URL}/rest/v1/photo_tags?select=id,event_id,organizer_id,storage_path,bib_number,confidence,status,batch_id,runner_id,registration_id,reviewed_at,created_at&limit=50`,
+    { ...restHeaders, tags: { name: 'photo_tags rest' } },
+  );
+  check(photoTagsRestRes, { 'photo_tags REST 200': (r) => r.status === 200 });
 
   sleep(Math.random() * 1.5 + 0.5);
 }

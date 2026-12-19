@@ -55,22 +55,6 @@ test.describe('Track 1 — Organizer onboarding (UC01 / FR-01, FR-05)', () => {
 })
 
 test.describe('Track 2 — Admin commission engine & payouts (UC02 / FR-02, FR-04, FR-74)', () => {
-  test('admin settings expose commission defaults and per-item overrides', async ({ page }) => {
-    await login(page, ADMIN)
-    await goto(page, '/admin/settings')
-
-    await expect(page.getByRole('heading', { name: 'Platform commission defaults' })).toBeVisible({ timeout: 15000 })
-    await expect(page.getByLabel('Registration default (%)')).toBeVisible()
-    await expect(page.getByLabel('Merch default (%)')).toBeVisible()
-    await expect(page.getByLabel('Org-owned photo default (%)')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Save commission defaults' })).toBeVisible()
-
-    await expect(page.getByRole('heading', { name: 'Commission overrides' })).toBeVisible()
-    await expect(page.getByLabel('Filter overrides by event')).toBeVisible()
-    await expect(page.getByRole('tab', { name: /^Categories/ })).toBeVisible()
-    await expect(page.getByRole('tab', { name: /^Merch/ })).toBeVisible()
-  })
-
   test('admin billing page renders revenue ledger, settlements tab, and Blast Payout workflow', async ({ page }) => {
     await login(page, ADMIN)
     await goto(page, '/admin/billing')

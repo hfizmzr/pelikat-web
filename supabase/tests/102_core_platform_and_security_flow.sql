@@ -13,9 +13,7 @@
 --       - guard_runner_ic_columns() reverting forged IC updates
 --       - runner_profiles_safe excluding sensitive PII columns
 --       - anonymize_runner_profile(uuid) PDPA erasure + audit scrub
---       - audit.redact_sensitive(jsonb) redacting PII/rep/shipping keys
---         (note: migration 099's list does not yet include
---         bank_account_no_encrypted from migration 096)
+--       - audit.redact_sensitive(jsonb) redacting PII/rep/shipping/bank keys
 --   * UC14 / UC15 / FR-59, 60, 68:
 --       - log_run() rejecting non-positive distance/duration & unconfirmed
 --         event links, accepting valid generic & confirmed-event runs
@@ -29,7 +27,7 @@
 --
 -- Verified against migrations:
 --   016, 017, 018, 019, 020, 032, 033, 039, 041, 044, 045, 047, 048, 049,
---   051, 052, 057, 058, 066, 067, 068, 069, 070, 072, 096, 099
+--   051, 052, 057, 058, 066, 067, 068, 069, 070, 072, 096, 099, 102
 --
 -- Self-contained: creates its own auth users, organizers, events, categories,
 -- runner profiles, registrations, and run logs. Ends with RAISE EXCEPTION so
