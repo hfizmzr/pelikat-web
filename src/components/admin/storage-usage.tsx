@@ -26,25 +26,42 @@ export function StorageUsage() {
   const [loading, setLoading] = useState(true)
   const [buckets, setBuckets] = useState<BucketUsage[]>([])
   const [totalSize, setTotalSize] = useState(0)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let active = true
     async function fetchStorageUsage() {
       try {
         const res = await fetch('/api/admin/storage')
+        if (!active) return
         if (!res.ok) {
-          setLoading(false)
+          setBuckets([])
+          setTotalSize(0)
+          setError(
+            res.status === 401 || res.status === 403
+              ? 'Admin authorization required to view storage usage.'
+              : 'Unable to fetch storage usage.'
+          )
           return
         }
         const data: StorageResponse = await res.json()
+        if (!active) return
+        setError(null)
         setBuckets(data.buckets)
         setTotalSize(data.totalSize)
       } catch {
-        // silently fail
+        if (!active) return
+        setBuckets([])
+        setTotalSize(0)
+        setError('Unable to fetch storage usage.')
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
     fetchStorageUsage()
+    return () => {
+      active = false
+    }
   }, [])
 
   const maxBucketSize = Math.max(...buckets.map((b) => b.size), 1)
@@ -59,9 +76,11 @@ export function StorageUsage() {
           <HardDrive className="text-primary size-[20px]" />
           <h3 className="font-medium text-foreground text-[15px] font-jakarta">Storage usage</h3>
         </div>
-        <span className="text-[11px] text-muted-foreground font-mono">
-          {formatBytes(totalSize)} total
-        </span>
+        {!error && (
+          <span className="text-[11px] text-muted-foreground font-mono">
+            {formatBytes(totalSize)} total
+          </span>
+        )}
       </div>
 
       {/* Content */}
@@ -69,6 +88,8 @@ export function StorageUsage() {
         <div className="flex items-center justify-center py-6">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
+      ) : error ? (
+        <p role="alert" className="text-[13px] text-destructive py-4 text-center">{error}</p>
       ) : buckets.length === 0 ? (
         <p className="text-[13px] text-muted-foreground py-4 text-center">No storage buckets found</p>
       ) : (

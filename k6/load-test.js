@@ -59,9 +59,11 @@ export default function () {
     'Organizer apply < 500ms': (r) => r.timings.duration < 500,
   });
 
-  const res5 = http.get(`${BASE_URL}/api/admin/health`);
+  const res5 = http.get(`${BASE_URL}/api/admin/health`, {
+    responseCallback: http.expectedStatuses(401, 403),
+  });
   check(res5, {
-    'API health 200 or 404': (r) => r.status === 200 || r.status === 404,
+    'API health guarded (401/403)': (r) => r.status === 401 || r.status === 403,
     'API health < 500ms': (r) => r.timings.duration < 500,
   });
 

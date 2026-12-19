@@ -1,8 +1,19 @@
 import { createClient } from '@/lib/supabase/server'
+import { getUserRole } from '@/lib/auth/requireRole'
 import { NextResponse } from 'next/server'
 
 export async function GET() {
   const supabase = await createClient()
+  const { data: authData } = await supabase.auth.getUser()
+
+  if (!authData.user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (getUserRole(authData.user) !== 'admin') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
   const checks: Record<string, { status: 'healthy' | 'degraded' | 'unhealthy'; message: string }> = {}
 
   const { error } = await supabase.from('organizers').select('id').limit(1)
@@ -12,12 +23,7 @@ export async function GET() {
     checks.database = { status: 'unhealthy', message: error.message }
   }
 
-  const { error: authError } = await supabase.auth.getUser()
-  if (!authError) {
-    checks.auth = { status: 'healthy', message: 'Auth service operational' }
-  } else {
-    checks.auth = { status: 'unhealthy', message: authError.message }
-  }
+  checks.auth = { status: 'healthy', message: 'Auth service operational' }
 
   const resendApiKey = process.env.RESEND_API_KEY
   if (resendApiKey) {

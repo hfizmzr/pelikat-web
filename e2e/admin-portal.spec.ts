@@ -12,6 +12,9 @@ test('admin settings expose platform commission defaults and overrides', async (
   await expect(page.getByLabel('Org-owned photo default (%)')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save commission defaults' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Commission overrides' })).toBeVisible()
+  await expect(page.getByLabel('Filter overrides by event')).toBeVisible()
+  await expect(page.getByRole('tab', { name: /^Categories/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /^Merch/ })).toBeVisible()
 })
 
 test('admin overview shows the recent audit log', async ({ page }) => {

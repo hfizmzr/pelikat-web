@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { HeartPulse, Loader2, RefreshCw } from "lucide-react"
 
 interface HealthCheck {
@@ -32,24 +32,45 @@ function StatusChip({ status }: { status: string }) {
 export function HealthMonitor() {
   const [loading, setLoading] = useState(true)
   const [health, setHealth] = useState<HealthResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const requestIdRef = useRef(0)
 
   const fetchHealth = async () => {
+    const reqId = ++requestIdRef.current
     setLoading(true)
+    setError(null)
     try {
       const res = await fetch('/api/admin/health')
+      if (reqId !== requestIdRef.current) return
       if (res.ok) {
         const data = await res.json()
+        if (reqId !== requestIdRef.current) return
         setHealth(data)
+        setError(null)
+      } else {
+        setHealth(null)
+        setError(
+          res.status === 401 || res.status === 403
+            ? 'Admin authorization required to check system health.'
+            : 'Unable to fetch health status.'
+        )
       }
+    } catch {
+      if (reqId !== requestIdRef.current) return
+      setHealth(null)
+      setError('Unable to fetch health status.')
     } finally {
-      setLoading(false)
+      if (reqId === requestIdRef.current) {
+        setLoading(false)
+      }
     }
   }
 
   useEffect(() => {
-    const controller = new AbortController()
     fetchHealth()
-    return () => controller.abort()
+    return () => {
+      requestIdRef.current += 1
+    }
   }, [])
 
   return (
@@ -82,6 +103,8 @@ export function HealthMonitor() {
         <div className="flex items-center justify-center py-6">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
+      ) : error ? (
+        <p role="alert" className="text-[13px] text-destructive py-4 text-center">{error}</p>
       ) : health && Object.entries(health.checks).length > 0 ? (
         <div className="flex flex-col gap-2">
           {Object.entries(health.checks).map(([service, check]) => (

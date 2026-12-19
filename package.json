@@ -20,7 +20,8 @@
     "test:e2e:pwa": "playwright test --config=playwright.pwa.config.ts",
     "test:k6": "k6 run k6/load-test.js",
     "test:k6:auth": "k6 run k6/load-test.auth.js",
-    "test:k6:local": "k6 run k6/load-test.local.js"
+    "test:k6:local": "k6 run k6/load-test.local.js",
+    "test:k6:full": "k6 run k6/load-test.full.js"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.15",
@@ -68,7 +69,8 @@
       "esbuild": "0.28.2",
       "@babel/core@^7": "7.29.7",
       "baseline-browser-mapping@^2": "2.11.27",
-      "sharp@^0.34": "0.35.5"
+      "sharp@^0.34": "0.35.5",
+      "zod@^4": ">=4.6.6"
     }
   },
   "devDependencies": {

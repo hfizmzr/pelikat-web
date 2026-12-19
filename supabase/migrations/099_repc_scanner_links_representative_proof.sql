@@ -522,7 +522,7 @@ begin
     return;
   end if;
 
-  if p_organizer_id is not null and v_reg.organizer_id <> p_organizer_id then
+  if p_organizer_id is not null and v_reg.organizer_id is distinct from p_organizer_id then
     return query select false, 'Not allowed to check in this registration'::text, v_reg.id, v_reg.bib_number, v_reg.full_name, v_reg.t_shirt_size, null::integer, false;
     return;
   end if;
@@ -579,7 +579,7 @@ begin
     where cc.registration_id = v_reg.id
       and cc.code = upper(btrim(p_consent_code))
       and cc.is_used = false
-      and cc.expires_at > now()
+      and cc.expires_at > clock_timestamp()
     for update of cc;
 
     if not found then
@@ -687,7 +687,7 @@ begin
     case when v_method = 'proxy_qr_proof' then now() end,
     p_scanner_token_id, p_actor_label
   )
-  on conflict (registration_id) do update set
+  on conflict on constraint repc_collections_registration_id_unique do update set
     organizer_id = excluded.organizer_id,
     collected_by = excluded.collected_by,
     collected_at = excluded.collected_at,
@@ -1003,17 +1003,24 @@ declare
   v_event_date date;
   v_expired boolean;
 begin
-  if p_kind not in ('face', 'ic') then
+  if p_kind is null or p_kind not in ('face', 'ic') then
     raise exception 'Unknown proof kind';
   end if;
 
-  select rc.*, e.event_date
-  into v_row, v_event_date
+  select rc.*
+  into v_row
   from public.repc_collections rc
-  join public.events e on e.id = rc.event_id
   where rc.id = p_collection_id;
-  if v_row.id is null or v_row.collection_method <> 'proxy_qr_proof'
-     or (not v_admin and (v_org is null or v_row.organizer_id <> v_org)) then
+  if v_row.id is null or v_row.collection_method is distinct from 'proxy_qr_proof'
+     or (not v_admin and (v_org is null or v_row.organizer_id is distinct from v_org)) then
+    return;
+  end if;
+
+  select e.event_date
+  into v_event_date
+  from public.events e
+  where e.id = v_row.event_id;
+  if v_event_date is null then
     return;
   end if;
 

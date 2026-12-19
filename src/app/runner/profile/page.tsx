@@ -439,7 +439,16 @@ export default function RunnerProfilePage() {
               />
             </div>
             <label htmlFor="pdpa" className="text-[13px] text-muted-foreground leading-relaxed">
-              I consent to the collection and processing of my personal data in accordance with PDPA
+              I consent to the collection and processing of my personal data in accordance with the{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline text-foreground hover:text-primary"
+              >
+                Privacy Policy
+              </Link>{" "}
+              (PDPA).
             </label>
           </div>
           {fieldErrors.pdpa && (
