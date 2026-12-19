@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { HeartPulse, Loader2, RefreshCw } from "lucide-react"
 
 interface HealthCheck {
@@ -33,15 +33,20 @@ export function HealthMonitor() {
   const [loading, setLoading] = useState(true)
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const requestIdRef = useRef(0)
 
   const fetchHealth = async () => {
+    const reqId = ++requestIdRef.current
     setLoading(true)
     setError(null)
     try {
       const res = await fetch('/api/admin/health')
+      if (reqId !== requestIdRef.current) return
       if (res.ok) {
         const data = await res.json()
+        if (reqId !== requestIdRef.current) return
         setHealth(data)
+        setError(null)
       } else {
         setHealth(null)
         setError(
@@ -51,10 +56,13 @@ export function HealthMonitor() {
         )
       }
     } catch {
+      if (reqId !== requestIdRef.current) return
       setHealth(null)
       setError('Unable to fetch health status.')
     } finally {
-      setLoading(false)
+      if (reqId === requestIdRef.current) {
+        setLoading(false)
+      }
     }
   }
 

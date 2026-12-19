@@ -48,4 +48,30 @@ describe('HealthMonitor', () => {
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+
+  it('ignores an older overlapping 401 response that resolves after a newer 200 refresh', async () => {
+    let resolveFirst!: (res: Response) => void
+    let resolveSecond!: (res: Response) => void
+
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveFirst = resolve }))
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveSecond = resolve }))
+
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<HealthMonitor />)
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
+
+    resolveSecond(new Response(JSON.stringify(healthyPayload), { status: 200 }))
+    await waitFor(() => {
+      expect(screen.getByText('Database connection successful')).toBeInTheDocument()
+    })
+
+    resolveFirst(new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }))
+    await waitFor(() => {
+      expect(screen.getByText('Database connection successful')).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })

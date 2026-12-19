@@ -65,7 +65,7 @@ export default function PrivacyPolicyPage() {
         <section className="rounded-2xl border border-border bg-card p-6 space-y-3">
           <h2 className="text-lg font-medium">3. Retention &amp; automatic deletion</h2>
           <ul className="list-disc pl-5 space-y-1.5 text-sm text-muted-foreground leading-relaxed">
-            <li>Representative photo and encrypted IC proofs captured during forwarded-QR proxy kit collection (without a consent code) are automatically purged 30 days after the event date.</li>
+            <li>Representative photo and encrypted IC proofs captured during forwarded-QR proxy kit collection (without a consent code) are blocked from access once 30 days have passed after the event date and scheduled for automatic purge in batched cleanup runs.</li>
             <li>Confirmed payment commission snapshots and organizer payout records remain immutable for financial auditability.</li>
             <li>Uploaded identification documents are restricted to private storage and purged under our retention schedule once no longer required.</li>
           </ul>
@@ -74,14 +74,21 @@ export default function PrivacyPolicyPage() {
         <section className="rounded-2xl border border-border bg-card p-6 space-y-3">
           <h2 className="text-lg font-medium">4. Your rights &amp; account erasure</h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            <strong>Runners:</strong> You may review, update, or erase your personal data at any time. To exercise your
-            right to erasure under PDPA, open{' '}
+            <strong>Runners:</strong> Runners with a saved profile may erase their account at any time via{' '}
             <Link href="/runner/profile" className="underline text-foreground hover:text-primary">
               Profile → Danger zone → Delete my account
             </Link>
-            . Self-service account erasure is available to runner accounts only and anonymizes your name, removes
-            contact and emergency details, wipes encrypted IC data, and scrubs sensitive fields from historical audit
-            log entries.
+            . Runners who have not yet saved a profile may request account deletion via{' '}
+            <a
+              href="mailto:admin@pelikat.com?subject=Runner%20PDPA%20Account%20Deletion%20Request"
+              className="underline text-foreground hover:text-primary"
+            >
+              admin@pelikat.com
+            </a>
+            . Self-service account erasure is available to runner accounts only and anonymizes profile fields, removes
+            contact and emergency details, wipes encrypted IC data, and scrubs sensitive fields from runner profile
+            audit log entries. Historical race-kit collection logs (<code>repc_collections</code>) and confirmed
+            financial records remain retained for event operations and auditability.
           </p>
           <p className="text-sm text-muted-foreground leading-relaxed">
             <strong>Organizers:</strong> To request erasure of your organizer onboarding data, contact Pelikat platform
