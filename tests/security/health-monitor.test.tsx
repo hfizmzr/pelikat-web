@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { HealthMonitor } from '@/components/admin/health-monitor'
 
@@ -68,10 +68,11 @@ describe('HealthMonitor', () => {
       expect(screen.getByText('Database connection successful')).toBeInTheDocument()
     })
 
-    resolveFirst(new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }))
-    await waitFor(() => {
-      expect(screen.getByText('Database connection successful')).toBeInTheDocument()
+    await act(async () => {
+      resolveFirst(new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }))
+      await Promise.resolve()
     })
+    expect(screen.getByText('Database connection successful')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

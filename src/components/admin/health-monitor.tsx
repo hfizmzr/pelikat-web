@@ -67,9 +67,10 @@ export function HealthMonitor() {
   }
 
   useEffect(() => {
-    const controller = new AbortController()
     fetchHealth()
-    return () => controller.abort()
+    return () => {
+      requestIdRef.current += 1
+    }
   }, [])
 
   return (
