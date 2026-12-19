@@ -141,4 +141,37 @@ describe('Reliability: DB Contract Test Coverage (migrations 096–101)', () => 
       })
     })
   }
+
+  describe('Core UC/FR/NFR SQL contract test', () => {
+    const coreFile = 'core_uc_fr_nfr_contracts.sql'
+    const coreRequiredTokens = [
+      'organizers',
+      'register_for_event',
+      'allocate_bib',
+      'runner_profiles',
+      'anonymize_runner_profile',
+      'redact_sensitive',
+      'log_run',
+      'results_published',
+      'leaderboard_virtual',
+      'audit_log',
+      'set local role',
+    ]
+
+    it('exists and rolls back via RAISE EXCEPTION', () => {
+      expect(testFiles).toContain(coreFile)
+
+      const sql = readFileSync(join(testsDir, coreFile), 'utf-8')
+      expect(sql).toMatch(/\bdo\s+\$(?:test)?\$/i)
+      expect(sql).toMatch(/\braise\s+exception\b/i)
+      expect(sql).toMatch(/rolled back/i)
+    })
+
+    it('covers core UC/FR/NFR SQL invariants', () => {
+      const sql = readFileSync(join(testsDir, coreFile), 'utf-8')
+      for (const token of coreRequiredTokens) {
+        expect(sql, `${coreFile} should reference ${token}`).toContain(token)
+      }
+    })
+  })
 })

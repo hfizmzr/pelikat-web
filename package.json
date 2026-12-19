@@ -21,7 +21,8 @@
     "test:k6": "k6 run k6/load-test.js",
     "test:k6:auth": "k6 run k6/load-test.auth.js",
     "test:k6:local": "k6 run k6/load-test.local.js",
-    "test:k6:tracks": "k6 run k6/load-test.tracks.js"
+    "test:k6:tracks": "k6 run k6/load-test.tracks.js",
+    "test:k6:uc": "k6 run k6/load-test.uc-full.js"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.15",
