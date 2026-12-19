@@ -87,8 +87,9 @@ export default function PrivacyPolicyPage() {
             </a>
             . Self-service account erasure is available to runner accounts only and anonymizes profile fields, removes
             contact and emergency details, wipes encrypted IC data, and scrubs sensitive fields from runner profile
-            audit log entries. Historical race-kit collection logs (<code>repc_collections</code>) and confirmed
-            financial records remain retained for event operations and auditability.
+            audit log entries. Historical race-kit collection logs (<code>repc_collections</code>, which may retain
+            the runner name recorded at check-in) and confirmed financial records remain retained for event operations
+            and auditability.
           </p>
           <p className="text-sm text-muted-foreground leading-relaxed">
             <strong>Organizers:</strong> To request erasure of your organizer onboarding data, contact Pelikat platform
