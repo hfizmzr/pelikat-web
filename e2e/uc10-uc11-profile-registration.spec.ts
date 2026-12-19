@@ -57,13 +57,15 @@ test.describe('UC10 runner dashboard & profile (PDPA / PII / IC states)', () => 
     await expect(page.locator('#emergency_contact_name')).toBeVisible()
     await expect(page.locator('#emergency_contact_phone')).toBeVisible()
 
-    // PDPA consent section (note: src/app/runner/profile/page.tsx renders the
-    // PDPA checkbox + statement only; no separate privacy-policy link exists on this page).
+    // PDPA consent section with standalone Privacy Policy link (FR-44).
     await expect(page.getByRole('heading', { name: 'PDPA consent' })).toBeVisible()
     await expect(page.locator('#pdpa')).toBeChecked()
     await expect(
-      page.getByText('I consent to the collection and processing of my personal data in accordance with PDPA')
+      page.getByText('I consent to the collection and processing of my personal data in accordance with the')
     ).toBeVisible()
+    const privacyLink = page.getByRole('link', { name: 'Privacy Policy' })
+    await expect(privacyLink).toBeVisible()
+    await expect(privacyLink).toHaveAttribute('href', '/privacy')
 
     // Identification document upload section + already-stored encrypted IC state.
     await expect(page.getByRole('heading', { name: 'Identification document' })).toBeVisible()
@@ -84,6 +86,14 @@ test.describe('UC10 runner dashboard & profile (PDPA / PII / IC states)', () => 
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByRole('button', { name: 'Delete my account' })).toBeVisible()
     await expect(page.locator('#delete-confirm')).toHaveCount(0)
+  })
+
+  test('public /privacy page loads with PDPA Privacy Policy content', async ({ page }) => {
+    const res = await page.goto('/privacy')
+    expect(res?.status()).toBe(200)
+    await expect(page.getByRole('heading', { name: 'Privacy Policy' })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByText('Malaysia PDPA 2010 (Act 709)')).toBeVisible()
+    await expect(page.getByText(/AES-256-GCM/)).toBeVisible()
   })
 
   test('incomplete runner profile shows gate banner and manual IC/passport input locked until saved', async ({ page }) => {

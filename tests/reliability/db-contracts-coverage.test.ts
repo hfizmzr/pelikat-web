@@ -172,6 +172,18 @@ describe('Reliability: DB Contract Test Coverage (migrations 096–101)', () => 
       for (const token of coreRequiredTokens) {
         expect(sql, `${coreFile} should reference ${token}`).toContain(token)
       }
+      expect(sql).toContain('bank_account_no_encrypted')
+    })
+
+    it('migration 102 redacts bank_account_no_encrypted and gates leaderboard_virtual', () => {
+      const mig102 = '102_security_redaction_and_leaderboard_gate.sql'
+      expect(migrationFiles).toContain(mig102)
+      const sql = readFileSync(join(migrationsDir, mig102), 'utf-8')
+      expect(sql).toContain('audit.redact_sensitive')
+      expect(sql).toContain('bank_account_no_encrypted')
+      expect(sql).toContain('leaderboard_virtual')
+      expect(sql).toContain('e.results_published = true')
+      expect(sql).toContain('public.get_my_organizer_id()')
     })
   })
 })

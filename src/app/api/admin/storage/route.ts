@@ -1,4 +1,6 @@
+import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/supabase/service-role'
+import { getUserRole } from '@/lib/auth/requireRole'
 import { NextResponse } from 'next/server'
 
 interface BucketUsage {
@@ -8,6 +10,17 @@ interface BucketUsage {
 }
 
 export async function GET() {
+  const supabase = await createClient()
+  const { data: authData } = await supabase.auth.getUser()
+
+  if (!authData.user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (getUserRole(authData.user) !== 'admin') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
   const { data: bucketsList, error } = await supabaseAdmin.storage.listBuckets()
 
   if (error) {

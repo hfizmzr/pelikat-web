@@ -376,7 +376,41 @@ begin
   v_log := v_log || format(E'\n%s 22 events.results_published defaults to false',
     case when v_pub_default is false then 'ok  ' else 'FAIL' end);
 
-  -- leaderboard_virtual as runner A: own name unmasked, peer masked
+  -- Migration 102 / FR-68: unpublished virtual leaderboard is hidden from runners & anon
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_runner_a_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+
+  select count(*) into v_n from public.leaderboard_virtual where event_id = v_ev_virt;
+  v_log := v_log || format(E'\n%s 22b unpublished leaderboard_virtual hidden from runner (count=%s)',
+    case when v_n = 0 then 'ok  ' else 'FAIL' end, v_n);
+
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+  set local role anon;
+
+  select count(*) into v_n from public.leaderboard_virtual where event_id = v_ev_virt;
+  v_log := v_log || format(E'\n%s 22c unpublished leaderboard_virtual hidden from anon (count=%s)',
+    case when v_n = 0 then 'ok  ' else 'FAIL' end, v_n);
+
+  -- Owning organizer can still preview unpublished leaderboard rows
+  reset role;
+  perform set_config('request.jwt.claims',
+    json_build_object(
+      'sub', v_org_user,
+      'role', 'authenticated',
+      'app_metadata', json_build_object('organizer_id', v_org_a)
+    )::text, true);
+  set local role authenticated;
+
+  select count(*) into v_n from public.leaderboard_virtual where event_id = v_ev_virt;
+  v_log := v_log || format(E'\n%s 22d owning organizer can preview unpublished leaderboard (count=%s)',
+    case when v_n = 2 then 'ok  ' else 'FAIL' end, v_n);
+
+  reset role;
+  update public.events set results_published = true where id = v_ev_virt;
+
+  -- leaderboard_virtual as runner A: own name unmasked, peer masked once published
   perform set_config('request.jwt.claims',
     json_build_object('sub', v_runner_a_user, 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -475,9 +509,7 @@ begin
   v_log := v_log || format(E'\n%s 27 runner_profiles audit rows redacted at trigger/erasure time (leaks=%s)',
     case when v_n = 0 then 'ok  ' else 'FAIL' end, v_n);
 
-  -- Direct contract check for audit.redact_sensitive() (migration 099 list).
-  -- NOTE: migration 099 does not currently include bank_account_no_encrypted
-  -- (added in migration 096); this contract asserts the exact 099 definition.
+  -- Direct contract check for audit.redact_sensitive() (migration 102 list: 14 stripped keys).
   v_redacted := audit.redact_sensitive(jsonb_build_object(
     'full_name', 'Ahmad Kamal',
     'ic_encrypted', 'enc:secret',
@@ -493,9 +525,10 @@ begin
     'representative_photo_path', 'rep/photo.jpg',
     'representative_ic_photo_path', 'rep/ic.jpg',
     'shipping_address', '123 Jalan Test',
+    'bank_account_no_encrypted', 'enc:bank-secret',
     'status', 'active'
   ));
-  v_log := v_log || format(E'\n%s 28 audit.redact_sensitive strips 13 PII/rep/shipping keys & preserves status',
+  v_log := v_log || format(E'\n%s 28 audit.redact_sensitive strips 14 PII/rep/shipping/bank keys & preserves status',
     case when v_redacted->>'full_name' = 'REDACTED'
               and v_redacted->>'status' = 'active'
               and not (v_redacted ?| array[
@@ -504,7 +537,7 @@ begin
                 'emergency_contact_phone','phone','dob',
                 'representative_phone','representative_ic_encrypted',
                 'representative_photo_path','representative_ic_photo_path',
-                'shipping_address'
+                'shipping_address','bank_account_no_encrypted'
               ])
          then 'ok  ' else 'FAIL' end);
 

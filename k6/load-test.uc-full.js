@@ -123,9 +123,10 @@ export default function (data) {
 
   const healthRes = http.get(`${BASE_URL}/api/admin/health`, {
     ...authHeaders,
+    responseCallback: http.expectedStatuses(401, 403),
     tags: { name: 'admin health' },
   });
-  check(healthRes, { 'Admin health 200': (r) => r.status === 200 });
+  check(healthRes, { 'Admin health guarded (401/403)': (r) => r.status === 401 || r.status === 403 });
 
   // ── Authenticated runner surfaces (UC10–UC17) ──
   const runnerHomeRes = http.get(`${BASE_URL}/runner`, {

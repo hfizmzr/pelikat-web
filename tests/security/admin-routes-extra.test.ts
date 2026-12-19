@@ -380,9 +380,27 @@ describe('Security: /api/admin/telemetry', () => {
 })
 
 describe('Security: /api/admin/health', () => {
-  it('returns healthy when db, auth, and email config succeed (note: no auth guard in route)', async () => {
-    mockSupabase.from.mockReturnValueOnce(makeChain({ error: null }))
+  it('returns 401 when unauthenticated', async () => {
     mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: null })
+    const res = await healthGET()
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: 'Unauthorized' })
+  })
+
+  it('returns 403 for non-admin and spoofed user_metadata role', async () => {
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: runnerUser }, error: null })
+    expect((await healthGET()).status).toBe(403)
+
+    mockSupabase.auth.getUser.mockResolvedValueOnce({
+      data: { user: { id: 'spoof-1', app_metadata: {}, user_metadata: { role: 'admin' } } },
+      error: null,
+    })
+    expect((await healthGET()).status).toBe(403)
+  })
+
+  it('returns healthy when admin checks db, auth, and email config', async () => {
+    mockSupabase.from.mockReturnValueOnce(makeChain({ error: null }))
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
 
     const res = await healthGET()
     expect(res.status).toBe(200)
@@ -396,7 +414,7 @@ describe('Security: /api/admin/health', () => {
   it('returns degraded when RESEND_API_KEY is missing', async () => {
     delete process.env.RESEND_API_KEY
     mockSupabase.from.mockReturnValueOnce(makeChain({ error: null }))
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: null })
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
 
     const res = await healthGET()
     expect(res.status).toBe(200)
@@ -407,7 +425,7 @@ describe('Security: /api/admin/health', () => {
 
   it('returns unhealthy when db or auth fails', async () => {
     mockSupabase.from.mockReturnValueOnce(makeChain({ error: { message: 'db unreachable' } }))
-    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { message: 'auth error' } })
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: { message: 'auth error' } })
 
     const res = await healthGET()
     expect(res.status).toBe(200)
@@ -419,7 +437,28 @@ describe('Security: /api/admin/health', () => {
 })
 
 describe('Security: /api/admin/storage', () => {
+  it('returns 401 when unauthenticated', async () => {
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: null })
+    const res = await storageGET()
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: 'Unauthorized' })
+    expect(supabaseAdmin.storage.listBuckets).not.toHaveBeenCalled()
+  })
+
+  it('returns 403 for non-admin and spoofed user_metadata role', async () => {
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: runnerUser }, error: null })
+    expect((await storageGET()).status).toBe(403)
+
+    mockSupabase.auth.getUser.mockResolvedValueOnce({
+      data: { user: { id: 'spoof-2', app_metadata: {}, user_metadata: { role: 'admin' } } },
+      error: null,
+    })
+    expect((await storageGET()).status).toBe(403)
+    expect(supabaseAdmin.storage.listBuckets).not.toHaveBeenCalled()
+  })
+
   it('returns 500 when listBuckets fails', async () => {
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
     supabaseAdmin.storage.listBuckets.mockResolvedValueOnce({
       data: null,
       error: { message: 'storage unavailable' },
@@ -431,6 +470,7 @@ describe('Security: /api/admin/storage', () => {
   })
 
   it('returns empty list when no buckets exist', async () => {
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
     supabaseAdmin.storage.listBuckets.mockResolvedValueOnce({ data: [], error: null })
 
     const res = await storageGET()
@@ -438,7 +478,8 @@ describe('Security: /api/admin/storage', () => {
     expect(await res.json()).toEqual({ buckets: [], totalSize: 0 })
   })
 
-  it('aggregates file counts and estimated sizes per bucket (note: no auth guard in route)', async () => {
+  it('aggregates file counts and estimated sizes per bucket for admin', async () => {
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: adminUser }, error: null })
     supabaseAdmin.storage.listBuckets.mockResolvedValueOnce({
       data: [{ name: 'photos' }, { name: 'docs' }],
       error: null,
