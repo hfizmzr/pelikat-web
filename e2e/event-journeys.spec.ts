@@ -96,11 +96,9 @@ test.describe('Runner: race photo gallery', () => {
     await expect(page.getByRole('heading', { name: 'My photos' })).toBeVisible({ timeout: 15000 })
     // Track 5 gallery renders "BIB <bib> · <n> photo(s)" (singular for 1 photo).
     // Scoped to main: Next briefly keeps a hidden streamed copy outside it.
-    const main = page.getByRole('main')
-    const badge = main.getByText(/BIB N10-001 · \d+ photos?/)
-    const empty = main.getByText('No photos found yet')
-    await expect(badge.or(empty)).toBeVisible()
-    test.skip(await empty.isVisible(), 'This database has no seeded photo for runner1 (supabase/seed.sql)')
+    // Needs runner1's photo from supabase/seed.sql; an empty gallery is a failure.
+    const badge = page.getByRole('main').getByText(/BIB N10-001 · [1-9]\d* photos?/)
+    await expect(badge).toBeVisible()
     // The grid shows photos only; the actions are in the viewer.
     await page.getByRole('button', { name: /^View photo 1 of/ }).click()
     await expect(page.getByRole('dialog', { name: 'Photo viewer' })).toBeVisible()
