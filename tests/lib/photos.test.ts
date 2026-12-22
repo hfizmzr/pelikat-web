@@ -5,6 +5,8 @@ import {
   normalizePhotoOwner,
   organizerNet,
   ownerBadgeLabel,
+  isPhotoLink,
+  printedLink,
   unlockOptions,
   validatePricingDraft,
   type PhotoBundle,
@@ -14,6 +16,25 @@ import {
 describe('normalizePhotoOwner', () => {
   it('defaults to the organizer', () => {
     expect(normalizePhotoOwner(undefined, { allowPelikat: false })).toEqual({ ok: true, owner: { type: 'organizer' } })
+  })
+
+  it('keeps an optional organizer link and nothing else from the form', () => {
+    expect(
+      normalizePhotoOwner(
+        { type: 'organizer', name: 'x', contactUrl: ' https://larian.example ', contactNote: 'y' },
+        { allowPelikat: false }
+      )
+    ).toEqual({ ok: true, owner: { type: 'organizer', contact_url: 'https://larian.example' } })
+    expect(normalizePhotoOwner({ type: 'organizer', contactUrl: '  ' }, { allowPelikat: false })).toEqual({
+      ok: true,
+      owner: { type: 'organizer' },
+    })
+    for (const contactUrl of ['larian.example', 'http://larian.example', 'javascript:alert(1)']) {
+      expect(normalizePhotoOwner({ type: 'organizer', contactUrl }, { allowPelikat: false })).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('https://'),
+      })
+    }
   })
 
   it('only lets admins upload Pelikat photos', () => {
@@ -43,6 +64,35 @@ describe('normalizePhotoOwner', () => {
 
   it('rejects unknown owner types', () => {
     expect(normalizePhotoOwner({ type: 'friend' as never }, { allowPelikat: true })).toMatchObject({ ok: false })
+  })
+})
+
+describe('isPhotoLink', () => {
+  it.each([
+    ['https://wa.me/60123456789', true],
+    ['https://photos.example/gallery?id=1', true],
+    ['http://photos.example', false],
+    ['https://example.com:bad/gallery', false],
+    ['https://exa mple.com', false],
+    [`https://photos.example/${'a'.repeat(300)}`, false],
+  ])('%s', (url, expected) => {
+    expect(isPhotoLink(url)).toBe(expected)
+  })
+})
+
+// Same cases as test_link_text in pelikat-api/apps/tests/test_photo_watermark.py.
+describe('printedLink', () => {
+  it.each([
+    ['https://wa.me/60123456789', 'wa.me/60123456789'],
+    ['https://www.kk-photos.com/galleries/PBHM26/', 'kk-photos.com/galleries/PBHM26'],
+    ['https://facebook.com/profile.php?id=123', 'facebook.com/profile.php?id=123'],
+    [`https://wa.me/60123456789?text=${'x'.repeat(60)}`, 'wa.me/60123456789'],
+    [`https://photos.example/${'a'.repeat(60)}`, `photos.example/${'a'.repeat(60)}`],
+    [`https://photos.example/${'a'.repeat(100)}`, 'photos.example'],
+    [`https://${'h'.repeat(120)}`, 'h'.repeat(100)],
+    ['', ''],
+  ])('%s', (url, expected) => {
+    expect(printedLink(url)).toBe(expected)
   })
 })
 

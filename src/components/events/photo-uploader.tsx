@@ -359,7 +359,8 @@ export function PhotoUploader({ eventId, ownerChoices = ['organizer', 'third_par
                 <div>
                   <p className="text-sm font-medium">Reprocess existing uploads</p>
                   <p className="text-xs text-muted-foreground">
-                    Choose one uploaded batch, or run AI tagging on all uploaded photos for this event.
+                    Choose one uploaded batch, or run AI tagging on all uploaded photos for this event. Photos
+                    processed before keep their original owner and link.
                   </p>
                 </div>
                 <Button

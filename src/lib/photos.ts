@@ -29,17 +29,47 @@ export const CONTACT_NOTE_MAX = 280
 
 const HTTPS_URL = /^https:\/\/\S{4,}$/
 
+/** A working link the database also accepts (blank is the caller's concern). */
+export function isPhotoLink(url: string): boolean {
+  if (!HTTPS_URL.test(url) || url.length > CONTACT_URL_MAX) return false
+  try {
+    new URL(url) // URL.canParse is missing on older phones
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Past the first a link loses its query, past the second its path too.
+const PRINTED_LINK_WITH_QUERY_MAX = 60
+const PRINTED_LINK_MAX = 100
+
 /**
- * Same rules as photo_normalize_owner (migration 100), checked before the
- * upload so a bad third-party form never reaches storage. Only admins may
- * upload Pelikat-owned photos.
+ * The link as the photo worker prints it, for the upload preview. Mirrors
+ * link_text in pelikat-api/apps/ai_photos/watermark.py; keep both in step.
+ */
+export function printedLink(url: string): string {
+  let text = url.trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '')
+  if (text.length > PRINTED_LINK_WITH_QUERY_MAX) text = text.split(/[?#]/)[0].replace(/\/+$/, '')
+  if (text.length > PRINTED_LINK_MAX) text = text.split('/')[0]
+  return text.slice(0, PRINTED_LINK_MAX)
+}
+
+/**
+ * Same rules as photo_normalize_owner (migrations 100, 104), checked before
+ * the upload so a bad link or third-party form never reaches storage. Only
+ * admins may upload Pelikat-owned photos.
  */
 export function normalizePhotoOwner(
   owner: PhotoOwnerInput | null | undefined,
   { allowPelikat }: { allowPelikat: boolean }
 ): { ok: true; owner: PhotoOwnerPayload } | { ok: false; error: string } {
   const type = owner?.type ?? 'organizer'
-  if (type === 'organizer') return { ok: true, owner: { type } }
+  const contactUrl = (owner?.contactUrl ?? '').trim()
+  if (type === 'organizer') {
+    if (contactUrl && !isPhotoLink(contactUrl)) return { ok: false, error: 'Your link must be a full link that starts with https://' }
+    return { ok: true, owner: { type, ...(contactUrl ? { contact_url: contactUrl } : {}) } }
+  }
   if (type === 'pelikat') {
     return allowPelikat
       ? { ok: true, owner: { type } }
@@ -48,13 +78,12 @@ export function normalizePhotoOwner(
   if (type !== 'third_party') return { ok: false, error: 'Choose who owns these photos.' }
 
   const name = (owner?.name ?? '').replace(/\s+/g, ' ').trim()
-  const contactUrl = (owner?.contactUrl ?? '').trim()
   const contactNote = (owner?.contactNote ?? '').trim()
   if (name.length < 2 || name.length > OWNER_NAME_MAX) {
     return { ok: false, error: `Photographer name must be 2–${OWNER_NAME_MAX} characters.` }
   }
-  if (contactUrl && (!HTTPS_URL.test(contactUrl) || contactUrl.length > CONTACT_URL_MAX)) {
-    return { ok: false, error: 'Contact link must start with https://' }
+  if (contactUrl && !isPhotoLink(contactUrl)) {
+    return { ok: false, error: 'Contact link must be a full link that starts with https://' }
   }
   if (contactNote.length > CONTACT_NOTE_MAX) {
     return { ok: false, error: `Contact instructions must be at most ${CONTACT_NOTE_MAX} characters.` }
