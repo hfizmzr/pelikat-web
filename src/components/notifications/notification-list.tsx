@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import { BellRing, CheckCheck, Megaphone, Ticket, Trophy } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useState, useTransition, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
 export interface InboxItem {
@@ -34,7 +34,16 @@ function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString('en-MY', { day: 'numeric', month: 'short' })
 }
 
-export function NotificationList({ items: initial }: { items: InboxItem[] }) {
+const RUNNER_EMPTY_TEXT = 'Registration confirmations, results and messages from organizers will show up here.'
+
+export function NotificationList({
+  items: initial,
+  emptyText = RUNNER_EMPTY_TEXT,
+}: {
+  items: InboxItem[]
+  /** What this inbox is for, shown while it is empty. Defaults to the runner's. */
+  emptyText?: ReactNode
+}) {
   const router = useRouter()
   const [items, setItems] = useState(initial)
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -63,9 +72,7 @@ export function NotificationList({ items: initial }: { items: InboxItem[] }) {
       <div className="flex flex-col items-center text-center py-12 gap-2">
         <BellRing className="size-[32px] text-muted-foreground" />
         <p className="text-[14px] font-medium text-foreground">No notifications yet</p>
-        <p className="text-[12px] text-muted-foreground max-w-[260px]">
-          Registration confirmations, results and messages from organizers will show up here.
-        </p>
+        <p className="text-[12px] text-muted-foreground max-w-[260px]">{emptyText}</p>
       </div>
     )
   }

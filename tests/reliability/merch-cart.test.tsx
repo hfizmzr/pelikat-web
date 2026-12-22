@@ -22,7 +22,10 @@ import { render, screen, cleanup, fireEvent, waitFor, act, renderHook } from '@t
 
 const h = vi.hoisted(() => ({
   user: null as Record<string, unknown> | null,
-  tables: {} as Record<string, { rows?: unknown[]; error?: { message: string } | null }>,
+  tables: {} as Record<
+    string,
+    { rows?: unknown[]; rowsFor?: (q: { select?: string; eqs: unknown[][] }) => unknown[]; error?: { message: string } | null }
+  >,
   queries: [] as { table: string; eqs: unknown[][]; ins: unknown[][]; gts: unknown[][]; select?: string }[],
   rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
   rpcData: null as unknown,
@@ -36,8 +39,8 @@ const h = vi.hoisted(() => ({
 
 function makeClient() {
   const table = (name: string) => h.tables[name] ?? {}
-  const resolveSelect = (name: string) => ({
-    data: (table(name).rows as unknown) ?? null,
+  const resolveSelect = (name: string, q: { select?: string; eqs: unknown[][] }) => ({
+    data: (table(name).rowsFor?.(q) ?? table(name).rows ?? null) as unknown,
     error: table(name).error ?? null,
   })
 
@@ -73,7 +76,7 @@ function makeClient() {
       order: () => b,
       then: (res: (v: unknown) => void, rej: (v: unknown) => void) => {
         h.queries.push(q)
-        return Promise.resolve(resolveSelect(name)).then(res, rej)
+        return Promise.resolve(resolveSelect(name, q)).then(res, rej)
       },
       single: async () => {
         h.queries.push(q)
@@ -416,13 +419,62 @@ describe('FR-69: getMarketplaceData — open products of every organizer', () =>
     h.tables = { merch_products: { rows: [] } }
     await getMarketplaceData(makeClient() as never, { organizer: 'org-2', event: 'evt-1', fulfillment: 'delivery' })
 
-    const q = h.queries.find((x) => x.table === 'merch_products')!
+    const q = h.queries.find((x) => x.table === 'merch_products' && x.select?.includes('order_deadline'))!
     expect(q.eqs).toEqual([
       ['is_active', true],
       ['organizer_id', 'org-2'],
       ['event_id', 'evt-1'],
     ])
     expect(q.ins).toEqual([['fulfillment_mode', ['delivery', 'both']]])
+  })
+})
+
+describe('FR-69: event filter options while an event is selected', () => {
+  const evt1 = { id: 'evt-1', name: 'Pelikat Run 2026', event_date: '2100-01-01' }
+  const evt2 = { id: 'evt-2', name: 'Trail Run 2027', event_date: '2099-01-01' }
+  // Product query honours the event filter; the options query has none.
+  const openProducts = (all: ReturnType<typeof product>[]) => ({
+    rowsFor: (q: { eqs: unknown[][] }) => {
+      const event = q.eqs.find(([col]) => col === 'event_id')?.[1]
+      return event ? all.filter((p) => (p as { event_id: string }).event_id === event) : all
+    },
+  })
+
+  it('keeps the other events in the list, so the runner can switch directly', async () => {
+    h.tables = {
+      merch_products: openProducts([product(), product({ id: 'p2', event_id: 'evt-2', events: evt2 })]),
+    }
+    const data = await getMarketplaceData(makeClient() as never, { event: 'evt-1', organizer: 'org-1' })
+
+    expect(data.products.map((p) => p.event_id)).toEqual(['evt-1'])
+    expect(data.events).toEqual([evt2, evt1]) // by date
+    const options = h.queries.find((q) => q.table === 'merch_products' && !q.select?.includes('order_deadline'))!
+    expect(options.eqs).toEqual([['is_active', true], ['organizer_id', 'org-1']])
+    expect(options.gts[0][0]).toBe('order_deadline')
+    expect(h.queries.some((q) => q.table === 'events')).toBe(false)
+  })
+
+  it('looks the event up when it has no open merch, so the filter is never blank', async () => {
+    h.tables = { merch_products: openProducts([product()]), events: { rows: [evt2] } }
+    const data = await getMarketplaceData(makeClient() as never, { event: 'evt-2' })
+
+    expect(data.products).toEqual([])
+    expect(data.events).toContainEqual(evt2)
+    expect(h.queries.find((q) => q.table === 'events')?.eqs).toEqual([['id', 'evt-2']])
+
+    render(<Storefront data={data} filters={{ event: 'evt-2' }} />)
+    expect(screen.getByLabelText('Event')).toHaveDisplayValue('Trail Run 2027')
+    expect(screen.getByText('Nothing matches these filters')).toBeInTheDocument()
+  })
+
+  it('names a filter it cannot resolve instead of showing an empty box', async () => {
+    h.tables = { merch_products: { rows: [] }, events: { rows: [] } }
+    const data = await getMarketplaceData(makeClient() as never, { event: 'gone', organizer: 'gone-too' })
+    expect(data.events).toEqual([])
+
+    render(<Storefront data={data} filters={{ event: 'gone', organizer: 'gone-too' }} />)
+    expect(screen.getByLabelText('Event')).toHaveDisplayValue('Event not available')
+    expect(screen.getByLabelText('Seller')).toHaveDisplayValue('Seller not available')
   })
 })
 
