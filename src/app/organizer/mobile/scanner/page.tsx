@@ -109,10 +109,28 @@ export default function OrganizerMobileScannerPage({
   const [pendingHandovers, setPendingHandovers] = useState<PendingHandover[]>([])
   // Verify-then-confirm (Track 4): a camera scan only previews the runner;
   // staff confirm self pickup or switch to a representative.
-  const [pendingPreview, setPendingPreview] = useState<{ preview: RepcPreview; step: 'confirm' | 'representative' } | null>(null)
+  // The runner belongs to the event they were found in: a bib alone could be
+  // someone else's in another race, so the card is only shown (and confirmed)
+  // while that event is still the current one.
+  const [storedPreview, setPendingPreview] = useState<{
+    eventId: string
+    preview: RepcPreview
+    step: 'confirm' | 'representative'
+  } | null>(null)
+  const pendingPreview = storedPreview && storedPreview.eventId === eventId ? storedPreview : null
   const [previewBusy, setPreviewBusy] = useState(false)
   const [repError, setRepError] = useState<string | null>(null)
   const previewPendingRef = useRef(false)
+  // The event on screen now, for a lookup that finishes after it changed.
+  const eventIdRef = useRef(eventId)
+  useEffect(() => {
+    eventIdRef.current = eventId
+  }, [eventId])
+  // Keep the camera paused exactly while a runner is on screen or being saved.
+  const previewPending = pendingPreview !== null || previewBusy
+  useEffect(() => {
+    previewPendingRef.current = previewPending
+  }, [previewPending])
 
   const qrRef = useRef<Html5Qrcode | null>(null)
   const busyRef = useRef(false)
@@ -246,10 +264,14 @@ export default function OrganizerMobileScannerPage({
 
       try {
         const preview = await previewCheckIn({ eventId }, source === 'qr' ? { qrPayload: cleaned } : { bibNumber: cleaned })
+        if (eventIdRef.current !== eventId) {
+          toast.error('The event changed. Find the runner again.')
+          return
+        }
         if (preview.kind === 'ok') {
           previewPendingRef.current = true
           setRepError(null)
-          setPendingPreview({ preview: preview.value, step: 'confirm' })
+          setPendingPreview({ eventId, preview: preview.value, step: 'confirm' })
           vibrate([60])
         } else {
           applyScanResult({ success: false, message: preview.message }, source, cleaned)
@@ -554,7 +576,7 @@ export default function OrganizerMobileScannerPage({
             onConfirm={() => confirmPreview(pendingPreview.preview)}
             onRepresentative={() => {
               setRepError(null)
-              setPendingPreview({ preview: pendingPreview.preview, step: 'representative' })
+              setPendingPreview({ ...pendingPreview, step: 'representative' })
             }}
             onCancel={closePreview}
           />
@@ -565,7 +587,7 @@ export default function OrganizerMobileScannerPage({
             busy={previewBusy}
             error={repError}
             onSubmit={(input, photos) => submitRepresentative(pendingPreview.preview, input, photos)}
-            onCancel={() => setPendingPreview({ preview: pendingPreview.preview, step: 'confirm' })}
+            onCancel={() => setPendingPreview({ ...pendingPreview, step: 'confirm' })}
           />
         )}
 

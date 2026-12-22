@@ -257,9 +257,12 @@ export function RepcScanner({ context, bibSearch = false, onCheckedIn, onLinkLos
   }
 
   const handleProxyCheckIn = async () => {
-    if (actionBusyRef.current || !proxyBib || !proxyCode || !collectorQrPayload) return
+    // Leave a half-filled representative form (and its photos) alone.
+    if (actionBusyRef.current || !proxyBib || !proxyCode || !collectorQrPayload || step.kind === 'representative') return
     actionBusyRef.current = true
     setBusyAction('proxy')
+    // Close another runner's card: it would hide this result and its merch note.
+    setStep({ kind: 'idle' })
     setScanResult(null)
     try {
       const outcome = settle(
@@ -463,7 +466,7 @@ export function RepcScanner({ context, bibSearch = false, onCheckedIn, onLinkLos
           <Button
             className="w-full"
             onClick={handleProxyCheckIn}
-            disabled={busy || !proxyBib || !proxyCode || !collectorQrPayload}
+            disabled={busy || !proxyBib || !proxyCode || !collectorQrPayload || step.kind === 'representative'}
           >
             {busyAction === 'proxy' ? 'Checking...' : 'Check in (proxy)'}
           </Button>

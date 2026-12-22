@@ -19,11 +19,15 @@ const sizeRank = (size: string) => {
 export default async function OrganizerCheckinPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id: eventId }, supabase] = await Promise.all([params, createClient()])
 
-  const [{ data: event }, { data: inventory }] = await Promise.all([
+  const [{ data: event, error }, { data: inventory }] = await Promise.all([
     supabase.from('events').select('name, event_date').eq('id', eventId).maybeSingle(),
     supabase.from('event_shirt_inventory').select('size, initial_qty, claimed_qty').eq('event_id', eventId),
   ])
-  if (!event) notFound()
+  // Only a missing event is a 404 (22P02: the id is not a uuid). After a failed
+  // read the scanner still works, so never take it away on race day: this also
+  // runs again after every check-in.
+  if (error) console.error('check-in page event lookup error:', { message: error.message, eventId })
+  if (!event && (!error || error.code === '22P02')) notFound()
 
   const stock = (inventory ?? [])
     .map((row) => ({ size: row.size as string, remaining: (row.initial_qty ?? 0) - (row.claimed_qty ?? 0) }))
@@ -35,11 +39,12 @@ export default async function OrganizerCheckinPage({ params }: { params: Promise
         <div className="min-w-0 space-y-1">
           <h1 className="text-3xl font-medium tracking-tight">Check-in dashboard</h1>
           <p className="text-muted-foreground">
-            {event.name} ·{' '}
-            {new Date(event.event_date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}
+            {event
+              ? `${event.name} · ${new Date(event.event_date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}`
+              : 'Could not load the event details. You can still check runners in.'}
           </p>
         </div>
-        <ScannerLinksDialog eventId={eventId} eventName={event.name} />
+        <ScannerLinksDialog eventId={eventId} eventName={event?.name} />
       </div>
 
       <ShirtStock stock={stock} />

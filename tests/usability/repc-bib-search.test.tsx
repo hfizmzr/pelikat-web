@@ -5,9 +5,12 @@ import { Suspense } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const camera = vi.hoisted(() => ({ decode: null as null | ((text: string) => unknown) }))
 vi.mock('html5-qrcode', () => ({
   Html5Qrcode: class {
-    start = vi.fn(async () => {})
+    start = vi.fn(async (_camera: unknown, _config: unknown, onDecode: (text: string) => unknown) => {
+      camera.decode = onDecode
+    })
     stop = vi.fn(async () => {})
     clear = vi.fn()
   },
@@ -15,8 +18,18 @@ vi.mock('html5-qrcode', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/supabase/client', () => {
   const b: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'in', 'gte', 'order', 'limit']) b[m] = () => b
-  b.maybeSingle = async () => ({ data: { id: 'evt-1', name: 'KL Night Run' }, error: null })
+  let id: unknown = null
+  for (const m of ['select', 'in', 'gte', 'order', 'limit']) b[m] = () => b
+  b.eq = (col: string, value: unknown) => {
+    if (col === 'id') id = value
+    return b
+  }
+  // evt-1 when asked for by id, else the organizer's next race
+  b.maybeSingle = async () => {
+    const found = id === 'evt-1' ? { id: 'evt-1', name: 'KL Night Run' } : { id: 'evt-2', name: 'Penang Run' }
+    id = null
+    return { data: found, error: null }
+  }
   const client = {
     auth: { getUser: async () => ({ data: { user: { app_metadata: { organizer_id: 'org-1' } } } }) },
     from: () => b,
@@ -24,6 +37,7 @@ vi.mock('@/lib/supabase/client', () => {
   return { createClient: () => client }
 })
 
+const { toast } = await import('sonner')
 const { RepcScanner } = await import('@/components/repc/repc-scanner')
 const { default: MobileScannerPage } = await import('@/app/organizer/mobile/scanner/page')
 
@@ -137,6 +151,49 @@ describe('desktop scanner: BIB search', () => {
     expect(screen.queryByText('Checking…')).not.toBeInTheDocument()
   })
 
+  describe('consent-code pickup while another runner is on screen', () => {
+    const proxyResult = {
+      ...checkedIn,
+      runner: { name: 'Siti Absent', bib: 'B002', shirt_size: 'S', remaining_qty: 4 },
+      collector: { name: 'Mei Collector' },
+      merch: [],
+    }
+    const fillProxy = async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Scan collector QR/ }))
+      await act(async () => { await camera.decode?.('collector-qr') })
+      fireEvent.change(screen.getByPlaceholderText('Absent runner BIB number'), { target: { value: 'B002' } })
+      fireEvent.change(screen.getByPlaceholderText('Enter consent code'), { target: { value: 'ABC123' } })
+    }
+
+    it('closes the open card, so the result and the merch to hand over are shown', async () => {
+      render(<RepcScanner context={context} bibSearch />)
+      await fillProxy()
+      reply({ success: true, preview })
+      search('A001')
+      await screen.findByRole('button', { name: /Confirm check-in/ })
+
+      reply({ ...proxyResult, merch: { collected: [{ orderNumber: 'MO-77', itemCount: 1 }], notPacked: [] } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check in (proxy)' }))
+      const status = await screen.findByRole('status')
+      expect(status).toHaveTextContent('collected by Mei Collector')
+      expect(status).toHaveTextContent('MO-77')
+      expect(screen.queryByRole('button', { name: /Confirm check-in/ })).not.toBeInTheDocument()
+    })
+
+    it('waits while a representative form is open, instead of hiding its result', async () => {
+      render(<RepcScanner context={context} bibSearch />)
+      await fillProxy()
+      reply({ success: true, preview })
+      search('A001')
+      fireEvent.click(await screen.findByRole('button', { name: /Someone else is collecting/ }))
+
+      expect(screen.getByRole('button', { name: 'Check in (proxy)' })).toBeDisabled()
+      fireEvent.keyDown(screen.getByPlaceholderText('Enter consent code'), { key: 'Enter' })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('button', { name: 'Check in with representative' })).toBeInTheDocument()
+    })
+  })
+
   it('has no BIB search on part-timer links, and headings for each part', () => {
     render(<RepcScanner context={{ eventId: null, scannerToken: 't' }} />)
     expect(screen.queryByLabelText('BIB number')).not.toBeInTheDocument()
@@ -147,12 +204,23 @@ describe('desktop scanner: BIB search', () => {
 })
 
 describe('phone scanner: typed bib', () => {
+  const page = (event?: string) => (
+    <Suspense fallback={null}><MobileScannerPage searchParams={Promise.resolve(event ? { event } : {})} /></Suspense>
+  )
   const open = async () => {
-    const searchParams = Promise.resolve({ event: 'evt-1' })
+    let view!: ReturnType<typeof render>
     await act(async () => {
-      render(<Suspense fallback={null}><MobileScannerPage searchParams={searchParams} /></Suspense>)
+      view = render(page('evt-1'))
     })
     await screen.findByText('KL Night Run')
+    return view
+  }
+  /** The Scan tab in the bottom nav: same page, no ?event=, so the next race. */
+  const tapScanTab = async (view: ReturnType<typeof render>) => {
+    await act(async () => {
+      view.rerender(page())
+    })
+    await screen.findByText('Penang Run')
   }
   const type = (bib: string) => {
     fireEvent.change(screen.getByLabelText('Bib number'), { target: { value: bib } })
@@ -170,6 +238,37 @@ describe('phone scanner: typed bib', () => {
     fireEvent.click(confirm)
     await waitFor(() => expect(screen.getAllByText('Checked in').length).toBeGreaterThan(0))
     expect(calls()[1]).toEqual(['/api/repc/check-in', { bib_number: 'A001', event_id: 'evt-1' }])
+  })
+
+  it('never confirms a runner found in one event in another', async () => {
+    const view = await open()
+    reply({ success: true, preview })
+    type('A001')
+    await screen.findByRole('button', { name: /Confirm check-in/ })
+
+    await tapScanTab(view)
+    expect(screen.queryByRole('button', { name: /Confirm check-in/ })).not.toBeInTheDocument()
+
+    // the scanner is free again: the same bib is looked up in the new event
+    reply({ success: true, preview: { ...preview, runnerName: 'Other Runner' } })
+    type('A001')
+    await screen.findByText('Other Runner', { selector: 'p' })
+    reply(checkedIn)
+    fireEvent.click(screen.getByRole('button', { name: /Confirm check-in/ }))
+    await waitFor(() => expect(calls()).toHaveLength(3))
+    expect(calls().slice(1).map(([, body]) => body.event_id)).toEqual(['evt-2', 'evt-2'])
+  })
+
+  it('drops a lookup that finishes after the event changed', async () => {
+    const view = await open()
+    let finish!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve }))
+    type('A001')
+    await tapScanTab(view)
+    await act(async () => finish(new Response(JSON.stringify({ success: true, preview }))))
+
+    expect(screen.queryByRole('button', { name: /Confirm check-in/ })).not.toBeInTheDocument()
+    expect(toast.error).toHaveBeenCalledWith('The event changed. Find the runner again.')
   })
 
   it('keeps a representative form open while another bib is typed', async () => {
