@@ -96,10 +96,9 @@ test.describe('Runner: race photo gallery', () => {
     await expect(page.getByRole('heading', { name: 'My photos' })).toBeVisible({ timeout: 15000 })
     // Track 5 gallery renders "BIB <bib> · <n> photo(s)" (singular for 1 photo).
     await expect(page.getByText(/BIB N10-001 · \d+ photos?/)).toBeVisible()
-    // Photo card always shows one of the four Track 5 action states.
-    await expect(
-      page.getByText(/Unlock HD|Download HD|Get original|Free watermarked copy/).first()
-    ).toBeVisible()
+    // The grid shows photos only; the actions are in the viewer.
+    await page.getByRole('button', { name: /^View photo 1 of/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Photo viewer' })).toBeVisible()
 
     // Placeholder storage objects (no signed URL): download/share stay disabled…
     const download = page.getByTitle('Download photo').first()

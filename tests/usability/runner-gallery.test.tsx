@@ -64,6 +64,7 @@ vi.mock('next/navigation', () => ({
     throw new Error('NEXT_NOT_FOUND')
   }),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }))
 
 import RunnerGalleryPage from '@/app/runner/events/[id]/gallery/page'
@@ -133,37 +134,23 @@ const renderGallery = (purchase?: string) =>
   )
 
 describe('RunnerGalleryPage (FR-55/FR-56, Track 5)', () => {
-  it('lists the watermarked copies with owner, confidence, BIB badge and HD state', async () => {
+  it('shows a clean grid of the watermarked copies, with the prices and BIB badge above it', async () => {
     const html = (await renderGallery()).replace(/<!-- -->/g, '')
 
     expect(html).toContain('BIB A001 · 3 photos')
-    expect(html).toContain('97%')
-    expect(html).toContain('Larian KL')
-    expect(html).toContain('Snap Studio')
-    expect(html).toContain('Unlock HD')
-    expect(html).toContain('Original from Snap Studio')
-    // No link of its own: nothing to visit outside Pelikat.
-    expect(html).not.toContain('Visit ')
-    expect(html).toContain('href="/api/photos/22222222-2222-4222-8222-222222222222/hd"')
+    expect(html).toContain('aria-label="View photo 1 of 3, Larian KL"')
+    expect(html).toContain('aria-label="View photo 3 of 3, Snap Studio"')
     expect(html).toContain('HD · Organizer photos:')
     expect(html).toContain('RM 5.00 each · 5 for RM 20.00')
+    // Everything a runner can do with a photo waits in the viewer.
+    for (const clutter of ['97%', 'Unlock HD', 'Download HD', 'Download photo', 'Share photo', 'Original from', 'Visit ']) {
+      expect(html).not.toContain(clutter)
+    }
     // One batched signing call, watermarked bucket only, 1 hour.
     expect(h.signed).toEqual([
       { bucket: 'race-photos-watermarked', paths: ['evt-1/p1.jpg', 'evt-1/p2.jpg', 'evt-1/p3.jpg'], expires: 3600 },
     ])
     expect(html).toContain(encodeURIComponent('https://signed/evt-1/p1.jpg?exp=3600'))
-  })
-
-  it('links to the organizer only on organizer photos that have a link (migration 104)', async () => {
-    h.gallery.photos = [
-      photo({ contact_url: 'https://larian.example' }),
-      photo({ photo_id: '22222222-2222-4222-8222-222222222222', owner_type: 'pelikat', owner_name: 'Pelikat' }),
-    ]
-    const html = (await renderGallery()).replace(/<!-- -->/g, '')
-    expect(html.match(/Visit /g)).toHaveLength(1)
-    expect(html).toContain('Visit Larian KL')
-    expect(html).toMatch(/<a href="https:\/\/larian\.example" target="_blank" rel="noopener noreferrer"/)
-    expect(html).toContain('(opens in a new tab)')
   })
 
   it('reads photos through runner_event_gallery and scopes the registration to this runner (FR-56)', async () => {
@@ -174,7 +161,7 @@ describe('RunnerGalleryPage (FR-55/FR-56, Track 5)', () => {
     expect(registrationQuery?.eqs).toEqual([['event_id', 'evt-1'], ['runner_id', 'rp-1']])
   })
 
-  it('photos whose signed URL fails render the fallback card, not a broken image', async () => {
+  it('photos whose signed URL fails render the fallback tile, not a broken image', async () => {
     h.signedError = 'storage offline'
     const html = await renderGallery()
     expect(html).not.toContain('https://signed/')

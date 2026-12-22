@@ -80,9 +80,10 @@ test.describe('Track 5 — Runner photo gallery & HD access control (UC13 / FR-7
     await expect(bibBadge.or(emptyState)).toBeVisible()
     if (await bibBadge.isVisible()) {
       await expect(page.getByText(/\d+ photo(s)?/).first()).toBeVisible()
-      // Photo cards always display one of the four Track 5 action states.
-      const actionState = page.getByText(/Unlock HD|Download HD|Get original|Free watermarked copy/).first()
-      await expect(actionState).toBeVisible()
+      // The grid shows photos only; the actions are in the viewer.
+      await page.getByRole('button', { name: /^View photo 1 of/ }).click()
+      await expect(page.getByRole('dialog', { name: 'Photo viewer' })).toBeVisible()
+      await expect(page.getByTitle('Download photo')).toBeVisible()
     }
   })
 

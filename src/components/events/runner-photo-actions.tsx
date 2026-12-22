@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CircleAlert, Download, Flag, LoaderCircle, Share2, X } from "lucide-react"
+import { Check, CircleAlert, Download, Flag, LoaderCircle, Share2, X, type LucideIcon } from "lucide-react"
 import { useActionState, useEffect, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -52,6 +52,17 @@ function ReviewSubmitButton({ onCancel }: { onCancel: () => void }) {
   )
 }
 
+const ACTION_BUTTON =
+  'flex h-11 flex-1 items-center justify-center gap-2 rounded-lg text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+
+/** The action's icon, or how the last try went. */
+function ActionIcon({ icon: Icon, busy, feedback }: { icon: LucideIcon; busy: boolean; feedback: boolean | null }) {
+  if (busy) return <LoaderCircle className="size-[18px] animate-spin" />
+  if (feedback === true) return <Check className="size-[18px] text-success" />
+  if (feedback === false) return <X className="size-[18px] text-destructive" />
+  return <Icon className="size-[18px]" />
+}
+
 export function RunnerPhotoActions({
   imageUrl,
   fileName,
@@ -59,7 +70,7 @@ export function RunnerPhotoActions({
   photoTagId,
 }: RunnerPhotoActionsProps) {
   const router = useRouter()
-  const [feedback, setFeedback] = useState<'idle' | 'success' | 'error'>('idle')
+  const [feedback, setFeedback] = useState<{ action: 'download' | 'share'; ok: boolean } | null>(null)
   const [isDownloading, setIsDownloading] = useState(false)
   const [isSharing, setIsSharing] = useState(false)
   const [showReviewModal, setShowReviewModal] = useState(false)
@@ -73,7 +84,7 @@ export function RunnerPhotoActions({
   }, [reviewState.status, router])
 
   const resetFeedback = () => {
-    window.setTimeout(() => setFeedback('idle'), 1500)
+    window.setTimeout(() => setFeedback(null), 1500)
   }
 
   const fetchPhotoBlob = async () => {
@@ -88,7 +99,7 @@ export function RunnerPhotoActions({
   const handleDownload = async () => {
     if (!imageUrl || isDownloading) return
     setIsDownloading(true)
-    setFeedback('idle')
+    setFeedback(null)
     try {
       const blob = await fetchPhotoBlob()
       const blobUrl = URL.createObjectURL(blob)
@@ -99,9 +110,9 @@ export function RunnerPhotoActions({
       link.click()
       link.remove()
       URL.revokeObjectURL(blobUrl)
-      setFeedback('success')
+      setFeedback({ action: 'download', ok: true })
     } catch {
-      setFeedback('error')
+      setFeedback({ action: 'download', ok: false })
     } finally {
       setIsDownloading(false)
       resetFeedback()
@@ -111,7 +122,7 @@ export function RunnerPhotoActions({
   const handleShare = async () => {
     if (!imageUrl || isSharing) return
     setIsSharing(true)
-    setFeedback('idle')
+    setFeedback(null)
     try {
       const blob = await fetchPhotoBlob()
       const file = new File([blob], fileName, {
@@ -124,12 +135,12 @@ export function RunnerPhotoActions({
       } else {
         await navigator.clipboard.writeText(imageUrl)
       }
-      setFeedback('success')
+      setFeedback({ action: 'share', ok: true })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        setFeedback('idle')
+        setFeedback(null)
       } else {
-        setFeedback('error')
+        setFeedback({ action: 'share', ok: false })
       }
     } finally {
       setIsSharing(false)
@@ -139,45 +150,36 @@ export function RunnerPhotoActions({
 
   return (
     <>
-      <div className="flex gap-1">
+      <div className="flex gap-2">
         <button
           type="button"
           disabled={!imageUrl || isDownloading}
           onClick={handleDownload}
           title="Download photo"
-          className="w-8 h-8 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white active:scale-[0.98] transition-transform disabled:opacity-50"
+          className={ACTION_BUTTON}
         >
-          {isDownloading ? (
-            <LoaderCircle className="size-[16px] animate-spin" />
-          ) : (
-            <Download className="size-[16px]" />
-          )}
+          <ActionIcon icon={Download} busy={isDownloading} feedback={feedback?.action === 'download' ? feedback.ok : null} />
+          Save
         </button>
         <button
           type="button"
           disabled={!imageUrl || isSharing}
           onClick={handleShare}
           title="Share photo"
-          className="w-8 h-8 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white active:scale-[0.98] transition-transform disabled:opacity-50"
+          className={ACTION_BUTTON}
         >
-          {isSharing ? (
-            <LoaderCircle className="size-[16px] animate-spin" />
-          ) : feedback === 'success' ? (
-            <Check className="size-[16px] text-success" />
-          ) : feedback === 'error' ? (
-            <X className="size-[16px] text-destructive" />
-          ) : (
-            <Share2 className="size-[16px]" />
-          )}
+          <ActionIcon icon={Share2} busy={isSharing} feedback={feedback?.action === 'share' ? feedback.ok : null} />
+          Share
         </button>
         {eventId && photoTagId && (
           <button
             type="button"
             onClick={() => setShowReviewModal(true)}
             title="Not me? Send back to organizer review"
-            className="w-8 h-8 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-destructive active:scale-[0.98] transition-transform"
+            className={ACTION_BUTTON}
           >
-            <Flag className="size-[16px]" />
+            <Flag className="size-[18px]" />
+            Not me
           </button>
         )}
       </div>
