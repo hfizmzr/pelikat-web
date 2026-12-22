@@ -119,10 +119,13 @@ begin
   v_log := v_log || format(E'\n%s 09 organizer B sees %s links  [expect 0]', case when v_n = 0 then 'ok  ' else 'FAIL' end, v_n);
   v_ok := public.repc_revoke_scanner_token(v_tok);
   v_log := v_log || format(E'\n%s 10 organizer B revoke A''s link: %s  [expect f]', case when not v_ok then 'ok  ' else 'FAIL' end, v_ok);
-  begin perform public.repc_scanner_session(v_hash);
+  -- Check ACL via has_function_privilege: supabase/postgres 17.6.1.104 SIGSEGVs
+  -- when a superuser session hits 42501 on function EXECUTE after SET LOCAL ROLE.
+  if has_function_privilege(current_user, 'public.repc_scanner_session(text)', 'execute') then
     v_log := v_log || E'\nFAIL 11 authenticated called repc_scanner_session';
-  exception when insufficient_privilege then v_log := v_log || E'\nok   11 authenticated cannot call scanner RPCs';
-  end;
+  else
+    v_log := v_log || E'\nok   11 authenticated cannot call scanner RPCs';
+  end if;
   reset role;
 
   -- ── part-timer via the scanner routes (service role) ─────────────────────

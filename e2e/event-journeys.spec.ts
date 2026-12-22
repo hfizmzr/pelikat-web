@@ -94,30 +94,31 @@ test.describe('Runner: race photo gallery', () => {
     await goto(page, `/runner/events/${E1_ID}/gallery`)
 
     await expect(page.getByRole('heading', { name: 'My photos' })).toBeVisible({ timeout: 15000 })
-    // Seeded photo for N10-001; count rendered server-side (do not assume
-    // relative-date copy — seed dates drift ~8 days on the cloud stack).
-    await expect(page.getByText(/\d+ photos/).first()).toBeVisible()
-    await expect(page.getByText('BIB N10-001')).toBeVisible()
+    // Track 5 gallery renders "BIB <bib> · <n> photo(s)" (singular for 1 photo).
+    await expect(page.getByText(/BIB N10-001 · \d+ photos?/)).toBeVisible()
+    // Photo card always shows one of the four Track 5 action states.
+    await expect(
+      page.getByText(/Unlock HD|Download HD|Get original|Free watermarked copy/).first()
+    ).toBeVisible()
 
-    // Placeholder storage objects: download/share stay disabled…
-    const download = page.getByTitle('Download photo')
-    const share = page.getByTitle('Share photo')
+    // Placeholder storage objects (no signed URL): download/share stay disabled…
+    const download = page.getByTitle('Download photo').first()
+    const share = page.getByTitle('Share photo').first()
     await expect(download).toBeDisabled()
     await expect(share).toBeDisabled()
     // …but the "not me" report affordance is enabled. Opening it is safe
     // (modal only) — verify the confirm dialog renders, then back out.
-    const report = page.getByTitle('Not me? Send back to organizer review')
+    const report = page.getByTitle('Not me? Send back to organizer review').first()
     await expect(report).toBeEnabled()
     await report.click()
     await expect(page.getByText('Send this photo back to review?')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Send to review' })).toBeVisible()
-    // Reload instead of closing via the modal's Cancel: the modal lives inside
-    // an overflow-hidden, transform-animating photo card, so its buttons sit
-    // under the page root for hit-testing. A reload proves the report was NOT
-    // submitted (photo count unchanged below) without risking a submit.
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
+    // Reload instead of closing via Cancel to prove the report was NOT
+    // submitted (photo badge/count unchanged below) without risking a submit.
     await goto(page, `/runner/events/${E1_ID}/gallery`)
     await expect(page.getByText('Send this photo back to review?')).toBeHidden()
-    await expect(page.getByText(/\d+ photos/).first()).toBeVisible()
+    await expect(page.getByText(/BIB N10-001 · \d+ photos?/)).toBeVisible()
   })
 })
 
@@ -202,8 +203,13 @@ test.describe('Runner: storefront order journey (E9)', () => {
     // needs more than the default 30s budget.
     test.setTimeout(90_000)
     const productName = `P4 E2E Tee ${Date.now()}`
+    // Future Malaysia time (UTC+8) in YYYY-MM-DDTHH:mm so the product stays open
+    // regardless of event_date drift.
+    const orderDeadline = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000 + 8 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 16)
 
-    // 1) Organizer creates a single-SKU product with stock on E9.
+    // 1) Organizer creates a single-SKU product with stock and deadline on E9.
     await login(page, ORGANIZER)
     await goto(page, `/organizer/merch?event=${E9_ID}`)
     // Header + tab-panel both render an Add Product dialog trigger.
@@ -211,38 +217,57 @@ test.describe('Runner: storefront order journey (E9)', () => {
     await expect(page.getByRole('heading', { name: 'Create product' })).toBeVisible({ timeout: 15000 })
     await page.locator('#merch-name').fill(productName)
     await page.locator('#merch-price').fill('25')
+    await page.locator('#merch-deadline').fill(orderDeadline)
     await page.getByRole('spinbutton', { name: 'Stock', exact: true }).fill('10')
     await page.getByRole('button', { name: 'Create product' }).click()
     await expect(page.getByText('Product created')).toBeVisible({ timeout: 15000 })
     await expect(page.getByText(productName).first()).toBeVisible({ timeout: 15000 })
 
-    // 2) Runner shops: storefront → product sheet → add to cart → checkout.
+    // 2) Runner shops: event merch redirects to unified marketplace (?event=E9)
+    // → product sheet → add to cart → checkout.
     await login(page, RUNNER)
     await goto(page, `/runner/events/${E9_ID}/merch`)
+    await page.waitForURL(
+      (url) => url.pathname === '/runner/merch' && url.searchParams.get('event') === E9_ID,
+      { timeout: 15000 }
+    )
+    await expect(page.getByRole('heading', { name: 'Merch store' })).toBeVisible({ timeout: 15000 })
     await page.getByRole('button', { name: new RegExp(productName) }).click()
-    await page.getByRole('button', { name: 'Add to cart · RM 25.00' }).click()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet).toBeVisible({ timeout: 15000 })
+    await sheet.getByRole('button', { name: 'Add to cart · RM 25.00' }).click()
     await page.getByRole('link', { name: /1 item/ }).click()
     await page.waitForURL((url) => url.pathname.endsWith('/merch/checkout'), { timeout: 15000 })
     await expect(page.getByText(productName)).toBeVisible({ timeout: 15000 })
 
     // 3) Reserve the order ("Proceed to payment" always leaves /checkout:
-    // either the payment provider page, or the order page on failure).
+    // either the payment provider page, or /runner/merch/checkouts/<id> on failure).
     await page.getByRole('button', { name: 'Proceed to payment' }).click()
     await page.waitForURL(
       (url) => !url.pathname.endsWith('/merch/checkout'),
       { timeout: 20000 }
     )
 
-    // 4) Order shows up under "Your orders" as awaiting payment.
-    await goto(page, '/runner/merch')
-    await expect(page.getByRole('heading', { name: 'Your orders' })).toBeVisible({ timeout: 15000 })
+    // 4) Order shows up under "My merch orders" as awaiting payment.
+    await goto(page, '/runner/merch/orders')
+    await expect(page.getByRole('heading', { name: 'My merch orders' })).toBeVisible({ timeout: 15000 })
     await page.getByRole('link', { name: new RegExp(productName) }).first().click()
     await page.waitForURL((url) => url.pathname.startsWith('/runner/merch/orders/'), { timeout: 15000 })
     await expect(page.getByText('Awaiting payment').first()).toBeVisible({ timeout: 15000 })
 
-    // 5) Cleanup: cancel the pending order so no stray state is left.
-    await page.getByRole('button', { name: 'Cancel order' }).click()
-    await expect(page.getByText('Cancelled').first()).toBeVisible({ timeout: 15000 })
+    // 5) Cleanup: cancel the pending checkout/order so no stray state is left.
+    // Track 3 orders belong to a checkout, so the order page links to the
+    // checkout page ("Go to checkout to pay") where "Cancel checkout" lives.
+    const goToCheckout = page.getByRole('link', { name: 'Go to checkout to pay' })
+    if (await goToCheckout.isVisible()) {
+      await goToCheckout.click()
+      await page.waitForURL((url) => url.pathname.startsWith('/runner/merch/checkouts/'), { timeout: 15000 })
+      await page.getByRole('button', { name: 'Cancel checkout' }).click()
+      await expect(page.getByText('Checkout cancelled').first()).toBeVisible({ timeout: 15000 })
+    } else {
+      await page.getByRole('button', { name: 'Cancel order' }).click()
+      await expect(page.getByText('Cancelled').first()).toBeVisible({ timeout: 15000 })
+    }
 
     // 6) Cleanup: hide OUR product again so the E9 storefront is empty for
     // other specs (deletion is blocked once an order — even cancelled —

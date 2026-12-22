@@ -40,7 +40,7 @@ test.describe('organizer mobile console (FR-69)', () => {
     // Strict-mode guard: under full-parallel load the headings can be
     // duplicated in the DOM (same flake hardened in auth.spec.ts with
     // .first()), so select the first heading match explicitly.
-    await expect(page.getByRole('heading', { name: 'Upcoming & active' }).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Upcoming' }).first()).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Past events' }).first()).toBeVisible()
 
     // Scan entry point out of the events list

@@ -8,18 +8,13 @@ test.describe('Usability: Touch Targets', () => {
     await page.waitForLoadState('networkidle')
     await page.setViewportSize({ width: 375, height: 667 })
 
-    // Find the Get Started CTA — on mobile it may be in the hamburger sheet
-    const getStarted = page.locator('a:has-text("Get Started")').first()
-    const visible = await getStarted.isVisible().catch(() => false)
-    if (!visible) {
-      test.skip(true, 'Get Started CTA not visible on mobile landing')
-      return
-    }
+    const primaryCta = page.locator('a[data-hero-cta]').first()
+    await expect(primaryCta).toBeVisible()
+    await expect(primaryCta).toContainText('Apply as organizer')
 
-    const box = await getStarted.boundingBox()
-    if (box) {
-      expect(box.height, `Get Started CTA too short: ${box.height}px`).toBeGreaterThanOrEqual(44)
-    }
+    const box = await primaryCta.boundingBox()
+    expect(box, 'Apply as organizer CTA bounding box should exist').not.toBeNull()
+    expect(box!.height, `Apply as organizer CTA too short: ${box!.height}px`).toBeGreaterThanOrEqual(44)
   })
 
   test('mobile menu button is at least 44x44px', async ({ page }) => {
@@ -82,16 +77,17 @@ test.describe('Usability: Touch Targets', () => {
     await page.waitForLoadState('networkidle')
     await page.setViewportSize({ width: 375, height: 667 })
 
-    const ctaButton = page.locator('a:has-text("Get Started"), button:has-text("Get Started")').first()
-    const visible = await ctaButton.isVisible().catch(() => false)
-    if (!visible) {
-      test.skip(true, 'Get Started CTA not visible on mobile landing')
-      return
-    }
+    const heroCtas = [
+      { locator: page.locator('a[data-hero-cta]').first(), label: 'Apply as organizer' },
+      { locator: page.locator('a[href="/register"]').first(), label: "I'm a runner" },
+    ]
 
-    const box = await ctaButton.boundingBox()
-    if (box) {
-      expect(box.height, `Get Started CTA too short: ${box.height}px`).toBeGreaterThanOrEqual(44)
+    for (const cta of heroCtas) {
+      await expect(cta.locator).toBeVisible()
+      await expect(cta.locator).toContainText(cta.label)
+      const box = await cta.locator.boundingBox()
+      expect(box, `${cta.label} CTA bounding box should exist`).not.toBeNull()
+      expect(box!.height, `${cta.label} CTA too short: ${box!.height}px`).toBeGreaterThanOrEqual(44)
     }
   })
 })

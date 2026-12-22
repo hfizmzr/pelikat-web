@@ -26,7 +26,7 @@ declare
   v_guests int;
   v_reg uuid; v_bib text;
   v_log text := '';
-  r record; v_n int; v_s text;
+  r record; v_n int; v_before int; v_after int; v_s text;
   v_key bigint;
 begin
   select organizer_id into v_org from public.events where id = v_jb;
@@ -73,6 +73,7 @@ begin
   update public.registrations set payment_status = 'pending', bib_number = null where id = v_reg;
 
   -- every insert into notifications now fails (NOT VALID still checks new rows)
+  select count(*) into v_before from public.notifications where registration_id = v_reg;
   alter table public.notifications add constraint flow_test_block_inserts check (false) not valid;
 
   begin
@@ -84,8 +85,10 @@ begin
     v_log := v_log || E'\n05 payment + BIB with notifications broken: FAIL update rolled back: ' || sqlerrm;
   end;
 
-  select count(*) into v_n from public.notifications where registration_id = v_reg;
-  v_log := v_log || format(E'\n06 notification for that registration: %s  [expect 0, only a warning logged]', v_n);
+  select count(*) into v_after from public.notifications where registration_id = v_reg;
+  v_log := v_log || format(E'\n06 notification for that registration: %s new (before=%s after=%s)%s  [expect 0 new, only a warning logged]',
+    v_after - v_before, v_before, v_after,
+    case when v_after - v_before = 0 then '' else ' FAIL unexpected new notification(s)' end);
 
   raise exception 'TEST RESULTS (all changes rolled back):%', v_log;
 end
