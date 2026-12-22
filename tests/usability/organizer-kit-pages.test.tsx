@@ -5,7 +5,7 @@ import type { ReactElement } from 'react'
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ tables: {} as Record<string, unknown[]>, exportRows: [] as readonly (readonly string[])[] }))
+const h = vi.hoisted(() => ({ tables: {} as Record<string, unknown[]>, error: null as { message: string; code?: string } | null, exportRows: [] as readonly (readonly string[])[] }))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -20,7 +20,7 @@ vi.mock('@/lib/supabase/server', () => ({
       const result = { data: h.tables[table] ?? [], error: null }
       const b: Record<string, unknown> = {
         then: (res: (v: unknown) => void) => Promise.resolve(result).then(res),
-        maybeSingle: async () => ({ data: h.tables[table]?.[0] ?? null, error: null }),
+        maybeSingle: async () => ({ data: h.error ? null : (h.tables[table]?.[0] ?? null), error: h.error }),
       }
       for (const m of ['select', 'eq', 'in', 'order', 'range']) b[m] = () => b
       return b
@@ -41,6 +41,7 @@ const { default: RunnersPage } = await import('@/app/organizer/runners/page')
 
 beforeEach(() => {
   h.tables = {}
+  h.error = null
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -89,6 +90,18 @@ describe('Check-in page', () => {
 
   it('404s for an event the organizer cannot see', async () => {
     await expect(open()).rejects.toThrow('NOT_FOUND')
+    h.error = { message: 'invalid input syntax for type uuid', code: '22P02' }
+    await expect(open()).rejects.toThrow('NOT_FOUND')
+  })
+
+  it('keeps the scanner when the event details fail to load', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.error = { message: 'statement timeout', code: '57014' }
+    render((await open()) as ReactElement)
+    expect(screen.getByTestId('scanner')).toBeInTheDocument()
+    expect(screen.getByText(/Could not load the event details/)).toBeInTheDocument()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
   })
 })
 
