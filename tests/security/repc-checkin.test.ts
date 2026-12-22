@@ -296,6 +296,15 @@ describe('POST /api/repc/check-in by typed BIB (organizer session only)', () => 
     expect(h.rpcCalls).toHaveLength(0)
   })
 
+  it('checks in an invited guest who has no account: no runner id, matched by BIB (105)', async () => {
+    h.absent = { runner_id: null, bib_number: 'PHV-02' }
+    h.rpcRows = rpcRow({ runner_name: 'Datin Vip', bib_number: 'PHV-02', shirt_size: null, remaining_qty: null })
+    const body = await (await post({ bib_number: 'PHV-02', event_id: 'evt-1' })).json()
+
+    expect(h.rpcCalls[0].args).toMatchObject({ p_runner_id: null, p_bib_number: 'PHV-02' })
+    expect(body).toMatchObject({ success: true, runner: { name: 'Datin Vip', bib: 'PHV-02' } })
+  })
+
   it('a part-timer link cannot check in by BIB: it must scan the QR', async () => {
     const res = await post({ bib_number: 'A001' }, { 'x-scanner-token': TOKEN })
     expect(res.status).toBe(403)

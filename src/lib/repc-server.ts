@@ -153,6 +153,11 @@ export type VerifiedQr =
   | { ok: true; runnerId: string; bibNumber: string }
   | { ok: false; message: string; status: number }
 
+/** A runner to check in. runnerId is null for an invited guest without an account (migration 105). */
+export type ResolvedTarget =
+  | { ok: true; runnerId: string | null; bibNumber: string }
+  | { ok: false; message: string; status: number }
+
 export async function verifyRepcQr(
   qrPayload: string,
   eventId: string,
@@ -187,7 +192,7 @@ export async function resolveRepcTarget(
   actor: RepcActor,
   eventId: string,
   input: { qrPayload: string; bibNumber: string }
-): Promise<VerifiedQr> {
+): Promise<ResolvedTarget> {
   if (input.qrPayload) return verifyRepcQr(input.qrPayload, eventId)
   if (actor.kind !== 'session') {
     return { ok: false, message: "Scan the runner's QR code to check them in", status: 403 }
@@ -198,7 +203,7 @@ export async function resolveRepcTarget(
     console.error('repc BIB lookup error:', { message: error.message, eventId, bib: input.bibNumber })
     return { ok: false, message: 'Could not look up this BIB. Try again.', status: 502 }
   }
-  if (!data?.runner_id || !data.bib_number) {
+  if (!data?.bib_number) {
     return { ok: false, message: `No runner with BIB ${input.bibNumber} in this event`, status: 200 }
   }
   return { ok: true, runnerId: data.runner_id, bibNumber: data.bib_number }
@@ -212,7 +217,7 @@ export function bibFromField(value: unknown): string {
 // ── RPC calls ────────────────────────────────────────────────────────────────
 type CheckInArgs = {
   eventId: string
-  runnerId: string
+  runnerId: string | null
   bibNumber: string
   method: RepcMethod
   consentCode?: string | null
@@ -257,7 +262,7 @@ export async function callRepcCheckIn(actor: RepcActor, args: CheckInArgs): Prom
 
 export async function callRepcPreview(
   actor: RepcActor,
-  args: { eventId: string; runnerId: string; bibNumber: string }
+  args: { eventId: string; runnerId: string | null; bibNumber: string }
 ): Promise<RpcResult> {
   const params = { p_event_id: args.eventId, p_runner_id: args.runnerId, p_bib_number: args.bibNumber }
   if (actor.kind === 'scanner') {
