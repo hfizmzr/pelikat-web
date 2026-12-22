@@ -1,5 +1,6 @@
 import { MapPin, QrCode } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
+import { malaysiaToday } from '@/lib/event-dates'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import Link from 'next/link'
 import type { Metadata } from 'next'
@@ -25,8 +26,9 @@ export default async function OrganizerRepcPage() {
     .eq('status', 'published')
     .order('event_date', { ascending: true })
 
-  const now = new Date()
-  const activeEvents = events?.filter(e => new Date(e.event_date) >= now) || []
+  // Calendar dates, so an event stays listed until the end of its race day.
+  const today = malaysiaToday()
+  const activeEvents = events?.filter(e => e.event_date >= today) || []
 
   const totalPaid = events?.flatMap(e => e.registrations || []).filter(r => isConfirmedStatus(r.payment_status)).length || 0
   const totalCheckedIn = events?.flatMap(e => e.registrations || []).filter(r => r.checked_in).length || 0

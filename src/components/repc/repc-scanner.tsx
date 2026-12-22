@@ -2,19 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Html5Qrcode } from 'html5-qrcode'
-import { CheckCircle, QrCode, Search, Users, XCircle } from 'lucide-react'
+import { CheckCircle, QrCode, Search, TriangleAlert, Users, XCircle } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import type { RepcCheckInResult, RepcLinkStatus, RepcPreview } from '@/lib/repc'
+import { targetOfPreview, type RepcLinkStatus, type RepcPreview, type RepcTarget } from '@/lib/repc'
 import { MerchHandoverNote } from '@/components/repc/merch-handover-note'
 import { ScanConfirmCard } from '@/components/repc/scan-confirm-card'
 import { RepresentativeForm } from '@/components/repc/representative-form'
 import {
   confirmSelfCheckIn,
   consentProxyCheckIn,
-  previewScan,
+  previewCheckIn,
   representativeCheckIn,
   type RepcCallResult,
   type RepcClientContext,
@@ -30,6 +30,8 @@ type RecentCheckIn = {
   via?: string
 }
 
+/** What the page is waiting for, so only that control says so. */
+type BusyAction = 'lookup' | 'confirm' | 'proxy' | null
 type ScannerMode = 'checkin' | 'collector' | null
 type Step = { kind: 'idle' } | { kind: 'confirm'; preview: RepcPreview } | { kind: 'representative'; preview: RepcPreview }
 
@@ -39,31 +41,22 @@ function vibrate(pattern: number | number[]) {
   }
 }
 
-function outcomeFromRpc(result: RepcCheckInResult): RepcScanOutcome {
-  return {
-    success: result.success,
-    message: result.message,
-    alreadyCheckedIn: result.alreadyCheckedIn,
-    runner: result.bibNumber
-      ? { name: result.runnerName || 'Unknown', bib: result.bibNumber, shirtSize: result.shirtSize, remainingQty: result.remainingQty }
-      : undefined,
-    merch: result.merch ?? null,
-  }
-}
-
 type Props = {
   context: RepcClientContext
-  /** Organizer only: BIB search without a QR. Scanner links never get this. */
-  manualSearch?: (bib: string) => Promise<RepcCheckInResult>
+  /** Organizer only: find a runner by BIB without a QR. Scanner links never get this. */
+  bibSearch?: boolean
+  /** A kit was just collected (not a repeat): refresh stock shown on the page. */
+  onCheckedIn?: () => void
   /** Scanner links: the link stopped working (revoked, expired …). */
   onLinkLost?: (status: Exclude<RepcLinkStatus, 'valid'>, message: string) => void
   recentLimit?: number
 }
 
-export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5 }: Props) {
+export function RepcScanner({ context, bibSearch = false, onCheckedIn, onLinkLost, recentLimit = 5 }: Props) {
   const [scannerMode, setScannerMode] = useState<ScannerMode>(null)
   const [step, setStep] = useState<Step>({ kind: 'idle' })
-  const [busy, setBusy] = useState(false)
+  const [busyAction, setBusyAction] = useState<BusyAction>(null)
+  const busy = busyAction !== null
   const [scanResult, setScanResult] = useState<RepcScanOutcome | null>(null)
   const [repError, setRepError] = useState<string | null>(null)
   const [cameraError, setCameraError] = useState<string | null>(null)
@@ -100,8 +93,31 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
           ...prev.slice(0, recentLimit - 1),
         ])
       }
+      if (outcome.success && !outcome.alreadyCheckedIn) onCheckedIn?.()
     },
-    [recentLimit]
+    [onCheckedIn, recentLimit]
+  )
+
+  // Look the runner up and show who they are. Nothing is checked in until
+  // staff confirm, for a scanned QR and a typed BIB alike.
+  const lookUp = useCallback(
+    async (target: RepcTarget): Promise<boolean> => {
+      actionBusyRef.current = true
+      setBusyAction('lookup')
+      try {
+        const preview = settle(await previewCheckIn(context, target))
+        if (!preview) return false
+        // Stop the camera while staff decide; the next runner restarts it.
+        setScannerMode(null)
+        setStep({ kind: 'confirm', preview })
+        vibrate(60)
+        return true
+      } finally {
+        setBusyAction(null)
+        actionBusyRef.current = false
+      }
+    },
+    [context, settle]
   )
 
   const handleScan = useCallback(
@@ -126,25 +142,15 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
         return
       }
 
-      actionBusyRef.current = true
-      setBusy(true)
       try {
-        const preview = settle(await previewScan(context, qrPayload))
-        if (preview) {
-          // Stop the camera while staff decide; the next runner restarts it.
-          setScannerMode(null)
-          setStep({ kind: 'confirm', preview })
-          vibrate(60)
-        }
+        await lookUp({ qrPayload })
       } finally {
-        setBusy(false)
-        actionBusyRef.current = false
         window.setTimeout(() => {
           scanBusyRef.current = false
         }, 700)
       }
     },
-    [context, scannerMode, settle]
+    [lookUp, scannerMode]
   )
 
   useEffect(() => {
@@ -192,15 +198,16 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
   const confirm = async (preview: RepcPreview) => {
     if (actionBusyRef.current) return
     actionBusyRef.current = true
-    setBusy(true)
+    setBusyAction('confirm')
+    setScanResult(null)
     try {
-      const outcome = settle(await confirmSelfCheckIn(context, preview.qrPayload))
+      const outcome = settle(await confirmSelfCheckIn(context, targetOfPreview(preview)))
       if (outcome) {
-        record(outcome, 'Self')
+        record(outcome, preview.qrPayload ? 'Self' : 'BIB search')
         setStep({ kind: 'idle' })
       }
     } finally {
-      setBusy(false)
+      setBusyAction(null)
       actionBusyRef.current = false
     }
   }
@@ -212,10 +219,10 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
   ) => {
     if (actionBusyRef.current) return
     actionBusyRef.current = true
-    setBusy(true)
+    setBusyAction('confirm')
     setRepError(null)
     try {
-      const result = await representativeCheckIn(context, preview.qrPayload, input, photos)
+      const result = await representativeCheckIn(context, targetOfPreview(preview), input, photos)
       if (result.kind === 'link') {
         onLinkLost?.(result.status, result.message)
         return
@@ -234,30 +241,28 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
       )
       setStep({ kind: 'idle' })
     } finally {
-      setBusy(false)
+      setBusyAction(null)
       actionBusyRef.current = false
     }
   }
 
-  const handleManualSearch = async () => {
-    if (actionBusyRef.current || !manualSearch || !searchQuery.trim()) return
-    actionBusyRef.current = true
-    setBusy(true)
+  const handleBibSearch = async () => {
+    const bibNumber = searchQuery.trim()
+    // Leave a half-filled representative form (and its photos) alone.
+    if (actionBusyRef.current || !bibNumber || step.kind === 'representative') return
+    // Clear the previous runner first: a failed search must not leave them up.
+    setStep({ kind: 'idle' })
     setScanResult(null)
-    try {
-      record(outcomeFromRpc(await manualSearch(searchQuery)), 'BIB search')
-    } catch {
-      record({ success: false, message: 'Could not check in this runner', alreadyCheckedIn: false, merch: null })
-    } finally {
-      setBusy(false)
-      actionBusyRef.current = false
-    }
+    if (await lookUp({ bibNumber })) setSearchQuery('')
   }
 
   const handleProxyCheckIn = async () => {
-    if (actionBusyRef.current || !proxyBib || !proxyCode || !collectorQrPayload) return
+    // Leave a half-filled representative form (and its photos) alone.
+    if (actionBusyRef.current || !proxyBib || !proxyCode || !collectorQrPayload || step.kind === 'representative') return
     actionBusyRef.current = true
-    setBusy(true)
+    setBusyAction('proxy')
+    // Close another runner's card: it would hide this result and its merch note.
+    setStep({ kind: 'idle' })
     setScanResult(null)
     try {
       const outcome = settle(
@@ -276,7 +281,7 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
         setCollectorQrPayload('')
       }
     } finally {
-      setBusy(false)
+      setBusyAction(null)
       actionBusyRef.current = false
     }
   }
@@ -287,7 +292,7 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <QrCode className="h-5 w-5" />
-            {scannerMode === 'collector' ? 'Collector QR scanner' : 'QR scanner'}
+            <h2>{scannerMode === 'collector' ? 'Collector QR scanner' : 'QR scanner'}</h2>
           </CardTitle>
           <CardDescription>
             {scannerMode === 'collector'
@@ -314,7 +319,7 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
             </div>
           )}
 
-          {busy && step.kind === 'idle' && <p className="text-sm text-muted-foreground">Checking…</p>}
+          {busyAction === 'lookup' && <p className="text-sm text-muted-foreground">Checking…</p>}
 
           {scanning && <div id="repc-qr-reader" className="w-full" />}
 
@@ -341,14 +346,25 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
             />
           )}
 
-          {scanResult && step.kind === 'idle' && (
+          {/* A confirm that failed (network) keeps the runner up, with the reason below */}
+          {scanResult && (step.kind === 'idle' || (step.kind === 'confirm' && !scanResult.success)) && (
             <div
               role="status"
               className={`flex items-center gap-3 rounded-lg p-4 ${
-                scanResult.success ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'
+                !scanResult.success
+                  ? 'bg-destructive/10 text-destructive'
+                  : scanResult.alreadyCheckedIn
+                    ? 'bg-warning/10 text-warning'
+                    : 'bg-success/10 text-success'
               }`}
             >
-              {scanResult.success ? <CheckCircle className="h-5 w-5 shrink-0" /> : <XCircle className="h-5 w-5 shrink-0" />}
+              {!scanResult.success ? (
+                <XCircle className="h-5 w-5 shrink-0" />
+              ) : scanResult.alreadyCheckedIn ? (
+                <TriangleAlert className="h-5 w-5 shrink-0" />
+              ) : (
+                <CheckCircle className="h-5 w-5 shrink-0" />
+              )}
               <div>
                 <p className="font-medium">{scanResult.message}</p>
                 {scanResult.runner && (
@@ -373,21 +389,28 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
         </CardContent>
       </Card>
 
-      {manualSearch && (
+      {bibSearch && (
         <Card className="border-border">
           <CardHeader>
-            <CardTitle>Manual search</CardTitle>
-            <CardDescription>Search by BIB number</CardDescription>
+            <CardTitle>
+              <h2>Manual search</h2>
+            </CardTitle>
+            <CardDescription>Find a runner by BIB number, then confirm who is collecting</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex gap-2">
               <Input
                 placeholder="Enter BIB number"
+                aria-label="BIB number"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleManualSearch()}
+                onKeyDown={(e) => e.key === 'Enter' && handleBibSearch()}
               />
-              <Button onClick={handleManualSearch} disabled={busy} aria-label="Check in by BIB">
+              <Button
+                onClick={handleBibSearch}
+                disabled={busy || !searchQuery.trim() || step.kind === 'representative'}
+                aria-label="Find runner by BIB"
+              >
                 <Search className="h-4 w-4" />
               </Button>
             </div>
@@ -399,7 +422,7 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Users className="h-5 w-5" />
-            Proxy collection
+            <h2>Proxy collection</h2>
           </CardTitle>
           <CardDescription>Check in using the absent runner&apos;s consent code</CardDescription>
         </CardHeader>
@@ -443,16 +466,18 @@ export function RepcScanner({ context, manualSearch, onLinkLost, recentLimit = 5
           <Button
             className="w-full"
             onClick={handleProxyCheckIn}
-            disabled={busy || !proxyBib || !proxyCode || !collectorQrPayload}
+            disabled={busy || !proxyBib || !proxyCode || !collectorQrPayload || step.kind === 'representative'}
           >
-            {busy ? 'Checking...' : 'Check in (proxy)'}
+            {busyAction === 'proxy' ? 'Checking...' : 'Check in (proxy)'}
           </Button>
         </CardContent>
       </Card>
 
       <Card className="border-border lg:col-span-2">
         <CardHeader>
-          <CardTitle>Recent check-ins</CardTitle>
+          <CardTitle>
+            <h2>Recent check-ins</h2>
+          </CardTitle>
           <CardDescription>Your latest check-ins on this device</CardDescription>
         </CardHeader>
         <CardContent>

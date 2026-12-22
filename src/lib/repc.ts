@@ -98,9 +98,13 @@ export function scannerLinkState(link: Pick<ScannerLinkRow, 'expires_at' | 'revo
   return new Date(link.expires_at).getTime() <= now ? 'expired' : 'active'
 }
 
+/** Who to check in: a scanned QR, or a BIB an organizer typed (never scanner links). */
+export type RepcTarget = { qrPayload: string } | { bibNumber: string }
+
 /** Verify-then-confirm card data (POST /api/repc/preview). */
 export type RepcPreview = {
-  qrPayload: string
+  /** null when staff found the runner by BIB instead of scanning a QR. */
+  qrPayload: string | null
   runnerName: string
   bibNumber: string
   shirtSize: string | null
@@ -108,6 +112,10 @@ export type RepcPreview = {
   collectionMethod: RepcMethod | null
   collectedAt: string | null
   pendingMerch: number
+}
+
+export function targetOfPreview(preview: Pick<RepcPreview, 'qrPayload' | 'bibNumber'>): RepcTarget {
+  return preview.qrPayload ? { qrPayload: preview.qrPayload } : { bibNumber: preview.bibNumber }
 }
 
 export type RepresentativeInput = {

@@ -204,13 +204,13 @@ describe('ScannerLinkClient (public part-timer page)', () => {
     fetchMock.mockResolvedValue(jsonResponse(valid))
     render(<ScannerLinkClient token={TOKEN} />)
 
-    expect(await screen.findByText('KL Night Run')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'KL Night Run' })).toBeInTheDocument()
     expect(screen.getByText(/Link expires in 3h/)).toBeInTheDocument()
     expect(screen.getByText('M: 9')).toBeInTheDocument()
     expect(fetchMock.mock.calls[0][0]).toBe('/api/repc/scanner-session')
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'x-scanner-token': TOKEN })
     expect(scannerProps.last?.context).toEqual({ eventId: null, scannerToken: TOKEN, staffName: null })
-    expect(scannerProps.last?.manualSearch).toBeUndefined()
+    expect(scannerProps.last?.bibSearch).toBeUndefined()
   })
 
   it('passes the staff name to every scan and remembers it for this tab', async () => {

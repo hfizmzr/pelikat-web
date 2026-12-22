@@ -5,6 +5,7 @@ import {
   type MerchHandover,
   type RepcLinkStatus,
   type RepcPreview,
+  type RepcTarget,
   type RepresentativeInput,
 } from '@/lib/repc'
 
@@ -101,17 +102,22 @@ async function call(
   return { kind: 'ok', value: data }
 }
 
-export async function previewScan(ctx: RepcClientContext, qrPayload: string): Promise<RepcCallResult<RepcPreview>> {
-  const result = await call(ctx, '/api/repc/preview', { qr_payload: qrPayload })
+function targetFields(target: RepcTarget): Record<string, string> {
+  return 'qrPayload' in target ? { qr_payload: target.qrPayload } : { bib_number: target.bibNumber.trim() }
+}
+
+/** Look up a scanned QR or a typed BIB without checking anyone in. */
+export async function previewCheckIn(ctx: RepcClientContext, target: RepcTarget): Promise<RepcCallResult<RepcPreview>> {
+  const result = await call(ctx, '/api/repc/preview', targetFields(target))
   if (result.kind !== 'ok') return result
   if (!result.value.success || !result.value.preview) {
-    return { kind: 'error', message: result.value.message || 'Invalid QR code' }
+    return { kind: 'error', message: result.value.message || ('qrPayload' in target ? 'Invalid QR code' : 'Runner not found') }
   }
   return { kind: 'ok', value: result.value.preview }
 }
 
-export async function confirmSelfCheckIn(ctx: RepcClientContext, qrPayload: string): Promise<RepcCallResult<RepcScanOutcome>> {
-  const result = await call(ctx, '/api/repc/check-in', { qr_payload: qrPayload })
+export async function confirmSelfCheckIn(ctx: RepcClientContext, target: RepcTarget): Promise<RepcCallResult<RepcScanOutcome>> {
+  const result = await call(ctx, '/api/repc/check-in', targetFields(target))
   return result.kind === 'ok' ? { kind: 'ok', value: outcomeFromBody(result.value) } : result
 }
 
@@ -129,12 +135,12 @@ export async function consentProxyCheckIn(
 
 export async function representativeCheckIn(
   ctx: RepcClientContext,
-  qrPayload: string,
+  target: RepcTarget,
   input: RepresentativeInput,
   photos: { face: Blob; ic: Blob }
 ): Promise<RepcCallResult<RepcScanOutcome>> {
   const form = new FormData()
-  form.set('qr_payload', qrPayload)
+  for (const [name, value] of Object.entries(targetFields(target))) form.set(name, value)
   form.set('name', input.name.trim())
   form.set('phone', input.phone.trim())
   if (input.icNumber.trim()) form.set('ic_number', input.icNumber.trim())

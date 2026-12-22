@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server'
 import type { RepcMethod } from '@/lib/repc'
 import {
   actorEventId,
+  bibFromField,
   callRepcPreview,
   linkErrorResponse,
   linkStatusFromRpcError,
   resolveRepcActor,
-  verifyRepcQr,
+  resolveRepcTarget,
 } from '@/lib/repc-server'
 
 type PreviewRow = {
@@ -22,7 +23,7 @@ type PreviewRow = {
   pending_merch: number | null
 }
 
-// Verify a scanned QR and show who it belongs to, without checking in.
+// Verify a scanned QR (or, for organizers, look up a typed BIB) and show who it belongs to, without checking in.
 // Staff then confirm (self) or switch to representative mode.
 export async function POST(request: Request) {
   const resolved = await resolveRepcActor(request)
@@ -31,12 +32,13 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const qrPayload = typeof body.qr_payload === 'string' ? body.qr_payload : ''
+  const bibNumber = bibFromField(body.bib_number)
   const eventId = actorEventId(actor, typeof body.event_id === 'string' ? body.event_id : '')
-  if (!qrPayload || !eventId) {
+  if ((!qrPayload && !bibNumber) || !eventId) {
     return NextResponse.json({ success: false, message: 'Missing QR payload or event ID' }, { status: 400 })
   }
 
-  const verified = await verifyRepcQr(qrPayload, eventId)
+  const verified = await resolveRepcTarget(actor, eventId, { qrPayload, bibNumber })
   if (!verified.ok) {
     return NextResponse.json({ success: false, message: verified.message }, { status: verified.status })
   }
@@ -61,7 +63,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     success: true,
     preview: {
-      qrPayload,
+      qrPayload: qrPayload || null,
       runnerName: row.runner_name ?? 'Unknown runner',
       bibNumber: row.bib_number ?? verified.bibNumber,
       shirtSize: row.shirt_size,
