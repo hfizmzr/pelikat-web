@@ -1,10 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Image from 'next/image'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  Bot,
   Check,
   CheckCircle2,
   ExternalLink,
@@ -31,6 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { RunnerPhotoActions } from '@/components/events/runner-photo-actions'
+import { RunnerPhotoViewer } from '@/components/events/runner-photo-viewer'
 import {
   cancelPhotoPurchase,
   createPhotoCheckout,
@@ -403,9 +403,113 @@ function UnlockSheet({
 }
 
 /**
- * Track 5 runner gallery (FR-76/78/79): watermarked photos free to
- * download, HD unlock per pool (organizer / Pelikat), third-party contact, and
- * the organizer's own link when the batch has one (migration 104).
+ * The viewer lives in the URL (?photo=3), so the phone's back button closes it
+ * instead of leaving the gallery. pushState keeps this client-side: no refetch.
+ */
+function useViewerInUrl(count: number) {
+  const params = useSearchParams()
+  const pushed = useRef(false)
+  const number = Number(params.get('photo'))
+  const openIndex = Number.isInteger(number) && number >= 1 && count > 0 ? Math.min(number, count) - 1 : null
+
+  const url = (photo: number | null) => {
+    const next = new URLSearchParams(params)
+    if (photo == null) next.delete('photo')
+    else next.set('photo', String(photo))
+    const query = next.toString()
+    return query ? `?${query}` : window.location.pathname
+  }
+  const open = (index: number) => {
+    window.history.pushState(null, '', url(index + 1))
+    pushed.current = true
+  }
+  const close = () => {
+    if (pushed.current) window.history.back()
+    else window.history.replaceState(null, '', url(null))
+    pushed.current = false
+  }
+  return { openIndex, open, close }
+}
+
+/** The buttons under a photo in the viewer. */
+function ViewerActions({
+  photo,
+  eventId,
+  bibNumber,
+  canBuy,
+  onUnlock,
+  onContact,
+}: {
+  photo: GalleryPhoto
+  eventId: string
+  bibNumber: string | null
+  canBuy: boolean
+  onUnlock: () => void
+  onContact: () => void
+}) {
+  return (
+    <>
+      <div className="flex min-h-6 items-center justify-between gap-3 text-[13px] text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5">
+          {photo.owner_type === 'pelikat' ? (
+            <Sparkles aria-hidden className="size-3.5 shrink-0" />
+          ) : (
+            <UserRound aria-hidden className="size-3.5 shrink-0" />
+          )}
+          <span className="truncate">{ownerChip(photo)}</span>
+        </span>
+        {photo.owner_type === 'organizer' && photo.contact_url && (
+          <a
+            href={photo.contact_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-6 min-w-0 items-center gap-1 underline underline-offset-2 hover:text-foreground"
+          >
+            <span className="truncate">Visit {ownerChip(photo)}</span>
+            <ExternalLink aria-hidden className="size-3.5 shrink-0" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        )}
+      </div>
+
+      {photo.unlocked ? (
+        <Button asChild className="h-11 w-full">
+          {/* Route handler redirects to a 60-second signed download. */}
+          <a href={`/api/photos/${photo.photo_id}/hd`}>
+            <Unlock className="mr-1 size-4" /> Download HD
+          </a>
+        </Button>
+      ) : photo.owner_type === 'third_party' ? (
+        <Button
+          variant="secondary"
+          className="h-auto min-h-11 w-full whitespace-normal py-2 leading-tight"
+          onClick={onContact}
+          disabled={!photo.contact_url && !photo.contact_note}
+        >
+          <ExternalLink className="mr-1 size-4 shrink-0" />
+          <span className="line-clamp-2">Original from {ownerChip(photo)}</span>
+        </Button>
+      ) : canBuy ? (
+        <Button className="h-11 w-full" onClick={onUnlock}>
+          <Lock className="mr-1 size-4" /> Unlock HD
+        </Button>
+      ) : null}
+
+      <RunnerPhotoActions
+        imageUrl={photo.url}
+        fileName={`pelikat-${photo.bib_number ?? bibNumber ?? 'photo'}-${photo.photo_id.slice(0, 8)}.jpg`}
+        eventId={eventId}
+        photoTagId={photo.tag_id}
+      />
+    </>
+  )
+}
+
+/**
+ * Track 5 runner gallery (FR-76/78/79). The grid shows only the photos; a tap
+ * opens the viewer, which holds everything a runner can do with one: the free
+ * watermarked download, HD unlock per pool (organizer / Pelikat), third-party
+ * contact, and the organizer's own link (migration 104).
  */
 export function RunnerPhotoGallery({
   eventId,
@@ -423,6 +527,7 @@ export function RunnerPhotoGallery({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [sheetOpen, setSheetOpen] = useState(false)
   const [contactPhoto, setContactPhoto] = useState<GalleryPhoto | null>(null)
+  const { openIndex, open: openViewer, close: closeViewer } = useViewerInUrl(data.photos.length)
 
   const canBuy = (photo: GalleryPhoto) => {
     const seller = sellerForOwner(photo.owner_type)
@@ -514,124 +619,45 @@ export function RunnerPhotoGallery({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        {data.photos.map((photo) => {
-          const isSelected = selectedIds.has(photo.photo_id)
-          const selectable = selecting && canBuy(photo)
+      <ul className="grid grid-cols-2 gap-1.5">
+        {data.photos.map((photo, index) => {
+          const isSelected = selecting && selectedIds.has(photo.photo_id)
+          const selectable = canBuy(photo)
+          const position = `${index + 1} of ${data.photos.length}, ${ownerChip(photo)}`
           return (
-            <div
-              key={photo.photo_id}
-              className={`relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-transform ${
-                isSelected ? 'border-primary ring-2 ring-primary' : 'border-border/60'
-              }`}
-            >
-              <div className="relative aspect-[4/5] w-full bg-muted">
+            <li key={photo.photo_id}>
+              <button
+                type="button"
+                id={`photo-tile-${index}`}
+                aria-label={selecting ? `Select photo ${position}` : `View photo ${position}`}
+                aria-pressed={selecting ? isSelected : undefined}
+                disabled={selecting && !selectable}
+                onClick={() => (selecting ? toggle(photo) : openViewer(index))}
+                className={`relative block aspect-[4/5] w-full overflow-hidden rounded-xl bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40 ${
+                  isSelected ? 'ring-2 ring-primary' : ''
+                }`}
+              >
                 {photo.url ? (
-                  <Image
-                    src={photo.url}
-                    alt={`Race photo for BIB ${photo.bib_number ?? bibNumber ?? ''}`}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 768px) 50vw, 33vw"
-                  />
+                  <Image src={photo.url} alt="" fill className="object-cover" sizes="(max-width: 448px) 50vw, 224px" />
                 ) : (
-                  <div className="absolute inset-0 flex items-center justify-center">
+                  <span className="absolute inset-0 flex items-center justify-center">
                     <ImageOff className="size-[32px] text-muted-foreground/50" />
-                  </div>
-                )}
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
-
-                {selectable && (
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    aria-label={isSelected ? 'Deselect photo' : 'Select photo'}
-                    onClick={() => toggle(photo)}
-                    className="absolute inset-0 z-20"
-                  >
-                    <span
-                      className={`absolute right-2 top-2 flex size-6 items-center justify-center rounded-full border-2 ${
-                        isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-white bg-black/30'
-                      }`}
-                    >
-                      {isSelected && <Check className="size-4" />}
-                    </span>
-                  </button>
-                )}
-
-                <div className="absolute left-2 top-2 z-10 flex flex-col items-start gap-1">
-                  <span className="flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
-                    {photo.owner_type === 'pelikat' ? <Sparkles className="size-[10px]" /> : <UserRound className="size-[10px]" />}
-                    {ownerChip(photo)}
                   </span>
-                  {photo.confidence != null && (
-                    <span className="flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-success backdrop-blur-md">
-                      <Bot className="size-[10px]" />
-                      {(photo.confidence * 100).toFixed(0)}%
-                    </span>
-                  )}
-                </div>
-
-                {!selecting && (
-                  <div className="pointer-events-auto absolute bottom-2 right-2 z-10 flex items-center gap-1">
-                    <RunnerPhotoActions
-                      imageUrl={photo.url}
-                      fileName={`pelikat-${photo.bib_number ?? bibNumber ?? 'photo'}-${photo.photo_id.slice(0, 8)}.jpg`}
-                      eventId={eventId}
-                      photoTagId={photo.tag_id}
-                    />
-                  </div>
                 )}
-              </div>
-
-              <div className="p-2">
-                {photo.unlocked ? (
-                  <Button asChild size="sm" variant="secondary" className="h-8 w-full text-[12px]">
-                    {/* Route handler redirects to a 60-second signed download. */}
-                    <a href={`/api/photos/${photo.photo_id}/hd`}>
-                      <Unlock className="mr-1 size-3.5" /> Download HD
-                    </a>
-                  </Button>
-                ) : photo.owner_type === 'third_party' ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-auto min-h-8 w-full whitespace-normal py-1.5 text-[12px] leading-tight"
-                    onClick={() => setContactPhoto(photo)}
-                    disabled={!photo.contact_url && !photo.contact_note}
+                {selecting && selectable && (
+                  <span
+                    className={`absolute right-2 top-2 flex size-6 items-center justify-center rounded-full border-2 ${
+                      isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-white bg-black/30'
+                    }`}
                   >
-                    <ExternalLink className="mr-1 size-3.5 shrink-0" />
-                    <span className="line-clamp-2">Original from {ownerChip(photo)}</span>
-                  </Button>
-                ) : canBuy(photo) ? (
-                  <Button
-                    size="sm"
-                    className="h-8 w-full text-[12px]"
-                    onClick={() => unlockOne(photo)}
-                    disabled={selecting}
-                  >
-                    <Lock className="mr-1 size-3.5" /> Unlock HD
-                  </Button>
-                ) : (
-                  <p className="py-1.5 text-center text-[11px] text-muted-foreground">Free watermarked copy</p>
+                    {isSelected && <Check className="size-4" />}
+                  </span>
                 )}
-                {photo.owner_type === 'organizer' && photo.contact_url && (
-                  <a
-                    href={photo.contact_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1 flex min-h-9 items-center justify-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                  >
-                    <span className="truncate">Visit {ownerChip(photo)}</span>
-                    <ExternalLink aria-hidden className="size-3 shrink-0" />
-                    <span className="sr-only">(opens in a new tab)</span>
-                  </a>
-                )}
-              </div>
-            </div>
+              </button>
+            </li>
           )
         })}
-      </div>
+      </ul>
 
       {selecting && (
         <div className="sticky bottom-4 z-30 flex items-center justify-between gap-3 rounded-2xl border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
@@ -642,6 +668,27 @@ export function RunnerPhotoGallery({
             Unlock HD
           </Button>
         </div>
+      )}
+
+      {openIndex != null && !selecting && (
+        <RunnerPhotoViewer
+          photos={data.photos}
+          initialIndex={openIndex}
+          alt={`Race photo for BIB ${bibNumber ?? ''}`}
+          onClose={closeViewer}
+          onClosed={(index) => document.getElementById(`photo-tile-${index}`)?.focus()}
+        >
+          {(photo) => (
+            <ViewerActions
+              photo={photo}
+              eventId={eventId}
+              bibNumber={bibNumber}
+              canBuy={canBuy(photo)}
+              onUnlock={() => unlockOne(photo)}
+              onContact={() => setContactPhoto(photo)}
+            />
+          )}
+        </RunnerPhotoViewer>
       )}
 
       <UnlockSheet
