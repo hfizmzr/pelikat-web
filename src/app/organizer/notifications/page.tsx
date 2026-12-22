@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { NotificationList, type InboxItem } from '@/components/notifications/notification-list'
 
 export const metadata: Metadata = {
   title: 'Notifications - Pelikat',
-  description: 'Registration activity, payments and platform updates for your organization',
+  description: 'Notifications sent to your organizer account',
 }
 
 // Organizer mirror of /runner/notifications: same inbox data source
@@ -37,9 +38,20 @@ export default async function OrganizerNotificationsPage() {
       <div className="flex flex-col gap-5 max-w-2xl w-full mx-auto">
         <div className="flex flex-col gap-1">
           <h1 className="text-[28px] leading-[36px] tracking-[-0.02em] font-medium text-foreground">Notifications</h1>
-          <p className="text-[14px] leading-[20px] text-muted-foreground">Registration activity, payments and platform updates.</p>
+          <p className="text-[14px] leading-[20px] text-muted-foreground">Notifications sent to your organizer account.</p>
         </div>
-        <NotificationList items={items} />
+        <NotificationList
+          items={items}
+          emptyText={
+            <>
+              Notifications sent to you will show up here. To send one to your runners, open an event from{' '}
+              <Link href="/organizer/events" className="font-medium text-primary underline underline-offset-2">
+                Events
+              </Link>{' '}
+              and choose Messages to runners.
+            </>
+          }
+        />
       </div>
     </div>
   )

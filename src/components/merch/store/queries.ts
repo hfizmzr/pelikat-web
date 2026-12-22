@@ -23,6 +23,8 @@ export type StoreProduct = {
   merch_variants: MerchVariant[]
 }
 
+type StoreEvent = { id: string; name: string; event_date: string }
+
 export type MarketplaceFilters = {
   organizer?: string
   event?: string
@@ -32,7 +34,8 @@ export type MarketplaceFilters = {
 export type MarketplaceData = {
   products: StoreProduct[]
   sellers: { id: string; name: string }[]
-  events: { id: string; name: string; event_date: string }[]
+  /** Options for the event filter: always includes the event being filtered on. */
+  events: StoreEvent[]
   sellerNames: Record<string, string>
 }
 
@@ -63,6 +66,35 @@ async function getSellerNames(supabase: SupabaseClient) {
 }
 
 /**
+ * Event filter options while one event is selected. The product list then only
+ * holds that event's merch (or nothing), so read the options without the event
+ * filter, and look the selected event up when it has no open merch at all.
+ */
+async function getEventOptions(
+  supabase: SupabaseClient,
+  { event: selectedId, organizer, fulfillment }: MarketplaceFilters & { event: string }
+): Promise<StoreEvent[]> {
+  let query = supabase
+    .from('merch_products')
+    .select('events(id, name, event_date)')
+    .eq('is_active', true)
+    .gt('order_deadline', new Date().toISOString())
+  if (organizer) query = query.eq('organizer_id', organizer)
+  if (fulfillment) query = query.in('fulfillment_mode', [fulfillment, 'both'])
+
+  const { data } = await query
+  const options = ((data ?? []) as unknown as { events: StoreEvent | null }[]).flatMap((row) => row.events ?? [])
+  if (options.some((e) => e.id === selectedId)) return options
+
+  const { data: selected } = await supabase
+    .from('events')
+    .select('id, name, event_date')
+    .eq('id', selectedId)
+    .maybeSingle()
+  return selected ? [...options, selected as StoreEvent] : options
+}
+
+/**
  * FR-69 (098): the unified marketplace. Any signed-in runner sees the active
  * products of active organizers (RLS on merch_products); this lists the ones
  * still open for orders, optionally filtered.
@@ -82,12 +114,16 @@ export async function getMarketplaceData(
   if (filters.event) query = query.eq('event_id', filters.event)
   if (filters.fulfillment) query = query.in('fulfillment_mode', [filters.fulfillment, 'both'])
 
-  const [{ data }, { sellers, sellerNames }] = await Promise.all([query, getSellerNames(supabase)])
+  const [{ data }, { sellers, sellerNames }, filteredOptions] = await Promise.all([
+    query,
+    getSellerNames(supabase),
+    filters.event ? getEventOptions(supabase, { ...filters, event: filters.event }) : null,
+  ])
   const products = normalizeProducts(data)
 
-  const events = new Map<string, { id: string; name: string; event_date: string }>()
-  for (const p of products) {
-    if (p.events) events.set(p.events.id, { id: p.events.id, name: p.events.name, event_date: p.events.event_date })
+  const events = new Map<string, StoreEvent>()
+  for (const e of filteredOptions ?? products.flatMap((p) => p.events ?? [])) {
+    events.set(e.id, { id: e.id, name: e.name, event_date: e.event_date })
   }
 
   return {

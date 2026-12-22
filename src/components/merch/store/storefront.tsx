@@ -61,14 +61,20 @@ const ANY = 'any'
 function FilterSelect({
   label,
   value,
-  options,
+  options: known,
+  unknownLabel,
   onChange,
 }: {
   label: string
   value: string
   options: { value: string; label: string }[]
+  /** Shown when the URL filters on something that is not an option (an old link). */
+  unknownLabel?: string
   onChange: (value: string) => void
 }) {
+  // Radix shows an empty box for a value it has no item for
+  const options =
+    unknownLabel && value && !known.some((o) => o.value === value) ? [...known, { value, label: unknownLabel }] : known
   return (
     <div className="flex-1 min-w-[140px] flex flex-col gap-1">
       <span className="text-[11px] font-medium text-muted-foreground px-1">{label}</span>
@@ -110,12 +116,14 @@ export function Storefront({ data, filters }: { data: MarketplaceData; filters: 
       <div className="flex flex-wrap gap-2">
         <FilterSelect
           label="Seller"
+          unknownLabel="Seller not available"
           value={filters.organizer ?? ''}
           onChange={(v) => setFilter('organizer', v)}
           options={[{ value: '', label: 'All sellers' }, ...sellers.map((s) => ({ value: s.id, label: s.name }))]}
         />
         <FilterSelect
           label="Event"
+          unknownLabel="Event not available"
           value={filters.event ?? ''}
           onChange={(v) => setFilter('event', v)}
           options={[{ value: '', label: 'All merch' }, ...events.map((e) => ({ value: e.id, label: e.name }))]}
