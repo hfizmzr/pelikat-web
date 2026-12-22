@@ -29,12 +29,20 @@ export const CONTACT_NOTE_MAX = 280
 
 const HTTPS_URL = /^https:\/\/\S{4,}$/
 
-/** A photo link the database accepts (blank is the caller's concern). */
+/** A working link the database also accepts (blank is the caller's concern). */
 export function isPhotoLink(url: string): boolean {
-  return HTTPS_URL.test(url) && url.length <= CONTACT_URL_MAX
+  if (!HTTPS_URL.test(url) || url.length > CONTACT_URL_MAX) return false
+  try {
+    new URL(url) // URL.canParse is missing on older phones
+    return true
+  } catch {
+    return false
+  }
 }
 
-const PRINTED_LINK_MAX = 60
+// Past the first a link loses its query, past the second its path too.
+const PRINTED_LINK_WITH_QUERY_MAX = 60
+const PRINTED_LINK_MAX = 100
 
 /**
  * The link as the photo worker prints it, for the upload preview. Mirrors
@@ -42,18 +50,9 @@ const PRINTED_LINK_MAX = 60
  */
 export function printedLink(url: string): string {
   let text = url.trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '')
-  if (text.length > PRINTED_LINK_MAX) text = text.split(/[?#]/)[0].replace(/\/+$/, '')
+  if (text.length > PRINTED_LINK_WITH_QUERY_MAX) text = text.split(/[?#]/)[0].replace(/\/+$/, '')
   if (text.length > PRINTED_LINK_MAX) text = text.split('/')[0]
   return text.slice(0, PRINTED_LINK_MAX)
-}
-
-/**
- * The event's public page, which the worker prints on photos without a link of
- * their own. Null when the site address or the event's slug isn't set yet.
- */
-export function eventPageUrl(slug: string | null | undefined): string | null {
-  const site = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, '')
-  return site && slug ? `${site}/events/${slug}` : null
 }
 
 /**
@@ -68,7 +67,7 @@ export function normalizePhotoOwner(
   const type = owner?.type ?? 'organizer'
   const contactUrl = (owner?.contactUrl ?? '').trim()
   if (type === 'organizer') {
-    if (contactUrl && !isPhotoLink(contactUrl)) return { ok: false, error: 'Your link must start with https://' }
+    if (contactUrl && !isPhotoLink(contactUrl)) return { ok: false, error: 'Your link must be a full link that starts with https://' }
     return { ok: true, owner: { type, ...(contactUrl ? { contact_url: contactUrl } : {}) } }
   }
   if (type === 'pelikat') {
@@ -84,7 +83,7 @@ export function normalizePhotoOwner(
     return { ok: false, error: `Photographer name must be 2–${OWNER_NAME_MAX} characters.` }
   }
   if (contactUrl && !isPhotoLink(contactUrl)) {
-    return { ok: false, error: 'Contact link must start with https://' }
+    return { ok: false, error: 'Contact link must be a full link that starts with https://' }
   }
   if (contactNote.length > CONTACT_NOTE_MAX) {
     return { ok: false, error: `Contact instructions must be at most ${CONTACT_NOTE_MAX} characters.` }

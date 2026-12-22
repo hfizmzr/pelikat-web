@@ -56,6 +56,9 @@ begin
   perform public.enqueue_photo_batch(v_b4, v_ev, v_org, v_org_user, 'upload', null, array[v_pre || '/b4/a.jpg'],
     '{"type":"third_party","name":"Snap","contact_url":"https://wa.me/60123456789"}');
 
+  -- The claim takes the 50 oldest queued items of every event: put these first.
+  -- Any other item it claims is queued again by the rollback.
+  update public.photo_batch_items set created_at = '-infinity' where event_id = v_ev;
   select string_agg(c.owner_type || '=' || coalesce(c.contact_url, '-'), ' ' order by c.owner_type, c.contact_url nulls last),
          bool_and(c.event_slug is not null and c.event_slug = v_slug)
     into v_s, v_ok from public.claim_photo_batch_items(50) c where c.event_id = v_ev;

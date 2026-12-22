@@ -48,7 +48,6 @@ function PhotoLinkField({
   placeholder,
   value,
   onChange,
-  fallbackUrl,
   emptyPreview,
   disabled,
 }: {
@@ -57,8 +56,6 @@ function PhotoLinkField({
   placeholder: string
   value: string
   onChange: (next: string) => void
-  /** Printed when the field is blank. */
-  fallbackUrl?: string | null
   /** Shown when nothing would be printed. */
   emptyPreview: string
   disabled?: boolean
@@ -67,7 +64,7 @@ function PhotoLinkField({
   const url = value.trim()
   const invalid = url !== '' && !isPhotoLink(url)
   const showError = touched && invalid
-  const printed = invalid ? '' : printedLink(url || fallbackUrl || '')
+  const printed = invalid ? '' : printedLink(url)
 
   return (
     <div className="space-y-1.5">
@@ -120,14 +117,11 @@ export function PhotoOwnerFields({
   choices,
   value,
   onChange,
-  eventPageUrl,
   disabled,
 }: {
   choices: PhotoOwnerType[]
   value: PhotoOwnerInput
   onChange: (next: PhotoOwnerInput) => void
-  /** The event's public page: printed when a batch has no link of its own. */
-  eventPageUrl?: string | null
   disabled?: boolean
 }) {
   return (
@@ -154,22 +148,14 @@ export function PhotoOwnerFields({
         <p className="text-xs text-muted-foreground">{OWNER_HINT[value.type]}</p>
       </div>
 
-      {value.type === 'pelikat' && eventPageUrl && (
-        <p className="text-xs text-muted-foreground">
-          Printed on each photo:{' '}
-          <span className="break-all font-medium text-foreground">{printedLink(eventPageUrl)}</span>
-        </p>
-      )}
-
       {value.type === 'organizer' && (
         <PhotoLinkField
           label="Your link (optional)"
-          hint="Runners can also tap it under each photo. Leave it blank to print this event’s Pelikat page."
+          hint="For example your Instagram. Runners can also tap it under each photo."
           placeholder="https://www.instagram.com/yourclub"
           value={value.contactUrl ?? ''}
           onChange={(contactUrl) => onChange({ ...value, contactUrl })}
-          fallbackUrl={eventPageUrl}
-          emptyPreview="No link will be printed."
+          emptyPreview="No link will be printed, only your organization’s name."
           disabled={disabled}
         />
       )}

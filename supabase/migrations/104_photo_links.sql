@@ -1,17 +1,16 @@
 -- ============================================================================
--- Migration 104: a link on every race photo (extends Track 5, migration 100)
+-- Migration 104: the owner's link on race photos (extends Track 5, migration 100)
 --
--- The photo worker prints one link line at the bottom of each watermarked copy:
+-- The photo worker prints one link line on watermarked copies that have one:
 --   third_party → the photographer's contact link (as entered at upload)
---   organizer   → the organizer's own link, or the event's Pelikat page
---   pelikat     → the event's Pelikat page
--- The worker builds the Pelikat page URL from PUBLIC_SITE_URL + events.slug, so
--- only links somebody typed are stored here.
+--   organizer   → the organizer's own link, if they entered one
+--   pelikat     → no link
 --
 --   1. Organizer photos may carry external_contact_url (never a note). The
 --      runner gallery already returns it as contact_url.
 --   2. photo_normalize_owner(): keeps an organizer's optional link.
---   3. claim_photo_batch_items(): also returns contact_url and event_slug.
+--   3. claim_photo_batch_items(): also returns contact_url, and event_slug (not
+--      used by the worker today).
 --
 -- Safe to apply before or after the API deploy: an old worker ignores the new
 -- columns, and a new worker without them prints no link.

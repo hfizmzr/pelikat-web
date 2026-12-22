@@ -40,8 +40,6 @@ interface PhotoUploaderProps {
    * party; admins: Pelikat or a third party. The first is the default.
    */
   ownerChoices?: PhotoOwnerType[]
-  /** The event's public page, for the printed-link preview. */
-  eventPageUrl?: string | null
 }
 
 type UploadState = 'idle' | 'uploading' | 'queuing' | 'queued' | 'error'
@@ -82,11 +80,7 @@ function ReprocessConfirm({
   )
 }
 
-export function PhotoUploader({
-  eventId,
-  ownerChoices = ['organizer', 'third_party'],
-  eventPageUrl,
-}: PhotoUploaderProps) {
+export function PhotoUploader({ eventId, ownerChoices = ['organizer', 'third_party'] }: PhotoUploaderProps) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<UploadState>('idle')
@@ -304,7 +298,7 @@ export function PhotoUploader({
   return (
     <div className="space-y-4">
       {state === 'idle' && (
-        <PhotoOwnerFields choices={ownerChoices} value={owner} onChange={setOwner} eventPageUrl={eventPageUrl} />
+        <PhotoOwnerFields choices={ownerChoices} value={owner} onChange={setOwner} />
       )}
       {state === 'idle' && !showExistingTools && errorMsg && (
         <p className="text-sm text-destructive" role="alert">{errorMsg}</p>
@@ -365,7 +359,8 @@ export function PhotoUploader({
                 <div>
                   <p className="text-sm font-medium">Reprocess existing uploads</p>
                   <p className="text-xs text-muted-foreground">
-                    Choose one uploaded batch, or run AI tagging on all uploaded photos for this event.
+                    Choose one uploaded batch, or run AI tagging on all uploaded photos for this event. Photos
+                    processed before keep their original owner and link.
                   </p>
                 </div>
                 <Button

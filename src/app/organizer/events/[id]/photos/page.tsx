@@ -26,7 +26,7 @@ import {
   createPhotoDisplayMap,
   getEventPhotoSummary,
 } from '@/lib/photo-signed-urls'
-import { eventPageUrl, ownerBadgeLabel, type PhotoOwnerType } from '@/lib/photos'
+import { ownerBadgeLabel, type PhotoOwnerType } from '@/lib/photos'
 import { loadPhotoPricing } from '@/lib/photo-pricing-server'
 import { PhotoPricingPanel } from '@/components/events/photo-pricing-panel'
 import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
@@ -235,7 +235,7 @@ export default async function OrganizerEventPhotosPage({
 
   const { data: event, error: eventError } = await supabase
     .from('events')
-    .select('id, name, organizer_id, slug')
+    .select('id, name, organizer_id')
     .eq('id', id)
     .single()
 
@@ -600,7 +600,7 @@ export default async function OrganizerEventPhotosPage({
           </div>
         </CardHeader>
         <CardContent>
-          <PhotoUploader eventId={event.id} eventPageUrl={eventPageUrl(event.slug)} />
+          <PhotoUploader eventId={event.id} />
         </CardContent>
       </Card>
 

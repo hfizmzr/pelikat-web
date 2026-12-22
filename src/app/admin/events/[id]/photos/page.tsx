@@ -11,7 +11,7 @@ import { PhotoBatchList } from '@/components/events/photo-batch-list'
 import { PhotoPricingPanel } from '@/components/events/photo-pricing-panel'
 import { PHOTO_BATCH_COLUMNS, RECENT_PHOTO_BATCH_LIMIT, type PhotoBatch } from '@/lib/photo-batches'
 import { loadPhotoPricing } from '@/lib/photo-pricing-server'
-import { eventPageUrl, type PhotoOwnerType } from '@/lib/photos'
+import type { PhotoOwnerType } from '@/lib/photos'
 
 export const metadata: Metadata = {
   title: 'Event photos - Pelikat admin',
@@ -40,7 +40,7 @@ export default async function AdminEventPhotosPage({ params }: { params: Promise
 
   const { data: event } = await supabase
     .from('events')
-    .select('id, name, event_type, organizer_id, slug, organizers:organizer_id (name)')
+    .select('id, name, event_type, organizer_id, organizers:organizer_id (name)')
     .eq('id', id)
     .maybeSingle()
   if (!event) notFound()
@@ -114,11 +114,7 @@ export default async function AdminEventPhotosPage({ params }: { params: Promise
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <PhotoUploader
-                eventId={event.id}
-                ownerChoices={['pelikat', 'third_party']}
-                eventPageUrl={eventPageUrl(event.slug)}
-              />
+              <PhotoUploader eventId={event.id} ownerChoices={['pelikat', 'third_party']} />
             </CardContent>
           </Card>
 

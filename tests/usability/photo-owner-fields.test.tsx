@@ -23,16 +23,13 @@ vi.mock('@/components/ui/select', () => ({
 import { PhotoOwnerFields } from '@/components/events/photo-owner-fields'
 import type { PhotoOwnerInput } from '@/lib/photos'
 
-const EVENT_PAGE = 'https://pelikat.test/events/run-1a2b3c4d'
-
-function Form({ initial, eventPageUrl = EVENT_PAGE }: { initial: PhotoOwnerInput; eventPageUrl?: string | null }) {
+function Form({ initial }: { initial: PhotoOwnerInput }) {
   const [owner, setOwner] = useState(initial)
   return (
     <PhotoOwnerFields
       choices={['organizer', 'third_party']}
       value={owner}
       onChange={setOwner}
-      eventPageUrl={eventPageUrl}
     />
   )
 }
@@ -43,9 +40,9 @@ const type = (input: HTMLElement, value: string) => fireEvent.change(input, { ta
 afterEach(cleanup)
 
 describe('PhotoOwnerFields link', () => {
-  it('previews the event page until the organizer types their own link', () => {
+  it('previews the organizer’s link as it will be printed', () => {
     render(<Form initial={{ type: 'organizer' }} />)
-    expect(text()).toContain('Printed on each photo: pelikat.test/events/run-1a2b3c4d')
+    expect(text()).toContain('No link will be printed, only your organization’s name.')
     type(screen.getByLabelText('Your link (optional)'), 'https://www.larian.example/photos/')
     expect(text()).toContain('Printed on each photo: larian.example/photos')
   })
@@ -71,17 +68,14 @@ describe('PhotoOwnerFields link', () => {
     expect((screen.getByLabelText('Your link (optional)') as HTMLInputElement).value).toBe('')
   })
 
-  it('says when nothing will be printed', () => {
+  it('says when no photographer link will be printed', () => {
     render(<Form initial={{ type: 'third_party' }} />)
     expect(text()).toContain('No link will be printed, only the photographer’s name.')
-    cleanup()
-    render(<Form initial={{ type: 'organizer' }} eventPageUrl={null} />)
-    expect(text()).toContain('No link will be printed.')
   })
 
-  it('shows admins the event page on Pelikat photos', () => {
+  it('offers no link on Pelikat photos', () => {
     render(<Form initial={{ type: 'pelikat' }} />)
-    expect(text()).toContain('Printed on each photo: pelikat.test/events/run-1a2b3c4d')
-    expect(screen.queryByLabelText('Your link (optional)')).toBeNull()
+    expect(text()).not.toContain('Printed on each photo')
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 })

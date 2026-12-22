@@ -1,11 +1,11 @@
 // Covers: Track 5 (migration 100) — owner validation, pricing draft checks,
 // unlock options (FR-77/78), organizer net (Track 2 percentage, no tax).
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
-  eventPageUrl,
   normalizePhotoOwner,
   organizerNet,
   ownerBadgeLabel,
+  isPhotoLink,
   printedLink,
   unlockOptions,
   validatePricingDraft,
@@ -67,6 +67,19 @@ describe('normalizePhotoOwner', () => {
   })
 })
 
+describe('isPhotoLink', () => {
+  it.each([
+    ['https://wa.me/60123456789', true],
+    ['https://photos.example/gallery?id=1', true],
+    ['http://photos.example', false],
+    ['https://example.com:bad/gallery', false],
+    ['https://exa mple.com', false],
+    [`https://photos.example/${'a'.repeat(300)}`, false],
+  ])('%s', (url, expected) => {
+    expect(isPhotoLink(url)).toBe(expected)
+  })
+})
+
 // Same cases as test_link_text in pelikat-api/apps/tests/test_photo_watermark.py.
 describe('printedLink', () => {
   it.each([
@@ -74,23 +87,12 @@ describe('printedLink', () => {
     ['https://www.kk-photos.com/galleries/PBHM26/', 'kk-photos.com/galleries/PBHM26'],
     ['https://facebook.com/profile.php?id=123', 'facebook.com/profile.php?id=123'],
     [`https://wa.me/60123456789?text=${'x'.repeat(60)}`, 'wa.me/60123456789'],
-    [`https://photos.example/${'a'.repeat(60)}`, 'photos.example'],
-    [`https://${'h'.repeat(80)}`, 'h'.repeat(60)],
+    [`https://photos.example/${'a'.repeat(60)}`, `photos.example/${'a'.repeat(60)}`],
+    [`https://photos.example/${'a'.repeat(100)}`, 'photos.example'],
+    [`https://${'h'.repeat(120)}`, 'h'.repeat(100)],
     ['', ''],
   ])('%s', (url, expected) => {
     expect(printedLink(url)).toBe(expected)
-  })
-})
-
-describe('eventPageUrl', () => {
-  afterEach(() => vi.unstubAllEnvs())
-
-  it('needs both the site address and the slug', () => {
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://pelikat.test/')
-    expect(eventPageUrl('run-1a2b3c4d')).toBe('https://pelikat.test/events/run-1a2b3c4d')
-    expect(eventPageUrl(null)).toBeNull()
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', '')
-    expect(eventPageUrl('run-1a2b3c4d')).toBeNull()
   })
 })
 
