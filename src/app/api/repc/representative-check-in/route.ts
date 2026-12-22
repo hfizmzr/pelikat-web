@@ -9,12 +9,13 @@ import {
 } from '@/lib/repc'
 import {
   actorEventId,
+  bibFromField,
   callRepcCheckIn,
   callRepcPreview,
   linkErrorResponse,
   linkStatusFromRpcError,
   resolveRepcActor,
-  verifyRepcQr,
+  resolveRepcTarget,
 } from '@/lib/repc-server'
 
 type ProofUpload = { face_path: string; ic_path: string; ic_number_encrypted: string | null }
@@ -107,8 +108,9 @@ export async function POST(request: Request) {
   }
 
   const qrPayload = textField(form, 'qr_payload')
+  const bibNumber = bibFromField(textField(form, 'bib_number'))
   const eventId = actorEventId(actor, textField(form, 'event_id'))
-  if (!qrPayload || !eventId) return fail('Missing QR payload or event ID', 400)
+  if ((!qrPayload && !bibNumber) || !eventId) return fail('Missing QR payload or event ID', 400)
 
   const input = {
     name: textField(form, 'name'),
@@ -124,7 +126,7 @@ export async function POST(request: Request) {
     return fail('A photo is too large. Retake it and try again.', 413)
   }
 
-  const verified = await verifyRepcQr(qrPayload, eventId)
+  const verified = await resolveRepcTarget(actor, eventId, { qrPayload, bibNumber })
   if (!verified.ok) return fail(verified.message, verified.status)
 
   // Pre-check so photos are never stored for a kit that is already gone.

@@ -20,6 +20,7 @@ type DirectoryRegistration = {
   checked_in: boolean | null
   created_at: string
   runner_id: string | null
+  guest_name: string | null
   events: { name: string | null } | null
   race_categories: { name: string | null; bib_prefix: string | null } | null
 }
@@ -37,7 +38,7 @@ async function fetchAllRegistrations(
     const { data } = await supabase
       .from('registrations')
       .select(`
-        id, bib_number, payment_status, checked_in, created_at, runner_id,
+        id, bib_number, payment_status, checked_in, created_at, runner_id, guest_name,
         events(id, name, event_date),
         race_categories(id, name, bib_prefix)
       `)
@@ -62,6 +63,7 @@ export default async function OrganizerRunnersPage() {
   const allRegistrations = await fetchAllRegistrations(supabase, organizerId)
 
   // Runner names resolve for BOTH the table and the full export set.
+  // Invited guests without an account have no profile, only guest_name.
   const profileById = await getSafeRunnerProfiles(
     supabase,
     allRegistrations.map(reg => reg.runner_id)
@@ -73,7 +75,7 @@ export default async function OrganizerRunnersPage() {
       id: r.id,
       bib_number: r.bib_number,
       payment_status: r.payment_status,
-      runnerName: profile?.full_name ?? null,
+      runnerName: profile?.full_name || r.guest_name || null,
       eventName: r.events?.name ?? null,
       categoryName: r.race_categories?.name ?? null,
       bibPrefix: r.race_categories?.bib_prefix ?? null,
@@ -93,7 +95,7 @@ export default async function OrganizerRunnersPage() {
     const profile = profileById.get(r.runner_id ?? '')
     return [
       r.bib_number || '',
-      profile?.full_name || 'Unknown',
+      profile?.full_name || r.guest_name || 'Unknown',
       r.events?.name || '',
       r.race_categories?.name || '',
       r.payment_status,

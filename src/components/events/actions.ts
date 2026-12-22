@@ -1,6 +1,5 @@
 'use server'
 
-import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { DjangoApiError, fetchDjangoApi } from '@/lib/django'
 import { isConfirmedStatus } from '@/lib/registration-status'
@@ -9,14 +8,9 @@ import { isConfirmedStatus } from '@/lib/registration-status'
 // allowed here ("use server" files may only export async functions from this
 // module; a barreled re-export of another module's action throws a build
 // error), so call sites import them from their defining module directly.
-import {
-  REPC_CHECK_IN_RPC,
-  normalizeRepcCheckInResult,
-  type RepcCheckInResult,
-  type RepcCheckInRpcRow,
-} from '@/lib/repc'
 import { requireAuth } from '@/lib/auth/requireUser'
 import { getUserRole } from '@/lib/auth/requireRole'
+import { findRegistrationByBibLoose } from '@/lib/registration-lookup'
 import { normalizePhotoOwner, type PhotoOwnerInput } from '@/lib/photos'
 import { validateThemeConfig } from '@/lib/theme/validate'
 import { cleanupThemeAssets } from '@/lib/theme/assets'
@@ -543,107 +537,6 @@ export async function updateEventShirtInventory(eventId: string, formData: FormD
   revalidatePath(`/organizer/events/${eventId}`)
   revalidatePath(`/organizer/events/${eventId}/repc`)
   revalidatePath(`/organizer/events/${eventId}/checkin`)
-}
-
-/** Common failure shape for REPC check-in results. */
-function failResult(message: string, bibNumber: string | null): RepcCheckInResult {
-  return {
-    success: false,
-    message,
-    registrationId: null,
-    bibNumber,
-    runnerName: null,
-    shirtSize: null,
-    remainingQty: null,
-    alreadyCheckedIn: false,
-  }
-}
-
-type BibRegRow = { id?: string; runner_id: string | null; bib_number: string | null }
-
-/**
- * BIB lookup with case-insensitive fallback: exact match first, then ilike.
- * Single source for the REPC check-in and photo-confirm flows.
- */
-async function findRegistrationByBibLoose(
-  supabase: SupabaseClient,
-  eventId: string,
-  bibNumber: string,
-  select: string
-): Promise<{ data: BibRegRow | null; error: PostgrestError | null }> {
-  const exact = await supabase
-    .from('registrations')
-    .select(select)
-    .eq('event_id', eventId)
-    .eq('bib_number', bibNumber)
-    .maybeSingle()
-
-  if (exact.data || exact.error) {
-    return { data: exact.data as BibRegRow | null, error: exact.error }
-  }
-
-  const loose = await supabase
-    .from('registrations')
-    .select(select)
-    .eq('event_id', eventId)
-    .ilike('bib_number', bibNumber)
-    .maybeSingle()
-
-  return { data: loose.data as BibRegRow | null, error: loose.error }
-}
-
-export async function checkInRegistrationByBib(
-  eventId: string,
-  bibNumber: string
-): Promise<RepcCheckInResult> {
-  const supabase = await createClient()
-  const cleanedBibNumber = bibNumber.trim()
-
-  if (!cleanedBibNumber) {
-    return failResult('Enter a BIB number.', null)
-  }
-
-  const { data: registration, error: registrationError } = await findRegistrationByBibLoose(
-    supabase,
-    eventId,
-    cleanedBibNumber,
-    'runner_id, bib_number'
-  )
-
-  if (registrationError) {
-    return failResult(registrationError.message, cleanedBibNumber)
-  }
-
-  if (!registration?.runner_id || !registration.bib_number) {
-    return failResult('Registration not found.', cleanedBibNumber)
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  const { data, error } = await supabase.rpc(REPC_CHECK_IN_RPC, {
-    p_event_id: eventId,
-    p_runner_id: registration.runner_id,
-    p_bib_number: registration.bib_number,
-    p_is_proxy: false,
-    p_consent_code: null,
-    p_collected_by: user?.email ?? user?.id ?? null,
-  })
-
-  if (error) {
-    console.error(`${REPC_CHECK_IN_RPC} RPC error:`, { message: error.message, eventId, bib: registration.bib_number })
-    return failResult(error.message, registration.bib_number)
-  }
-
-  const result = normalizeRepcCheckInResult((data?.[0] ?? null) as RepcCheckInRpcRow | null)
-
-  revalidatePath(`/organizer/events/${eventId}`)
-  revalidatePath(`/organizer/events/${eventId}/registrations`)
-  revalidatePath(`/organizer/events/${eventId}/repc`)
-  revalidatePath(`/organizer/events/${eventId}/checkin`)
-
-  return result
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

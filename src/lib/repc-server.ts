@@ -6,6 +6,7 @@ import { fetchDjangoApi } from '@/lib/django'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/supabase/service-role'
 import { getUserRole } from '@/lib/auth/requireRole'
+import { findRegistrationByBibLoose } from '@/lib/registration-lookup'
 import {
   REPC_CHECK_IN_RPC,
   REPC_SCANNER_TOKEN_HEADER,
@@ -176,6 +177,36 @@ export async function verifyRepcQr(
     return { ok: false, message: labels.missing ?? 'QR code is missing runner details', status: 200 }
   }
   return { ok: true, runnerId: verified.runner_id, bibNumber: verified.bib_number }
+}
+
+/**
+ * The runner a request is about: a signed QR, or (organizer and admin sessions
+ * only) a typed BIB. Part-timer links must always scan a QR.
+ */
+export async function resolveRepcTarget(
+  actor: RepcActor,
+  eventId: string,
+  input: { qrPayload: string; bibNumber: string }
+): Promise<VerifiedQr> {
+  if (input.qrPayload) return verifyRepcQr(input.qrPayload, eventId)
+  if (actor.kind !== 'session') {
+    return { ok: false, message: "Scan the runner's QR code to check them in", status: 403 }
+  }
+
+  const { data, error } = await findRegistrationByBibLoose(actor.supabase, eventId, input.bibNumber, 'runner_id, bib_number')
+  if (error) {
+    console.error('repc BIB lookup error:', { message: error.message, eventId, bib: input.bibNumber })
+    return { ok: false, message: 'Could not look up this BIB. Try again.', status: 502 }
+  }
+  if (!data?.runner_id || !data.bib_number) {
+    return { ok: false, message: `No runner with BIB ${input.bibNumber} in this event`, status: 200 }
+  }
+  return { ok: true, runnerId: data.runner_id, bibNumber: data.bib_number }
+}
+
+/** A typed BIB from a request field, trimmed and capped. */
+export function bibFromField(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, 40) : ''
 }
 
 // ── RPC calls ────────────────────────────────────────────────────────────────

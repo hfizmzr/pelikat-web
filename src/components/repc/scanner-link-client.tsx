@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { Clock, Link2Off, Shirt } from 'lucide-react'
+import { Clock, Link2Off } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { REPC_SCANNER_TOKEN_HEADER, type RepcLinkStatus } from '@/lib/repc'
 import { RepcScanner } from '@/components/repc/repc-scanner'
+import { ShirtStock, type ShirtStockRow } from '@/components/repc/shirt-stock'
 
 const STAFF_NAME_KEY = 'pelikat:repc-staff-name'
 const POLL_MS = 60_000
@@ -15,7 +16,7 @@ type SessionInfo = {
   event: { id: string; name: string; date: string | null }
   label: string
   expires_at: string
-  shirt_stock: { size: string; remaining: number }[]
+  shirt_stock: ShirtStockRow[]
 }
 
 type LinkState =
@@ -117,7 +118,9 @@ export function ScannerLinkClient({ token }: { token: string }) {
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-6">
       <Card className="border-border">
         <CardHeader>
-          <CardTitle className="text-2xl">{info.event.name}</CardTitle>
+          <CardTitle className="text-2xl">
+            <h1>{info.event.name}</h1>
+          </CardTitle>
           <CardDescription>
             REPC scanner · {info.label}
             {info.event.date
@@ -143,16 +146,7 @@ export function ScannerLinkClient({ token }: { token: string }) {
               }}
             />
           </div>
-          {info.shirt_stock.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Shirt className="h-4 w-4 text-muted-foreground" />
-              {info.shirt_stock.map((s) => (
-                <span key={s.size} className="rounded-md bg-muted px-2 py-0.5 tabular-nums">
-                  {s.size}: {s.remaining}
-                </span>
-              ))}
-            </div>
-          )}
+          <ShirtStock stock={info.shirt_stock} />
         </CardContent>
       </Card>
 

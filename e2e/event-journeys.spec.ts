@@ -56,7 +56,7 @@ test.describe('Organizer: merch hub', () => {
 })
 
 test.describe('Organizer: REPC check-in', () => {
-  test('check-in dashboard renders and manual search is idempotent for a checked-in BIB', async ({ page }) => {
+  test('check-in dashboard renders and manual search never re-checks a checked-in BIB', async ({ page }) => {
     await login(page, ORGANIZER)
     await goto(page, `/organizer/events/${E3_ID}/checkin`)
 
@@ -65,11 +65,13 @@ test.describe('Organizer: REPC check-in', () => {
     await expect(page.getByText('Manual search')).toBeVisible()
     await expect(page.getByText('Proxy collection')).toBeVisible()
 
-    // runner1's PH21-001 is already checked in (seed §E3): a manual lookup is
-    // idempotent — success result, no state change, no navigation.
+    // runner1's PH21-001 is already checked in (seed §E3): a manual search shows
+    // the runner with a warning and offers no second check-in. No state change.
     await page.getByPlaceholder('Enter BIB number').fill('PH21-001')
     await page.getByPlaceholder('Enter BIB number').press('Enter')
     await expect(page.getByText(/BIB #PH21-001/).first()).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText(/Already collected/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Confirm check-in' })).toHaveCount(0)
   })
 })
 

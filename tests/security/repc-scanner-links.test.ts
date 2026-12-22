@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   tableRows: [] as unknown[],
   tableError: null as { message: string } | null,
   queries: [] as { table: string; select?: string; eqs: unknown[][] }[],
+  single: null as unknown,
   fetchCalls: [] as { url: string; init: RequestInit }[],
   fetchImpl: null as null | ((url: string, init: RequestInit) => Promise<Response>),
 }))
@@ -40,6 +41,8 @@ function makeClient(client: 'session' | 'admin') {
         select: (cols: string) => { q.select = cols; return b },
         eq: (col: unknown, val: unknown) => { q.eqs.push([col, val]); return b },
         order: () => b,
+        ilike: () => b,
+        maybeSingle: async () => { h.queries.push(q); return { data: h.single, error: null } },
         limit: async () => { h.queries.push(q); return { data: h.tableRows, error: h.tableError } },
       }
       return b
@@ -88,6 +91,7 @@ beforeEach(() => {
   h.tableRows = []
   h.tableError = null
   h.queries = []
+  h.single = null
   h.fetchCalls = []
   h.fetchImpl = null
 })
@@ -249,6 +253,30 @@ describe('POST /api/repc/preview', () => {
     ])
   })
 
+  it('looks a typed BIB up for an organizer, without checking in', async () => {
+    h.single = { runner_id: 'runner-1', bib_number: 'A001' }
+    h.rpc.repc_preview_check_in = { data: [previewRow], error: null }
+    const body = await (await preview.POST(json('http://app.test/x', { bib_number: 'a001', event_id: EVENT }))).json()
+
+    expect(body.preview).toMatchObject({ qrPayload: null, runnerName: 'Abu Runner', bibNumber: 'A001' })
+    expect(h.rpcCalls.map((c) => c.name)).toEqual(['repc_preview_check_in'])
+  })
+
+  it('says which BIB was not found', async () => {
+    const body = await (await preview.POST(json('http://app.test/x', { bib_number: 'Z999', event_id: EVENT }))).json()
+    expect(body).toEqual({ success: false, message: 'No runner with BIB Z999 in this event' })
+    expect(h.rpcCalls).toHaveLength(0)
+  })
+
+  it('refuses a typed BIB from a scanner link before any lookup', async () => {
+    h.user = null
+    h.rpc.repc_scanner_session = { data: [validSession], error: null }
+    const res = await preview.POST(json('http://app.test/x', { bib_number: 'A001' }, { 'x-scanner-token': TOKEN }))
+    expect(res.status).toBe(403)
+    expect(h.queries).toHaveLength(0)
+    expect(h.rpcCalls.map((c) => c.name)).toEqual(['repc_scanner_session'])
+  })
+
   it('passes the token hash for scanner links', async () => {
     h.user = null
     h.rpc.repc_scanner_session = { data: [validSession], error: null }
@@ -334,6 +362,16 @@ describe('POST /api/repc/representative-check-in', () => {
     expect((await res.json()).message).toBe(message)
     expect(h.fetchCalls).toHaveLength(0)
     expect(h.rpcCalls).toHaveLength(0)
+  })
+
+  it('works for a runner an organizer found by BIB', async () => {
+    h.single = { runner_id: 'runner-1', bib_number: 'A001' }
+    const res = await post(form({ qr_payload: null, bib_number: 'A001' }))
+    expect((await res.json()).success).toBe(true)
+    expect(h.rpcCalls.at(-1)).toMatchObject({
+      name: 'repc_check_in_with_merch',
+      args: { p_runner_id: 'runner-1', p_bib_number: 'A001', p_method: 'proxy_qr_proof' },
+    })
   })
 
   it('never uploads photos for a kit that is already collected', async () => {

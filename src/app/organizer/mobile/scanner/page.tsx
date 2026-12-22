@@ -5,14 +5,13 @@ import { use, useCallback, useEffect, useRef, useState } from 'react'
 import { Html5Qrcode } from 'html5-qrcode'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { checkInRegistrationByBib } from '@/components/events/actions'
-import type { MerchHandover, RepcCheckInResult, RepcPreview, RepresentativeInput } from '@/lib/repc'
+import { targetOfPreview, type MerchHandover, type RepcPreview, type RepresentativeInput } from '@/lib/repc'
 import { MerchHandoverNote } from '@/components/repc/merch-handover-note'
 import { ScanConfirmCard } from '@/components/repc/scan-confirm-card'
 import { RepresentativeForm } from '@/components/repc/representative-form'
 import {
   confirmSelfCheckIn,
-  previewScan,
+  previewCheckIn,
   representativeCheckIn,
   type RepcCallResult,
   type RepcScanOutcome,
@@ -67,18 +66,6 @@ function resultFromOutcome(outcome: RepcScanOutcome): ScanResult {
 
 function resultFromCall(result: RepcCallResult<RepcScanOutcome>): ScanResult {
   return result.kind === 'ok' ? resultFromOutcome(result.value) : { success: false, message: result.message }
-}
-
-function resultFromRpc(result: RepcCheckInResult): ScanResult {
-  return {
-    success: result.success,
-    message: result.message,
-    alreadyCheckedIn: result.alreadyCheckedIn,
-    runner: result.success && result.bibNumber
-      ? { name: result.runnerName || 'Unknown', bib: result.bibNumber, shirtSize: result.shirtSize }
-      : undefined,
-    merch: result.merch ?? null,
-  }
 }
 
 /** Same pass seen again within this window is ignored (it is still in view). */
@@ -233,10 +220,9 @@ export default function OrganizerMobileScannerPage({
     ])
   }, [])
 
-  // Camera scans carry the runner's signed QR payload: verified server-side
-  // through /api/repc/preview (never uppercased, it is a token), then checked
-  // in once staff confirm who is collecting. Typed input is a bib number:
-  // checked in by bib, exactly like the desktop page.
+  // Camera scans carry the runner's signed QR payload (never uppercased, it is
+  // a token); typed input is a bib number. Both are only looked up here, through
+  // /api/repc/preview: the check-in happens once staff confirm who is collecting.
   const processCheckIn = useCallback(
     async (input: string, source: 'qr' | 'bib') => {
       const cleaned = input.trim()
@@ -259,19 +245,15 @@ export default function OrganizerMobileScannerPage({
       setScanResult(null)
 
       try {
-        if (source === 'qr') {
-          const preview = await previewScan({ eventId }, cleaned)
-          if (preview.kind === 'ok') {
-            previewPendingRef.current = true
-            setRepError(null)
-            setPendingPreview({ preview: preview.value, step: 'confirm' })
-            vibrate([60])
-          } else {
-            applyScanResult({ success: false, message: preview.message }, source, cleaned)
-          }
-          return
+        const preview = await previewCheckIn({ eventId }, source === 'qr' ? { qrPayload: cleaned } : { bibNumber: cleaned })
+        if (preview.kind === 'ok') {
+          previewPendingRef.current = true
+          setRepError(null)
+          setPendingPreview({ preview: preview.value, step: 'confirm' })
+          vibrate([60])
+        } else {
+          applyScanResult({ success: false, message: preview.message }, source, cleaned)
         }
-        applyScanResult(resultFromRpc(await checkInRegistrationByBib(eventId, cleaned)), source, cleaned)
       } catch {
         setScanResult({ success: false, message: 'Network error. Please try again.' })
         vibrate([500])
@@ -290,13 +272,24 @@ export default function OrganizerMobileScannerPage({
     setRepError(null)
   }, [])
 
+  // A half-filled representative form (with its photos) is never replaced by
+  // a new search; a runner still waiting for confirmation is.
+  const canFindByBib =
+    manualInput.trim() !== '' && !processingBib && !previewBusy && pendingPreview?.step !== 'representative'
+  const findByBib = () => {
+    if (!canFindByBib) return
+    closePreview() // a failed search must not leave the previous runner up
+    void processCheckIn(manualInput, 'bib')
+    setManualInput('')
+  }
+
   const confirmPreview = useCallback(async (preview: RepcPreview) => {
     if (!eventId) return
     setPreviewBusy(true)
-    const scanRes = resultFromCall(await confirmSelfCheckIn({ eventId }, preview.qrPayload))
+    const scanRes = resultFromCall(await confirmSelfCheckIn({ eventId }, targetOfPreview(preview)))
     setPreviewBusy(false)
     closePreview()
-    applyScanResult(scanRes, 'qr', preview.qrPayload)
+    applyScanResult(scanRes, 'bib', preview.bibNumber)
   }, [eventId, applyScanResult, closePreview])
 
   const submitRepresentative = useCallback(
@@ -304,7 +297,7 @@ export default function OrganizerMobileScannerPage({
       if (!eventId) return
       setPreviewBusy(true)
       setRepError(null)
-      const result = await representativeCheckIn({ eventId }, preview.qrPayload, input, photos)
+      const result = await representativeCheckIn({ eventId }, targetOfPreview(preview), input, photos)
       setPreviewBusy(false)
       if (result.kind !== 'ok' || !result.value.success) {
         // Keep the form (and the photos) so staff can fix and resend.
@@ -314,8 +307,8 @@ export default function OrganizerMobileScannerPage({
       closePreview()
       applyScanResult(
         resultFromOutcome({ ...result.value, message: `Checked in · collected by ${input.name.trim()}` }),
-        'qr',
-        preview.qrPayload
+        'bib',
+        preview.bibNumber
       )
     },
     [eventId, applyScanResult, closePreview]
@@ -540,26 +533,20 @@ export default function OrganizerMobileScannerPage({
               value={manualInput}
               onChange={(e) => setManualInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  processCheckIn(manualInput, 'bib')
-                  setManualInput('')
-                }
+                if (e.key === 'Enter') findByBib()
               }}
             />
           </div>
           <button
-            onClick={() => {
-              processCheckIn(manualInput, 'bib')
-              setManualInput('')
-            }}
-            disabled={!manualInput.trim() || !!processingBib}
+            onClick={findByBib}
+            disabled={!canFindByBib}
             className="bg-primary text-primary-foreground text-[12px] font-medium px-4 py-2.5 rounded-lg active:scale-[0.98] transition-[color,background-color,border-color,opacity,transform] disabled:opacity-40"
           >
-            {processingBib ? '...' : 'Check in'}
+            {processingBib ? '...' : 'Find'}
           </button>
         </div>
 
-        {/* Scanned runner waiting for staff to confirm who collects (camera paused) */}
+        {/* Runner found by QR or bib, waiting for staff to confirm who collects (camera paused) */}
         {pendingPreview?.step === 'confirm' && (
           <ScanConfirmCard
             preview={pendingPreview.preview}

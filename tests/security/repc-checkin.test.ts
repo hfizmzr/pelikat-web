@@ -261,6 +261,50 @@ describe('POST /api/repc/check-in (staff QR scan, FR-23/FR-24)', () => {
   })
 })
 
+describe('POST /api/repc/check-in by typed BIB (organizer session only)', () => {
+  const post = (body: Record<string, unknown>, headers?: Record<string, string>) =>
+    CHECK_IN(jsonRequest('http://localhost/api/repc/check-in', body, headers))
+
+  it('finds the runner by BIB in this event, then uses the same check-in RPC', async () => {
+    const body = await (await post({ bib_number: ' A001 ', event_id: 'evt-1' })).json()
+
+    expect(h.queries[0].eqs).toEqual([['event_id', 'evt-1'], ['bib_number', 'A001']])
+    expect(h.queries[0].client).toBe('session') // RLS keeps other organizers' runners out
+    expect(h.rpcCalls).toEqual([
+      expect.objectContaining({
+        name: 'repc_check_in_with_merch',
+        args: expect.objectContaining({ p_runner_id: 'runner-absent', p_bib_number: 'A001', p_is_proxy: false }),
+      }),
+    ])
+    expect(body.success).toBe(true)
+  })
+
+  it('matches lower case, but never treats what was typed as a wildcard', async () => {
+    h.absent = null
+    h.absentFallback = absentReg
+    await post({ bib_number: 'a001', event_id: 'evt-1' })
+    expect(h.queries.at(-1)?.ilike).toEqual(['bib_number', 'a001'])
+
+    await post({ bib_number: 'A%_1', event_id: 'evt-1' })
+    expect(h.queries.at(-1)?.ilike).toEqual(['bib_number', 'A\\%\\_1'])
+
+    h.queries = []
+    h.rpcCalls = []
+    const body = await (await post({ bib_number: '*', event_id: 'evt-1' })).json()
+    expect(h.queries).toHaveLength(1) // exact match only
+    expect(body).toMatchObject({ success: false, message: 'No runner with BIB * in this event' })
+    expect(h.rpcCalls).toHaveLength(0)
+  })
+
+  it('a part-timer link cannot check in by BIB: it must scan the QR', async () => {
+    const res = await post({ bib_number: 'A001' }, { 'x-scanner-token': TOKEN })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ success: false, message: "Scan the runner's QR code to check them in" })
+    expect(h.queries).toHaveLength(0)
+    expect(h.rpcCalls.map((c) => c.name)).toEqual(['repc_scanner_session'])
+  })
+})
+
 describe('POST /api/repc/check-in with a scanner link (Track 4)', () => {
   const post = (body: Record<string, unknown>, token = TOKEN) =>
     CHECK_IN(jsonRequest('http://localhost/api/repc/check-in', body, { 'x-scanner-token': token }))

@@ -7,12 +7,13 @@ import {
 } from '@/lib/repc'
 import {
   actorEventId,
+  bibFromField,
   callRepcCheckIn,
   linkErrorResponse,
   linkStatusFromRpcError,
   resolveRepcActor,
   staffNameFromBody,
-  verifyRepcQr,
+  resolveRepcTarget,
 } from '@/lib/repc-server'
 
 function toApiResponse(result: RepcCheckInResult) {
@@ -41,16 +42,17 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const qrPayload = typeof body.qr_payload === 'string' ? body.qr_payload : ''
+  const bibNumber = bibFromField(body.bib_number)
   const eventId = actorEventId(actor, typeof body.event_id === 'string' ? body.event_id : '')
 
-  if (!qrPayload || !eventId) {
+  if ((!qrPayload && !bibNumber) || !eventId) {
     return NextResponse.json(
       { success: false, valid: false, message: 'Missing QR payload or event ID' },
       { status: 400 }
     )
   }
 
-  const verified = await verifyRepcQr(qrPayload, eventId)
+  const verified = await resolveRepcTarget(actor, eventId, { qrPayload, bibNumber })
   if (!verified.ok) {
     return NextResponse.json({ success: false, valid: false, message: verified.message }, { status: verified.status })
   }
