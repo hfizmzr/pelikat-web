@@ -262,6 +262,17 @@ describe('POST /api/repc/preview', () => {
     expect(h.rpcCalls.map((c) => c.name)).toEqual(['repc_preview_check_in'])
   })
 
+  it('previews an invited guest who has no account (105)', async () => {
+    h.single = { runner_id: null, bib_number: 'PHV-02' }
+    h.rpc.repc_preview_check_in = {
+      data: [{ ...previewRow, runner_name: 'Datin Vip', bib_number: 'PHV-02', shirt_size: null, pending_merch: 0 }],
+      error: null,
+    }
+    const body = await (await preview.POST(json('http://app.test/x', { bib_number: 'PHV-02', event_id: EVENT }))).json()
+    expect(body.preview).toMatchObject({ runnerName: 'Datin Vip', bibNumber: 'PHV-02', shirtSize: null })
+    expect(h.rpcCalls[0].args).toEqual({ p_event_id: EVENT, p_runner_id: null, p_bib_number: 'PHV-02' })
+  })
+
   it('says which BIB was not found', async () => {
     const body = await (await preview.POST(json('http://app.test/x', { bib_number: 'Z999', event_id: EVENT }))).json()
     expect(body).toEqual({ success: false, message: 'No runner with BIB Z999 in this event' })
