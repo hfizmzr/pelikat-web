@@ -95,7 +95,10 @@ test.describe('Runner: race photo gallery', () => {
 
     await expect(page.getByRole('heading', { name: 'My photos' })).toBeVisible({ timeout: 15000 })
     // Track 5 gallery renders "BIB <bib> · <n> photo(s)" (singular for 1 photo).
-    await expect(page.getByText(/BIB N10-001 · \d+ photos?/)).toBeVisible()
+    // Scoped to main: Next briefly keeps a hidden streamed copy outside it.
+    // Needs runner1's photo from supabase/seed.sql; an empty gallery is a failure.
+    const badge = page.getByRole('main').getByText(/BIB N10-001 · [1-9]\d* photos?/)
+    await expect(badge).toBeVisible()
     // The grid shows photos only; the actions are in the viewer.
     await page.getByRole('button', { name: /^View photo 1 of/ }).click()
     await expect(page.getByRole('dialog', { name: 'Photo viewer' })).toBeVisible()
@@ -117,7 +120,7 @@ test.describe('Runner: race photo gallery', () => {
     // submitted (photo badge/count unchanged below) without risking a submit.
     await goto(page, `/runner/events/${E1_ID}/gallery`)
     await expect(page.getByText('Send this photo back to review?')).toBeHidden()
-    await expect(page.getByText(/BIB N10-001 · \d+ photos?/)).toBeVisible()
+    await expect(badge).toBeVisible()
   })
 })
 
