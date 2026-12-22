@@ -46,20 +46,27 @@ begin
     v_org_user is not null, v_runner_user is not null, v_reg is not null, v_vreg is not null, v_recipients);
 
   -- ── FR-29: payment-first BIB ──
+  -- Clear any pre-existing seeded notifications for these registrations (rolled
+  -- back at the end of the block) so checks 01–03 isolate this test's events.
+  delete from public.notifications where registration_id in (v_reg, v_vreg);
+
   update public.registrations set payment_status = 'pending', bib_number = null where id = v_reg;
   update public.registrations set payment_status = 'paid' where id = v_reg;
   select count(*) into v_n from public.notifications where registration_id = v_reg;
-  v_log := v_log || format(E'\n01 paid but no BIB yet: %s notifications  [expect 0]', v_n);
+  v_log := v_log || format(E'\n%s 01 paid but no BIB yet: %s notifications  [expect 0]',
+    case when v_n = 0 then 'ok  ' else 'FAIL' end, v_n);
 
   update public.registrations set bib_number = v_bib where id = v_reg;
   select * into r from public.notifications where registration_id = v_reg and kind = 'registration_confirmed';
-  v_log := v_log || format(E'\n02 BIB assigned: user=%s email=%s/%s push=%s body="%s" url=%s  [expect own user, pending, pending, BIB in body, …/bib]',
+  v_log := v_log || format(E'\n%s 02 BIB assigned: user=%s email=%s/%s push=%s body="%s" url=%s  [expect own user, pending, pending, BIB in body, …/bib]',
+    case when r.user_id = v_runner_user and r.email is not null and r.email_status = 'pending' and r.push_status = 'pending' then 'ok  ' else 'FAIL' end,
     r.user_id = v_runner_user, r.email is not null, r.email_status, r.push_status, r.body, r.url);
 
   update public.registrations set bib_number = v_bib where id = v_reg;
   update public.registrations set payment_status = 'paid' where id = v_reg;
   select count(*) into v_n from public.notifications where registration_id = v_reg and kind = 'registration_confirmed';
-  v_log := v_log || format(E'\n03 re-updates: %s confirmation rows  [expect 1]', v_n);
+  v_log := v_log || format(E'\n%s 03 re-updates: %s confirmation rows  [expect 1]',
+    case when v_n = 1 then 'ok  ' else 'FAIL' end, v_n);
 
   update public.registrations set payment_status = 'pending' where id = v_vreg;
   update public.registrations set payment_status = 'paid' where id = v_vreg;
@@ -136,9 +143,13 @@ begin
     v_log := v_log || E'\n19 second test push: FAIL accepted';
   exception when others then v_log := v_log || E'\n19 second test push rejected: ' || sqlerrm; end;
 
-  begin perform public.claim_notification_jobs(10);
+  -- Check ACL via has_function_privilege: supabase/postgres 17.6.1.104 SIGSEGVs
+  -- when a superuser session hits 42501 on function EXECUTE after SET LOCAL ROLE.
+  if has_function_privilege(current_user, 'public.claim_notification_jobs(integer)', 'execute') then
     v_log := v_log || E'\n20 runner claims jobs: FAIL accepted';
-  exception when others then v_log := v_log || E'\n20 runner claim rejected: ' || sqlerrm; end;
+  else
+    v_log := v_log || E'\n20 runner claim rejected: permission denied for function claim_notification_jobs';
+  end if;
   reset role;
 
   -- same device, different account: endpoint moves to the new user

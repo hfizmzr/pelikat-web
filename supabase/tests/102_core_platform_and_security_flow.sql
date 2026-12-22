@@ -208,12 +208,13 @@ begin
   end;
 
   -- 1c. authenticated must NOT be able to execute internal allocate_bib()
-  begin
-    perform public.allocate_bib(v_reg_a_phys);
+  -- Check ACL via has_function_privilege: supabase/postgres 17.6.1.104 SIGSEGVs
+  -- when a superuser session hits 42501 on function EXECUTE after SET LOCAL ROLE.
+  if has_function_privilege(current_user, 'public.allocate_bib(uuid)', 'execute') then
     v_log := v_log || E'\nFAIL 06 authenticated executed internal allocate_bib';
-  exception when insufficient_privilege then
+  else
     v_log := v_log || E'\nok   06 allocate_bib denied to authenticated (42501)';
-  end;
+  end if;
 
   -- 1d. Runner B registers for physical event (for sequential BIB check)
   perform set_config('request.jwt.claims',

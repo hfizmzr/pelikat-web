@@ -1313,6 +1313,25 @@ values
   ('d0e5e000-0000-4000-8000-0000000000ff', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, null, 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'N05-004', 0.3210, 'discarded','aaaaaaaa-0000-4000-8000-000000000002', now() - interval '43 days')
 on conflict do nothing;
 
+-- Companion event_photos rows (migration 100) so runner_event_gallery()
+-- returns runner1's confirmed photo (N10-001) on fresh local resets.
+-- Placeholder paths satisfy event_photos_original_check (non-null original_path
+-- for organizer photos) and event_photos_ready_check (non-null unique
+-- watermarked_path when watermark_status='ready'); batch_id is null because
+-- photo_batches rows are not seeded.
+insert into public.event_photos
+  (event_id, organizer_id, batch_id, storage_path, owner_type, owner_name, external_contact_url, external_contact_note, original_path, watermarked_path, watermark_status, created_at, watermarked_at)
+values
+  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-a/photo-001.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-a/photo-001.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-001.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-a/photo-002.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-a/photo-002.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-002.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-a/photo-003.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-a/photo-003.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-003.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-004.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-004.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-004.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-005.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-005.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-005.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-006.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-006.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-006.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-007.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-007.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-007.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-008.jpg', 'ready', now() - interval '43 days', now() - interval '43 days')
+on conflict (event_id, storage_path) do nothing;
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- §21 AUDIT LOG  (explicit business events only — NEVER logins; uuid range
 --      1000000000NN. The audit triggers from §4–§20 additionally auto-write

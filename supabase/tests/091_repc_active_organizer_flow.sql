@@ -54,9 +54,13 @@ begin
   v_log := v_log || format(E'\n02 active organizer check-in with merch: success=%s merch ran=%s  [expect t, t]',
     r.success, r.merch is not null);
 
-  begin perform public.merch_collect_for_runner(v_event, v_runner);
+  -- Check ACL via has_function_privilege: supabase/postgres 17.6.1.104 SIGSEGVs
+  -- when a superuser session hits 42501 on function EXECUTE after SET LOCAL ROLE.
+  if has_function_privilege(current_user, 'public.merch_collect_for_runner(uuid, uuid)', 'execute') then
     v_log := v_log || E'\n02b direct merch_collect_for_runner as authenticated: FAIL allowed (063 made it internal only)';
-  exception when insufficient_privilege then v_log := v_log || E'\n02b direct merch_collect_for_runner as authenticated refused  [expect refused]'; end;
+  else
+    v_log := v_log || E'\n02b direct merch_collect_for_runner as authenticated refused  [expect refused]';
+  end if;
 
   -- ── another organizer's event: still refused by the ownership check ──
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_user, 'role', 'authenticated',
