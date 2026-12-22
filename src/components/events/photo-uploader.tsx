@@ -40,6 +40,8 @@ interface PhotoUploaderProps {
    * party; admins: Pelikat or a third party. The first is the default.
    */
   ownerChoices?: PhotoOwnerType[]
+  /** The event's public page, for the printed-link preview. */
+  eventPageUrl?: string | null
 }
 
 type UploadState = 'idle' | 'uploading' | 'queuing' | 'queued' | 'error'
@@ -80,7 +82,11 @@ function ReprocessConfirm({
   )
 }
 
-export function PhotoUploader({ eventId, ownerChoices = ['organizer', 'third_party'] }: PhotoUploaderProps) {
+export function PhotoUploader({
+  eventId,
+  ownerChoices = ['organizer', 'third_party'],
+  eventPageUrl,
+}: PhotoUploaderProps) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<UploadState>('idle')
@@ -298,7 +304,7 @@ export function PhotoUploader({ eventId, ownerChoices = ['organizer', 'third_par
   return (
     <div className="space-y-4">
       {state === 'idle' && (
-        <PhotoOwnerFields choices={ownerChoices} value={owner} onChange={setOwner} />
+        <PhotoOwnerFields choices={ownerChoices} value={owner} onChange={setOwner} eventPageUrl={eventPageUrl} />
       )}
       {state === 'idle' && !showExistingTools && errorMsg && (
         <p className="text-sm text-destructive" role="alert">{errorMsg}</p>

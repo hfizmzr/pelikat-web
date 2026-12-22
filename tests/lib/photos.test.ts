@@ -1,10 +1,12 @@
 // Covers: Track 5 (migration 100) — owner validation, pricing draft checks,
 // unlock options (FR-77/78), organizer net (Track 2 percentage, no tax).
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  eventPageUrl,
   normalizePhotoOwner,
   organizerNet,
   ownerBadgeLabel,
+  printedLink,
   unlockOptions,
   validatePricingDraft,
   type PhotoBundle,
@@ -14,6 +16,25 @@ import {
 describe('normalizePhotoOwner', () => {
   it('defaults to the organizer', () => {
     expect(normalizePhotoOwner(undefined, { allowPelikat: false })).toEqual({ ok: true, owner: { type: 'organizer' } })
+  })
+
+  it('keeps an optional organizer link and nothing else from the form', () => {
+    expect(
+      normalizePhotoOwner(
+        { type: 'organizer', name: 'x', contactUrl: ' https://larian.example ', contactNote: 'y' },
+        { allowPelikat: false }
+      )
+    ).toEqual({ ok: true, owner: { type: 'organizer', contact_url: 'https://larian.example' } })
+    expect(normalizePhotoOwner({ type: 'organizer', contactUrl: '  ' }, { allowPelikat: false })).toEqual({
+      ok: true,
+      owner: { type: 'organizer' },
+    })
+    for (const contactUrl of ['larian.example', 'http://larian.example', 'javascript:alert(1)']) {
+      expect(normalizePhotoOwner({ type: 'organizer', contactUrl }, { allowPelikat: false })).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('https://'),
+      })
+    }
   })
 
   it('only lets admins upload Pelikat photos', () => {
@@ -43,6 +64,33 @@ describe('normalizePhotoOwner', () => {
 
   it('rejects unknown owner types', () => {
     expect(normalizePhotoOwner({ type: 'friend' as never }, { allowPelikat: true })).toMatchObject({ ok: false })
+  })
+})
+
+// Same cases as test_link_text in pelikat-api/apps/tests/test_photo_watermark.py.
+describe('printedLink', () => {
+  it.each([
+    ['https://wa.me/60123456789', 'wa.me/60123456789'],
+    ['https://www.kk-photos.com/galleries/PBHM26/', 'kk-photos.com/galleries/PBHM26'],
+    ['https://facebook.com/profile.php?id=123', 'facebook.com/profile.php?id=123'],
+    [`https://wa.me/60123456789?text=${'x'.repeat(60)}`, 'wa.me/60123456789'],
+    [`https://photos.example/${'a'.repeat(60)}`, 'photos.example'],
+    [`https://${'h'.repeat(80)}`, 'h'.repeat(60)],
+    ['', ''],
+  ])('%s', (url, expected) => {
+    expect(printedLink(url)).toBe(expected)
+  })
+})
+
+describe('eventPageUrl', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('needs both the site address and the slug', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://pelikat.test/')
+    expect(eventPageUrl('run-1a2b3c4d')).toBe('https://pelikat.test/events/run-1a2b3c4d')
+    expect(eventPageUrl(null)).toBeNull()
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', '')
+    expect(eventPageUrl('run-1a2b3c4d')).toBeNull()
   })
 })
 

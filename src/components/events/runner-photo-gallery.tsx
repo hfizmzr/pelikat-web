@@ -404,7 +404,8 @@ function UnlockSheet({
 
 /**
  * Track 5 runner gallery (FR-76/78/79): watermarked photos free to
- * download, HD unlock per pool (organizer / Pelikat), third-party contact.
+ * download, HD unlock per pool (organizer / Pelikat), third-party contact, and
+ * the organizer's own link when the batch has one (migration 104).
  */
 export function RunnerPhotoGallery({
   eventId,
@@ -595,11 +596,12 @@ export function RunnerPhotoGallery({
                   <Button
                     size="sm"
                     variant="outline"
-                    className="h-8 w-full text-[12px]"
+                    className="h-auto min-h-8 w-full whitespace-normal py-1.5 text-[12px] leading-tight"
                     onClick={() => setContactPhoto(photo)}
                     disabled={!photo.contact_url && !photo.contact_note}
                   >
-                    <ExternalLink className="mr-1 size-3.5" /> Get original
+                    <ExternalLink className="mr-1 size-3.5 shrink-0" />
+                    <span className="line-clamp-2">Original from {ownerChip(photo)}</span>
                   </Button>
                 ) : canBuy(photo) ? (
                   <Button
@@ -612,6 +614,18 @@ export function RunnerPhotoGallery({
                   </Button>
                 ) : (
                   <p className="py-1.5 text-center text-[11px] text-muted-foreground">Free watermarked copy</p>
+                )}
+                {photo.owner_type === 'organizer' && photo.contact_url && (
+                  <a
+                    href={photo.contact_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 flex min-h-9 items-center justify-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  >
+                    <span className="truncate">Visit {ownerChip(photo)}</span>
+                    <ExternalLink aria-hidden className="size-3 shrink-0" />
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </a>
                 )}
               </div>
             </div>

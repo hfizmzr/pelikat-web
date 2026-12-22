@@ -141,7 +141,9 @@ describe('RunnerGalleryPage (FR-55/FR-56, Track 5)', () => {
     expect(html).toContain('Larian KL')
     expect(html).toContain('Snap Studio')
     expect(html).toContain('Unlock HD')
-    expect(html).toContain('Get original')
+    expect(html).toContain('Original from Snap Studio')
+    // No link of its own: nothing to visit outside Pelikat.
+    expect(html).not.toContain('Visit ')
     expect(html).toContain('href="/api/photos/22222222-2222-4222-8222-222222222222/hd"')
     expect(html).toContain('HD · Organizer photos:')
     expect(html).toContain('RM 5.00 each · 5 for RM 20.00')
@@ -150,6 +152,18 @@ describe('RunnerGalleryPage (FR-55/FR-56, Track 5)', () => {
       { bucket: 'race-photos-watermarked', paths: ['evt-1/p1.jpg', 'evt-1/p2.jpg', 'evt-1/p3.jpg'], expires: 3600 },
     ])
     expect(html).toContain(encodeURIComponent('https://signed/evt-1/p1.jpg?exp=3600'))
+  })
+
+  it('links to the organizer only on organizer photos that have a link (migration 104)', async () => {
+    h.gallery.photos = [
+      photo({ contact_url: 'https://larian.example' }),
+      photo({ photo_id: '22222222-2222-4222-8222-222222222222', owner_type: 'pelikat', owner_name: 'Pelikat' }),
+    ]
+    const html = (await renderGallery()).replace(/<!-- -->/g, '')
+    expect(html.match(/Visit /g)).toHaveLength(1)
+    expect(html).toContain('Visit Larian KL')
+    expect(html).toMatch(/<a href="https:\/\/larian\.example" target="_blank" rel="noopener noreferrer"/)
+    expect(html).toContain('(opens in a new tab)')
   })
 
   it('reads photos through runner_event_gallery and scopes the registration to this runner (FR-56)', async () => {
