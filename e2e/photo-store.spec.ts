@@ -75,11 +75,13 @@ test.describe('Track 5 — Runner photo gallery & HD access control (UC13 / FR-7
     await goto(page, `/runner/events/${E1_ID}/gallery`)
 
     await expect(page.getByRole('heading', { name: 'My photos' })).toBeVisible({ timeout: 15000 })
-    const bibBadge = page.getByText('BIB N10-001')
-    const emptyState = page.getByText('No photos found yet')
+    // Scoped to main: Next briefly keeps a hidden streamed copy outside it.
+    const main = page.getByRole('main')
+    const bibBadge = main.getByText('BIB N10-001')
+    const emptyState = main.getByText('No photos found yet')
     await expect(bibBadge.or(emptyState)).toBeVisible()
     if (await bibBadge.isVisible()) {
-      await expect(page.getByText(/\d+ photo(s)?/).first()).toBeVisible()
+      await expect(main.getByText(/\d+ photo(s)?/).first()).toBeVisible()
       // The grid shows photos only; the actions are in the viewer.
       await page.getByRole('button', { name: /^View photo 1 of/ }).click()
       await expect(page.getByRole('dialog', { name: 'Photo viewer' })).toBeVisible()

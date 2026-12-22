@@ -116,7 +116,8 @@ export function RunnerPhotoViewer<T extends ViewerPhoto>({
             onClick={() => setShowBars((value) => !value)}
             onScroll={(event) => {
               const { scrollLeft, clientWidth } = event.currentTarget
-              if (clientWidth > 0) setPosition(Math.round(scrollLeft / clientWidth))
+              // iOS bounces past the first photo, where scrollLeft is negative.
+              if (clientWidth > 0) setPosition(Math.max(0, Math.round(scrollLeft / clientWidth)))
             }}
             className="row-start-2 flex min-h-0 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white [@media(max-height:500px)]:row-span-2 [@media(max-height:500px)]:row-start-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >

@@ -164,6 +164,16 @@ describe('moving between photos', () => {
     expect(screen.getByRole('link', { name: 'Download HD' })).toBeInTheDocument()
   })
 
+  it.each([
+    ['before the first', 1, -260, '1 of 4'],
+    ['after the last', 4, 1460, '4 of 4'],
+  ])('survives being pulled far past the edge, %s photo', (_, start, scrollLeft, expected) => {
+    openAt(start)
+    Object.defineProperty(track(), 'scrollLeft', { value: scrollLeft, configurable: true })
+    fireEvent.scroll(track())
+    expect(screen.getByText(expected)).toBeInTheDocument()
+  })
+
   it('next, previous and the arrow keys scroll one photo and stop at the ends', () => {
     openAt(1)
     const scrollTo = vi.mocked(Element.prototype.scrollTo)
