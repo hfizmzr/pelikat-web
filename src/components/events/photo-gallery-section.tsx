@@ -2,7 +2,8 @@ import { ImageIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { StatusTag } from '@/components/ui/status-tag'
 import { PhotoGalleryTagActions } from '@/components/events/photo-gallery-tag-actions'
-import { PhotoPagination, PhotoTabEmpty } from '@/components/events/photo-manager-parts'
+import { EmptyState } from '@/components/app/empty-state'
+import { PhotoPagination } from '@/components/events/photo-manager-parts'
 import { PhotoPreviewDialog } from '@/components/events/photo-preview-dialog'
 import { GALLERY_PAGE_SIZE, type PhotoManagerPosition, type PhotoWithUrl } from '@/lib/photo-manager'
 
@@ -65,9 +66,9 @@ export function PhotoGallerySection({
           </ul>
         </>
       ) : (
-        <PhotoTabEmpty icon={ImageIcon} title="No photos ready for gallery yet">
+        <EmptyState icon={ImageIcon} title="No photos ready for gallery yet">
           Auto-tagged and confirmed photos will appear here.
-        </PhotoTabEmpty>
+        </EmptyState>
       )}
       <PhotoPagination
         position={position}

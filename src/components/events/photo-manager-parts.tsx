@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { buildPhotoManagerHref, type PhotoTab } from '@/components/events/photo-manager-shared'
 import type { PhotoManagerPosition } from '@/lib/photo-manager'
@@ -61,18 +60,6 @@ export function PhotoPagination({
         <PageLink href={last < total ? photoPageHref(position, tab, page + 1) : null}>Next</PageLink>
       </div>
     </nav>
-  )
-}
-
-export function PhotoTabEmpty({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center rounded-3xl bg-card px-6 py-12 text-center">
-      <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
-        <Icon aria-hidden="true" className="size-6" />
-      </span>
-      <p className="font-semibold">{title}</p>
-      <p className="mt-1 max-w-sm text-sm text-pretty text-muted-foreground">{children}</p>
-    </div>
   )
 }
 
