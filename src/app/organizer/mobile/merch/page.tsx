@@ -1,6 +1,11 @@
-import { Package, TriangleAlert } from "lucide-react"
+import { Lock, Package, TriangleAlert } from "lucide-react"
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { EmptyState } from '@/components/app/empty-state'
+import { StatTile } from '@/components/app/stat-tile'
+import { MobileHeader } from '@/components/organizer/mobile-parts'
+import { Button } from '@/components/ui/button'
+import { StatusTag } from '@/components/ui/status-tag'
 import { MerchEventPicker } from '@/components/merch/event-picker'
 import { OrderTable } from '@/components/merch/order-table'
 import {
@@ -10,26 +15,6 @@ import {
   pickMerchScope,
 } from '@/components/merch/queries'
 import { formatRM, stockLevel, variantLabel } from '@/lib/merch'
-
-function MobileHeader({ subtitle, alerts }: { subtitle?: string; alerts?: number }) {
-  return (
-    <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border/40 px-5 pt-safe">
-      <div className="h-14 flex items-center justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[16px] font-medium text-foreground">Merch</span>
-            {alerts ? (
-              <span className="px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-warning/20 text-warning">
-                {alerts} low stock
-              </span>
-            ) : null}
-          </div>
-          {subtitle && <span className="block text-[11px] text-muted-foreground truncate max-w-[220px]">{subtitle}</span>}
-        </div>
-      </div>
-    </header>
-  )
-}
 
 export default async function OrganizerMobileMerchPage({
   searchParams,
@@ -42,10 +27,10 @@ export default async function OrganizerMobileMerchPage({
 
   if (!organizerId) {
     return (
-      <div className="flex flex-col min-h-dvh bg-background">
-        <MobileHeader />
-        <div className="flex flex-col items-center justify-center flex-1 py-16 text-muted-foreground">
-          <p className="text-[14px] font-medium">Organizer account required</p>
+      <div className="flex w-full flex-col">
+        <MobileHeader title="Merch" />
+        <div className="px-4 pt-2 pb-8">
+          <EmptyState icon={Lock} title="Organizer account required" />
         </div>
       </div>
     )
@@ -68,60 +53,61 @@ export default async function OrganizerMobileMerchPage({
   const readyCount = orders.filter((o) => o.status === 'ready' || o.status === 'shipped').length
 
   return (
-    <div className="flex flex-col w-full bg-background min-h-dvh">
-      <MobileHeader subtitle={subtitle} alerts={lowStock.length} />
+    <div className="flex w-full flex-col">
+      <MobileHeader
+        title="Merch"
+        description={subtitle}
+        action={
+          lowStock.length > 0 && (
+            <StatusTag tone="warning" icon={TriangleAlert}>{lowStock.length} low stock</StatusTag>
+          )
+        }
+      />
 
-      <div className="flex flex-col px-4 py-4 space-y-5">
-        <MerchEventPicker events={events} value={merchScopeValue(scope)} />
-
-        {/* Summary */}
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { label: 'To fulfil', value: toFulfil },
-            { label: 'Ready / shipped', value: readyCount },
-            { label: 'Revenue', value: formatRM(revenue) },
-          ].map((s) => (
-            <div key={s.label} className="rounded-xl bg-card p-3 border border-border/40">
-              <div className="text-[11px] text-muted-foreground font-medium">{s.label}</div>
-              <div className="text-[18px] font-medium text-foreground mt-1 truncate tabular-nums">{s.value}</div>
-            </div>
-          ))}
+      <div className="flex flex-col gap-5 px-4 pt-2 pb-8">
+        <div className="flex">
+          <MerchEventPicker events={events} value={merchScopeValue(scope)} />
         </div>
 
-        {/* Low stock */}
+        <div className="grid grid-cols-2 gap-3">
+          <StatTile label="To fulfil" value={toFulfil} />
+          <StatTile label="Ready / shipped" value={readyCount} />
+          <StatTile compact label="Revenue" value={formatRM(revenue)} className="col-span-2" />
+        </div>
+
         {lowStock.length > 0 && (
-          <section className="rounded-xl bg-warning/5 border border-warning/20 p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <TriangleAlert className="size-[16px] text-warning" />
-              <span className="text-[12px] font-medium text-warning">Low or sold out</span>
-            </div>
-            <div className="flex flex-col gap-1.5">
+          <section aria-labelledby="low-stock" className="rounded-3xl bg-attention p-5 text-attention-foreground">
+            <h2 id="low-stock" className="flex items-center gap-2 font-semibold">
+              <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />
+              Low or sold out
+            </h2>
+            <ul className="mt-2 flex flex-col">
               {lowStock.map((item) => (
-                <div key={item.id} className="flex items-center justify-between text-[12px]">
-                  <span className="text-foreground truncate">
-                    {item.name} <span className="text-muted-foreground">· {item.variant}</span>
+                <li key={item.id} className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+                  <span className="min-w-0 wrap-break-word">
+                    {item.name} · {item.variant}
                   </span>
-                  <span className={`font-medium ${item.stock === 0 ? 'text-destructive' : 'text-warning'}`}>
-                    {item.stock === 0 ? 'Sold out' : item.stock}
-                  </span>
-                </div>
+                  <span className="shrink-0 font-semibold tabular-nums">{item.stock === 0 ? 'Sold out' : `${item.stock} left`}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           </section>
         )}
 
-        {/* Orders */}
-        <section>
-          <h2 className="text-[12px] font-medium text-muted-foreground mb-3">Orders</h2>
+        <section aria-labelledby="merch-orders">
+          <h2 id="merch-orders" className="mb-3 text-lg leading-snug font-semibold">Orders</h2>
           {products.length === 0 && orders.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-              <Package className="size-[48px] mb-3" />
-              <p className="text-[14px] font-medium">No merchandise yet</p>
-              <p className="text-[12px] mt-1">Add products from the full organizer view</p>
-              <Link href="/organizer/merch" className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium">
-                Manage merch
-              </Link>
-            </div>
+            <EmptyState
+              icon={Package}
+              title="No merchandise yet"
+              action={
+                <Button asChild>
+                  <Link href="/organizer/merch">Manage merch</Link>
+                </Button>
+              }
+            >
+              Add products from the full organizer view
+            </EmptyState>
           ) : (
             <OrderTable orders={orders} />
           )}

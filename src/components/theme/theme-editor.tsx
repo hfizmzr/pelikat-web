@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
+import { StatusTag } from '@/components/ui/status-tag'
 import {
   Select,
   SelectContent,
@@ -289,19 +289,19 @@ export function ThemeEditor({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       {/* Two-col panel chain (audit #3): min-w-0 guards each grid item so a
       min-content-preset blowout can't widen the whole lg:[1fr_360px] panel. */}
-      <div className="min-w-0 space-y-6">
+      <div className="flex min-w-0 flex-col gap-4">
         {!canEdit && (
-          <p className="rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
+          <p className="rounded-2xl bg-secondary p-4 text-secondary-foreground">
             You can only theme events you organize — this tab is read-only.
           </p>
         )}
 
         {/* ── Preset gallery (cards rendered through the same .event-theme engine) ── */}
-        <section className="space-y-3">
-          <h3 className="text-sm font-medium text-muted-foreground">
+        <section className="flex flex-col gap-4 rounded-3xl bg-card p-4 sm:p-6">
+          <h3 className="text-lg leading-snug font-semibold">
             Preset
           </h3>
           {/* Audit #3: the old idle grid-cols-2 blew out min-content tracks
@@ -330,17 +330,17 @@ export function ThemeEditor({
                 onClick={() => setSelectedPresetId(preset.id)}
                 aria-pressed={selectedPresetId === preset.id}
                 className={cn(
-                  'min-w-0 rounded-lg border p-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
-                  inactive && 'grayscale ring-1 ring-border',
+                  'min-w-0 cursor-pointer rounded-2xl bg-muted p-2 text-left outline-none transition-[background-color,box-shadow] focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
+                  inactive && 'grayscale',
                   selectedPresetId === preset.id
-                    ? 'border-primary ring-2 ring-ring/50'
-                    : 'hover:border-primary/50',
+                    ? 'bg-secondary text-secondary-foreground ring-2 ring-primary'
+                    : 'hover:bg-accent',
                 )}
               >
                 <MiniThemePreview resolved={deriveTheme(preset.tokens, null, preset.id)} eventId={eventId} />
-                <p className="mt-1.5 truncate text-xs font-medium">
+                <p className="mt-2 truncate px-1 pb-0.5 text-sm font-medium">
                   {preset.name}
-                  {inactive && <span className="block text-[11px] text-muted-foreground">(deactivated)</span>}
+                  {inactive && <span className="block text-[13px] text-muted-foreground">(deactivated)</span>}
                 </p>
               </button>
               )
@@ -351,25 +351,25 @@ export function ThemeEditor({
               onClick={() => setSelectedPresetId(null)}
               aria-pressed={selectedPresetId === null}
               className={cn(
-                'flex min-h-[80px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed p-2 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                'flex min-h-24 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl bg-muted p-3 text-center outline-none transition-[background-color,box-shadow] focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
                 selectedPresetId === null
-                  ? 'border-primary ring-2 ring-ring/50'
-                  : 'hover:border-primary/50',
+                  ? 'bg-secondary text-secondary-foreground ring-2 ring-primary'
+                  : 'text-muted-foreground hover:bg-accent',
               )}
             >
-              <Paintbrush className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs font-medium">Custom</span>
-              <span className="text-xs text-muted-foreground">Platform + your overrides</span>
+              <Paintbrush aria-hidden="true" className="size-5" />
+              <span className="text-sm font-medium">Custom</span>
+              <span className="text-[13px]">Platform + your overrides</span>
             </button>
           </div>
         </section>
 
         {/* ── Colors: native picker + HEX, live oklch chip, WCAG meter, per-row reset ── */}
-        <section className="space-y-3">
-          <h3 className="text-sm font-medium text-muted-foreground">
+        <section className="flex flex-col gap-4 rounded-3xl bg-card p-4 sm:p-6">
+          <h3 className="text-lg leading-snug font-semibold">
             Colors
           </h3>
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             {COLOR_ROLES.map((role) => (
               <ColorRow
                 key={role}
@@ -386,11 +386,11 @@ export function ThemeEditor({
 
         {/* ── Assets (P2 Task 7): per-kind ThemedImage thumbnails, drag-drop +
              picker uploads with the §6 client gate, omit-key remove ──── */}
-        <section className="space-y-3">
-          <h3 className="text-sm font-medium text-muted-foreground">
+        <section className="flex flex-col gap-4 rounded-3xl bg-card p-4 sm:p-6">
+          <h3 className="text-lg leading-snug font-semibold">
             Assets
           </h3>
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             {ASSET_ROWS.map((row) => (
               <AssetRow
                 key={row.key}
@@ -428,11 +428,11 @@ export function ThemeEditor({
         </section>
 
         {/* ── Vocabulary: six inputs, live 40-char cap + sanitized on input ── */}
-        <section className="space-y-3">
-          <h3 className="text-sm font-medium text-muted-foreground">
+        <section className="flex flex-col gap-4 rounded-3xl bg-card p-4 sm:p-6">
+          <h3 className="text-lg leading-snug font-semibold">
             Vocabulary
           </h3>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             {LABEL_KEYS.map((key) => {
               const labelKey = key as LabelKey
               const override = draft.vocabulary?.[labelKey]
@@ -441,12 +441,12 @@ export function ThemeEditor({
                 override ??
                 (typeof presetValue === 'string' ? presetValue : fallbackLabel(labelKey))
               return (
-                <div key={key} className="space-y-1">
+                <div key={key} className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
-                    <Label htmlFor={`vocab-${key}`} className="text-xs">
+                    <Label htmlFor={`vocab-${key}`}>
                       {fallbackLabel(labelKey)}
                     </Label>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-[13px] text-muted-foreground">
                       {(override ?? '').length}/{LABEL_MAX}
                     </span>
                   </div>
@@ -458,7 +458,6 @@ export function ThemeEditor({
                       disabled={!canEdit}
                       placeholder={typeof presetValue === 'string' ? presetValue : fallbackLabel(labelKey)}
                       onChange={(e) => setVocab(labelKey, e.target.value)}
-                      className="h-8 text-sm"
                     />
                     {override !== undefined && (
                       <Button
@@ -469,11 +468,11 @@ export function ThemeEditor({
                         aria-label={`Reset ${fallbackLabel(labelKey)}`}
                         onClick={() => setVocab(labelKey, '')}
                       >
-                        <RotateCcw className="h-3 w-3" />
+                        <RotateCcw />
                       </Button>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">{labelPreview(effective)}</p>
+                  <p className="text-[13px] text-muted-foreground">{labelPreview(effective)}</p>
                 </div>
               )
             })}
@@ -482,9 +481,9 @@ export function ThemeEditor({
       </div>
 
       {/* ── Sticky live preview + save bar ─────────────────────────────── */}
-      <div className="min-w-0 space-y-3 lg:sticky lg:top-20 lg:self-start">
+      <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20 lg:self-start">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium text-muted-foreground">
+          <h3 className="text-lg leading-snug font-semibold">
             Live preview
           </h3>
           <Button
@@ -495,7 +494,7 @@ export function ThemeEditor({
             aria-pressed={dark}
             onClick={() => setDark((v) => !v)}
           >
-            {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {dark ? <Sun /> : <Moon />}
           </Button>
         </div>
         {/* `.dark` ancestor + .event-theme descendant = pure-CSS dark
@@ -507,23 +506,23 @@ export function ThemeEditor({
         </div>
 
         {canEdit && (
-          <div className="space-y-2 rounded-lg border border-border p-3">
+          <div className="flex flex-col gap-2.5 rounded-3xl bg-card p-5">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Save</span>
-              {dirty && <Badge variant="secondary">Unsaved changes</Badge>}
+              <span className="text-lg font-semibold">Save</span>
+              {dirty && <StatusTag tone="warning">Unsaved changes</StatusTag>}
             </div>
             {validation.errors.map((error) => (
-              <p key={error} className="text-xs text-destructive">
+              <p key={error} className="text-[13px] text-destructive">
                 {error}
               </p>
             ))}
             {[...new Set([...validation.warnings, ...saveWarnings])].map((warning) => (
-              <p key={warning} className="text-xs text-warning">
+              <p key={warning} className="text-[13px] text-warning">
                 {warning}
               </p>
             ))}
-            {actionError && <p className="text-xs text-destructive">{actionError}</p>}
-            {uploading && <p className="text-xs text-muted-foreground">Upload in progress…</p>}
+            {actionError && <p className="text-[13px] text-destructive">{actionError}</p>}
+            {uploading && <p className="text-[13px] text-muted-foreground">Upload in progress…</p>}
             <Button
               type="button"
               onClick={handleSave}
@@ -531,9 +530,9 @@ export function ThemeEditor({
               className="w-full"
             >
               {saving ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="animate-spin" />
               ) : (
-                <Save className="mr-2 h-4 w-4" />
+                <Save />
               )}
               Save theme
             </Button>
@@ -603,20 +602,20 @@ function ColorRow({
         : 'pass'
 
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-border p-2.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-muted p-3 sm:flex-nowrap">
       <span
         aria-hidden
-        className="h-8 w-8 shrink-0 rounded-md border border-border"
+        className="size-11 shrink-0 rounded-[14px] border border-border"
         style={valid ? { backgroundColor: text } : undefined}
       />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex items-center gap-2">
-          <Label className="text-xs">{ROLE_LABELS[role]}</Label>
+      <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-56px)]">
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Label>{ROLE_LABELS[role]}</Label>
           {valid && (
-            <span className="font-mono text-xs text-muted-foreground">{oklchToString(hexToOklch(text))}</span>
+            <span className="text-[13px] text-muted-foreground">{oklchToString(hexToOklch(text))}</span>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           {ratio === null
             ? 'Enter a 6-digit HEX color'
             : `${ratio.toFixed(2)}:1 vs platform background${
@@ -637,7 +636,7 @@ function ColorRow({
           setText(e.target.value)
           onChange(e.target.value)
         }}
-        className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
+        className="size-11 shrink-0 cursor-pointer rounded-lg border border-border bg-card p-1 disabled:cursor-not-allowed max-sm:ml-14"
       />
       <Input
         aria-label={`${ROLE_LABELS[role]} hex value`}
@@ -651,7 +650,7 @@ function ColorRow({
           if (HEX_RE.test(next)) onChange(next)
         }}
         onBlur={() => setText(value)} // revert invalid/partial input
-        className="h-8 w-24 font-mono text-xs"
+        className="w-28 bg-card tabular-nums"
       />
       {overridden && (
         <Button
@@ -662,7 +661,7 @@ function ColorRow({
           aria-label={`Reset ${ROLE_LABELS[role]} to preset`}
           onClick={onReset}
         >
-          <RotateCcw className="h-3 w-3" />
+          <RotateCcw />
         </Button>
       )}
     </div>
@@ -700,7 +699,7 @@ function AssetRow({
 }) {
   return (
     <div
-      className="flex items-start gap-3 rounded-lg border border-border p-2.5"
+      className="flex items-start gap-3 rounded-2xl bg-muted p-3 max-sm:flex-col"
       onDragOver={(e) => {
         if (canEdit && !busy) e.preventDefault()
       }}
@@ -710,24 +709,24 @@ function AssetRow({
         if (canEdit && !busy && file) onPick(file)
       }}
     >
-      <ThemedImage src={url} alt={label} aspect={aspect} className="max-w-[240px] rounded-md border border-border" />
-      <div className="min-w-0 flex-1 space-y-1.5">
+      <ThemedImage src={url} alt={label} aspect={aspect} className="max-w-[240px] rounded-xl border border-border" />
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-center gap-2">
-          <Label className="text-xs">{label}</Label>
-          {url && <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{url.split('/').pop()}</span>}
+          <Label className="shrink-0">{label}</Label>
+          {url && <span className="min-w-0 truncate text-[13px] text-muted-foreground">{url.split('/').pop()}</span>}
         </div>
-        <p className="text-xs text-muted-foreground">{hint}</p>
-        {error && <p className="text-xs text-destructive">{error}</p>}
+        <p className="text-[13px] text-muted-foreground">{hint}</p>
+        {error && <p className="text-[13px] text-destructive">{error}</p>}
         <div className="flex items-center gap-1.5">
           <Label
             htmlFor={`asset-${rowKey}`}
             aria-label={`Upload ${label}`}
             className={cn(
-              'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 text-sm hover:bg-accent',
+              'inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-card px-4 text-sm font-medium transition-colors hover:bg-accent has-[+input:focus-visible]:ring-[3px] has-[+input:focus-visible]:ring-ring/50',
               (!canEdit || busy) && 'pointer-events-none opacity-50',
             )}
           >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <UploadCloud className="size-4" />}
             {busy ? 'Uploading…' : 'Upload'}
           </Label>
           <input
@@ -752,7 +751,7 @@ function AssetRow({
               aria-label={`Remove ${label}`}
               onClick={onRemove}
             >
-              <RotateCcw className="h-3 w-3" />
+              <RotateCcw />
             </Button>
           )}
         </div>
@@ -796,14 +795,15 @@ function FontRow({
 }) {
   const family = value ? FONT_URL_TO_FAMILY.get(value) : undefined
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-border p-2.5">
-      <div className="min-w-0 flex-1 space-y-1">
-        <Label className="text-xs">{label}</Label>
-        <p className="text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted p-3">
+      <div className="flex min-w-[180px] flex-1 flex-col gap-1">
+        <Label>{label}</Label>
+        <p className="text-[13px] text-muted-foreground">
           {`Google OFL families or your own .woff2 (≤ ${(FONT_LIMIT / 1_048_576).toFixed(1)} MB)`}
         </p>
-        {error && <p className="text-xs text-destructive">{error}</p>}
-      </div>      <Select
+        {error && <p className="text-[13px] text-destructive">{error}</p>}
+      </div>
+      <Select
         value={family ?? (value ? 'custom' : 'platform-default')}
         disabled={!canEdit || busy}
         onValueChange={(v) => {
@@ -814,7 +814,7 @@ function FontRow({
           onSelect(v === 'platform-default' ? '' : v)
         }}
       >
-        <SelectTrigger aria-label={`${label} family`} className="h-8 w-[180px] text-xs">
+        <SelectTrigger aria-label={`${label} family`} className="w-[180px] bg-card">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -831,11 +831,11 @@ function FontRow({
         htmlFor={`font-${label.replace(/\s+/g, '-').toLowerCase()}`}
         aria-label={`Upload custom ${label.toLowerCase()}`}
         className={cn(
-          'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 text-sm hover:bg-accent',
+          'inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-card px-3.5 text-sm font-medium transition-colors hover:bg-accent has-[+input:focus-visible]:ring-[3px] has-[+input:focus-visible]:ring-ring/50',
           (!canEdit || busy) && 'pointer-events-none opacity-50',
         )}
       >
-        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <UploadCloud className="size-4" />}
       </Label>
       <input
         id={`font-${label.replace(/\s+/g, '-').toLowerCase()}`}
@@ -859,7 +859,7 @@ function FontRow({
           aria-label={`Reset ${label.toLowerCase()}`}
           onClick={onRemove}
         >
-          <RotateCcw className="h-3 w-3" />
+          <RotateCcw />
         </Button>
       )}
     </div>

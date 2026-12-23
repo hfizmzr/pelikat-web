@@ -64,54 +64,54 @@ export default function AccountInactivePage() {
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <Loader2 aria-label="Loading" className="size-8 animate-spin text-muted-foreground" />
       </div>
     )
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-muted/30 p-4">
-      <Card className="w-full max-w-md border-border">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
-            <AlertCircle className="h-8 w-8 text-destructive" />
+    <div className="flex min-h-dvh items-center justify-center p-4">
+      <Card className="w-full max-w-md">
+        <CardHeader className="justify-items-center text-center">
+          <div className="mb-3 flex size-16 items-center justify-center rounded-3xl bg-destructive/10 text-destructive">
+            <AlertCircle aria-hidden="true" className="size-8" />
           </div>
           <CardTitle className="text-2xl">Account inactive</CardTitle>
-          <CardDescription>
+          <CardDescription className="text-base text-pretty">
             Your organizer workspace is pending approval or currently deactivated
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="flex flex-col gap-6">
           {organizer && (
-            <div className="rounded-lg border bg-muted/50 p-4 space-y-2">
-              <div className="flex justify-between text-sm">
+            <div className="rounded-2xl bg-muted px-4 py-2">
+              <div className="flex justify-between gap-4 py-2 text-sm">
                 <span className="text-muted-foreground">Workspace</span>
-                <span className="font-medium">{organizer.name}</span>
+                <span className="min-w-0 text-right font-medium wrap-anywhere">{organizer.name}</span>
               </div>
-              <div className="flex justify-between text-sm">
+              <div className="flex justify-between gap-4 py-2 text-sm">
                 <span className="text-muted-foreground">Slug</span>
-                <span className="font-medium">{organizer.slug}</span>
+                <span className="min-w-0 text-right font-medium wrap-anywhere">{organizer.slug}</span>
               </div>
-              <div className="flex justify-between text-sm">
+              <div className="flex justify-between gap-4 py-2 text-sm">
                 <span className="text-muted-foreground">Status</span>
                 <span className="font-medium text-destructive">Inactive</span>
               </div>
             </div>
           )}
 
-          <p className="text-center text-sm text-muted-foreground">
+          <p className="text-center text-sm text-pretty text-muted-foreground">
             Only approved, active organizer accounts can manage events and check-ins. Contact Pelikat Admin if you need help activating your account.
           </p>
 
           <div className="flex flex-col gap-3">
-            <Button asChild variant="outline">
+            <Button asChild size="lg">
               <a href={mailtoLink}>
-                <Mail className="mr-2 h-4 w-4" />
+                <Mail />
                 Contact admin
               </a>
             </Button>
-            <Button variant="outline" onClick={handleSignOut}>
-              <LogOut className="mr-2 h-4 w-4" />
+            <Button size="lg" variant="outline" onClick={handleSignOut}>
+              <LogOut />
               Sign out
             </Button>
           </div>

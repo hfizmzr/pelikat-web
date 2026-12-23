@@ -1,8 +1,10 @@
 'use client'
 
 import { StatusTag, roleLabel } from '@/components/ui/status-tag'
-import { useState, useMemo } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useState, useMemo, type ReactNode } from 'react'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -56,13 +58,18 @@ type Registration = {
 }
 
 export function RegistrationsClient({
+  eventId,
   eventName,
   registrations,
   stats,
+  children,
 }: {
+  eventId: string
   eventName: string
   registrations: Registration[]
   stats: { total: number; checkedIn: number; paid: number }
+  /** Shown between the numbers and the list. */
+  children?: ReactNode
 }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'checked_in' | 'not_checked' | 'paid' | 'pending' | 'waived'>('all')
@@ -100,126 +107,119 @@ export function RegistrationsClient({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-medium tracking-tight">Registrations</h1>
-          <p className="text-muted-foreground">All registrations for {eventName}</p>
-        </div>
-        <Button variant="outline" onClick={handleExport}>
-          <Download className="mr-2 h-4 w-4" />
-          Export CSV
-        </Button>
+    <>
+      <PageHeader
+        back={{ href: `/organizer/events/${eventId}`, label: `Back to ${eventName}` }}
+        title="Registrations"
+        description={`All registrations for ${eventName}`}
+        actions={
+          <Button variant="outline" onClick={handleExport}>
+            <Download />
+            Export CSV
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <StatTile label="Total registrations" value={stats.total.toLocaleString()} className="max-sm:col-span-2" />
+        <StatTile label="Checked in" value={stats.checkedIn.toLocaleString()} />
+        <StatTile label="Confirmed" value={stats.paid.toLocaleString()} />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Total registrations</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.total}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Checked in</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.checkedIn}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Confirmed</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.paid}</div>
-          </CardContent>
-        </Card>
-      </div>
+      {children}
 
-      <Card className="border-border">
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle>All registrations</CardTitle>
-              <CardDescription>Complete list of registered runners</CardDescription>
-            </div>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search BIB, name, category..."
-                  className="pl-9 w-full sm:w-64"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-              <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
-                <SelectTrigger size="sm" className="w-full sm:w-[180px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  <SelectItem value="checked_in">Checked in</SelectItem>
-                  <SelectItem value="not_checked">Not checked</SelectItem>
-                  <SelectItem value="paid">Paid</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="waived">Waived</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+      <Card className="@container gap-3 pt-5 pb-2">
+        <div className="flex flex-col gap-3 px-6 @3xl:flex-row @3xl:items-end @3xl:justify-between">
+          <div className="flex flex-col gap-1">
+            <CardTitle className="text-lg leading-snug">All registrations</CardTitle>
+            <CardDescription>Complete list of registered runners</CardDescription>
           </div>
-        </CardHeader>
-        <CardContent>
-          {filtered.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>BIB</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Check-in</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((reg) => (
+          <div className="flex flex-wrap gap-2">
+            <div className="relative min-w-52 flex-1 @3xl:w-72">
+              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label="Search registrations"
+                placeholder="Search BIB, name, category..."
+                className="pl-10"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
+              <SelectTrigger aria-label="Status" className="w-40 max-sm:grow">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="checked_in">Checked in</SelectItem>
+                <SelectItem value="not_checked">Not checked</SelectItem>
+                <SelectItem value="paid">Paid</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="waived">Waived</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        {filtered.length > 0 ? (
+          // Columns that do not fit fold into the name cell instead of scrolling sideways.
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="hidden pl-6 @2xl:table-cell">BIB</TableHead>
+                <TableHead className="max-@2xl:pl-6">Name</TableHead>
+                <TableHead className="hidden @2xl:table-cell">Category</TableHead>
+                <TableHead className="hidden @4xl:table-cell">Phone</TableHead>
+                <TableHead className="hidden @xl:table-cell">Status</TableHead>
+                <TableHead className="pr-6">
+                  <span className="@xl:hidden">Status</span>
+                  <span className="hidden @xl:inline">Check-in</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((reg) => {
+                const phone = reg.guest_phone || reg.runner_profiles?.phone
+                return (
                   <TableRow key={reg.id}>
-                    <TableCell className="font-mono">{reg.bib_number || 'TBA'}</TableCell>
-                    <TableCell className="font-medium">
-                      <span className="inline-flex items-center gap-2">
+                    <TableCell className="hidden pl-6 tabular-nums @2xl:table-cell">{reg.bib_number || 'TBA'}</TableCell>
+                    <TableCell className="whitespace-normal max-@2xl:pl-6">
+                      <p className="font-medium wrap-break-word">
                         {reg.guest_name || reg.runner_profiles?.full_name || 'Unknown'}
                         {reg.registration_role !== 'runner' && (
-                          <span className="text-[12px] text-muted-foreground">{roleLabel(reg.registration_role)}</span>
+                          <span className="ml-2 text-[13px] font-normal text-muted-foreground">{roleLabel(reg.registration_role)}</span>
                         )}
-                      </span>
+                      </p>
+                      <p className="text-[13px] text-muted-foreground @2xl:hidden">
+                        {reg.bib_number || 'TBA'} · {reg.race_categories?.name || '-'}
+                      </p>
+                      {phone && <p className="text-[13px] text-muted-foreground @4xl:hidden">{phone}</p>}
                     </TableCell>
-                    <TableCell>{reg.race_categories?.name || '-'}</TableCell>
-                    <TableCell>{reg.guest_phone || reg.runner_profiles?.phone || '-'}</TableCell>
-                    <TableCell>
+                    <TableCell className="hidden whitespace-normal @2xl:table-cell">{reg.race_categories?.name || '-'}</TableCell>
+                    <TableCell className="hidden @4xl:table-cell">{phone || '-'}</TableCell>
+                    <TableCell className="hidden @xl:table-cell">
                       <StatusTag status={reg.payment_status} />
                     </TableCell>
-                    <TableCell>
-                      <StatusTag tone={reg.checked_in ? 'success' : 'neutral'}>
-                        {reg.checked_in ? 'Checked in' : 'Not yet'}
-                      </StatusTag>
+                    <TableCell className="pr-6">
+                      <div className="flex flex-col items-start gap-1.5">
+                        <StatusTag status={reg.payment_status} className="@xl:hidden" />
+                        <StatusTag tone={reg.checked_in ? 'success' : 'neutral'}>
+                          {reg.checked_in ? 'Checked in' : 'Not yet'}
+                        </StatusTag>
+                      </div>
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <p className="text-muted-foreground text-center py-8">
-              {searchQuery || statusFilter !== 'all'
-                ? 'No registrations match your filters'
-                : 'No registrations yet'}
-            </p>
-          )}
-        </CardContent>
+                )
+              })}
+            </TableBody>
+          </Table>
+        ) : (
+          <p className="px-6 py-10 text-center text-muted-foreground">
+            {searchQuery || statusFilter !== 'all'
+              ? 'No registrations match your filters'
+              : 'No registrations yet'}
+          </p>
+        )}
       </Card>
-    </div>
+    </>
   )
 }

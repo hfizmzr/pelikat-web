@@ -1,6 +1,12 @@
 import { createClient } from '@/lib/supabase/server'
 import { ExportCsvButton } from '@/components/organizer/export-csv-button'
 import { StatusTag, statusLabel, type StatusTone } from '@/components/ui/status-tag'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { Card } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { cn } from '@/lib/utils'
+import { CircleAlert } from 'lucide-react'
 import type { Metadata } from 'next'
 
 type FinancialPaymentRow = {
@@ -56,6 +62,18 @@ function batchTone(status: string): StatusTone {
 export const metadata: Metadata = {
   title: 'Finance - Pelikat',
   description: 'Gross earnings, Pelikat commissions, net payouts, and settlement batches',
+}
+
+// Tables fold on narrow cards: hidden columns show as a line under the first or last cell instead.
+const WIDE = 'hidden @3xl:table-cell'
+
+function SectionHeading({ title, note }: { title: string; note: string }) {
+  return (
+    <div className="px-6">
+      <h2 className="text-lg leading-snug font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">{note}</p>
+    </div>
+  )
 }
 
 export default async function OrganizerFinancialPage() {
@@ -238,20 +256,17 @@ export default async function OrganizerFinancialPage() {
   ]
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-8">
-      <div className="flex flex-col gap-6">
-        {loadError && (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-            Failed to load complete financial data: {loadError}
-          </div>
-        )}
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
-            <h1 className="text-[28px] leading-9 font-medium text-foreground">Finance</h1>
-            <p className="mt-1 text-[14px] text-muted-foreground">
-              Gross revenue, Pelikat commission, net organizer payouts, and bank settlement status
-            </p>
-          </div>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      {loadError && (
+        <div role="alert" className="flex items-start gap-3 rounded-2xl bg-destructive/10 p-4 text-destructive">
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          <p>Failed to load complete financial data: {loadError}</p>
+        </div>
+      )}
+      <PageHeader
+        title="Finance"
+        description="Gross revenue, Pelikat commission, net organizer payouts, and bank settlement status"
+        actions={
           <ExportCsvButton
             filename={`financial-report-${new Date().toISOString().slice(0, 10)}.csv`}
             headers={[
@@ -269,247 +284,201 @@ export default async function OrganizerFinancialPage() {
           >
             Export report
           </ExportCsvButton>
-        </div>
+        }
+      />
 
-        {/* ── KPI Summary Cards ───────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">Gross</p>
-            <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
-              {rm(totalGross)}
-            </p>
-            <p className="mt-2 text-[13px] text-muted-foreground">
-              {completedPayments.length} completed payment{completedPayments.length === 1 ? '' : 's'}
-            </p>
-          </div>
+      {/* ── KPI Summary Cards ───────────────────────────────────────────── */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile
+          compact
+          label="Gross"
+          value={rm(totalGross)}
+          hint={`${completedPayments.length} completed payment${completedPayments.length === 1 ? '' : 's'}`}
+        />
+        <StatTile
+          compact
+          label="Pelikat Commission (RM)"
+          value={rm(totalFee)}
+          hint={`${weightedFeePct.toFixed(2)}% weighted average (no tax)`}
+        />
+        <StatTile compact label="Net Organizer Payout" value={rm(totalNet)} hint={`${rm(pendingRevenue)} awaiting runner payment`} />
+        <StatTile
+          compact
+          label="Disbursed Payouts"
+          value={rm(disbursedNet)}
+          hint={`${disbursedBatches.length} disbursed · ${readyBatches.length} ready`}
+        />
+      </div>
 
-          <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">Pelikat Commission (RM)</p>
-            <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
-              {rm(totalFee)}
-            </p>
-            <p className="mt-2 text-[13px] text-muted-foreground">
-              {weightedFeePct.toFixed(2)}% weighted average (no tax)
-            </p>
-          </div>
+      {/* ── Revenue by Stream (Registrations + Merch + Photos) ──────────── */}
+      <Card className="@container gap-3 pt-5 pb-2">
+        <SectionHeading title="Revenue by stream" note="Commission deducted from listed price" />
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-6">Stream</TableHead>
+              <TableHead className={cn(WIDE, 'text-right')}>Payments</TableHead>
+              <TableHead className={cn(WIDE, 'text-right')}>Gross</TableHead>
+              <TableHead className={cn(WIDE, 'text-right')}>Pelikat Commission (%)</TableHead>
+              <TableHead className={cn(WIDE, 'text-right')}>Commission</TableHead>
+              <TableHead className="pr-6 text-right">Net Payout</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {streams.map((s) => (
+              <TableRow key={s.type}>
+                <TableCell className="pl-6 whitespace-normal">
+                  <p className="font-medium">{s.label}</p>
+                  <p className="text-[13px] text-muted-foreground @3xl:hidden">
+                    {s.count} payment{s.count === 1 ? '' : 's'} · {rm(s.fee)} commission ({s.avgPct.toFixed(2)}%)
+                  </p>
+                </TableCell>
+                <TableCell className={cn(WIDE, 'text-right tabular-nums text-muted-foreground')}>{s.count}</TableCell>
+                <TableCell className={cn(WIDE, 'text-right tabular-nums')}>{rm(s.gross)}</TableCell>
+                <TableCell className={cn(WIDE, 'text-right tabular-nums text-muted-foreground')}>{s.avgPct.toFixed(2)}%</TableCell>
+                <TableCell className={cn(WIDE, 'text-right tabular-nums text-muted-foreground')}>{rm(s.fee)}</TableCell>
+                <TableCell className="pr-6 text-right tabular-nums">
+                  <p className="font-semibold">{rm(s.net)}</p>
+                  <p className="text-[13px] text-muted-foreground @3xl:hidden">of {rm(s.gross)}</p>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
 
-          <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">Net Organizer Payout</p>
-            <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
-              {rm(totalNet)}
-            </p>
-            <p className="mt-2 text-[13px] text-muted-foreground">
-              {rm(pendingRevenue)} awaiting runner payment
-            </p>
-          </div>
+      {/* ── Payout Batches & Transfer References ────────────────────────── */}
+      <Card className="@container gap-3 pt-5 pb-2">
+        <SectionHeading title="Payout batches" note="Post-close settlements blasted by Pelikat Admin" />
+        {batches.length === 0 ? (
+          <p className="mx-auto max-w-md px-6 pt-4 pb-8 text-center text-pretty text-muted-foreground">
+            No payout batches yet. Batches are generated after event registration closes or
+            merch order deadlines pass.
+          </p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-6">Scope</TableHead>
+                <TableHead className={cn(WIDE, 'text-right')}>Gross</TableHead>
+                <TableHead className={cn(WIDE, 'text-right')}>Commission</TableHead>
+                <TableHead className="text-right max-@3xl:pr-6">Net Payout</TableHead>
+                <TableHead className={WIDE}>Status</TableHead>
+                <TableHead className={WIDE}>Transfer Reference</TableHead>
+                <TableHead className={cn(WIDE, 'pr-6')}>Date</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {batches.map((b) => {
+                const date = (b.disbursed_at ?? b.period_closed_at ?? b.created_at).slice(0, 10)
+                return (
+                  <TableRow key={b.id}>
+                    <TableCell className="pl-6 align-top whitespace-normal">
+                      <p className="font-medium">{SCOPE_LABELS[b.scope_type] ?? statusLabel(b.scope_type)}</p>
+                      {b.events?.name && <p className="text-[13px] text-muted-foreground">{b.events.name}</p>}
+                      <p className="text-[13px] tabular-nums text-muted-foreground @3xl:hidden">
+                        {rm(Number(b.fee_total ?? 0))} commission
+                      </p>
+                      <p className="text-[13px] wrap-anywhere text-muted-foreground @3xl:hidden">
+                        {b.transfer_reference ? `${b.transfer_reference} · ${date}` : date}
+                      </p>
+                      <StatusTag tone={batchTone(b.status)} status={b.status} className="mt-1.5 @3xl:hidden" />
+                    </TableCell>
+                    <TableCell className={cn(WIDE, 'text-right align-top tabular-nums')}>{rm(Number(b.gross_total ?? 0))}</TableCell>
+                    <TableCell className={cn(WIDE, 'text-right align-top tabular-nums text-muted-foreground')}>
+                      {rm(Number(b.fee_total ?? 0))}
+                    </TableCell>
+                    <TableCell className="text-right align-top tabular-nums max-@3xl:pr-6">
+                      <p className="font-semibold">{rm(Number(b.net_payout ?? 0))}</p>
+                      <p className="text-[13px] text-muted-foreground @3xl:hidden">of {rm(Number(b.gross_total ?? 0))}</p>
+                    </TableCell>
+                    <TableCell className={cn(WIDE, 'align-top')}>
+                      <StatusTag tone={batchTone(b.status)} status={b.status} />
+                    </TableCell>
+                    <TableCell className={cn(WIDE, 'align-top wrap-anywhere whitespace-normal')}>{b.transfer_reference ?? '—'}</TableCell>
+                    <TableCell className={cn(WIDE, 'pr-6 align-top tabular-nums text-muted-foreground')}>{date}</TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Card>
 
-          <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">Disbursed Payouts</p>
-            <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
-              {rm(disbursedNet)}
-            </p>
-            <p className="mt-2 text-[13px] text-muted-foreground">
-              {disbursedBatches.length} disbursed · {readyBatches.length} ready
-            </p>
-          </div>
-        </div>
-
-        {/* ── Revenue by Stream (Registrations + Merch + Photos) ──────────── */}
-        <section className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="flex items-baseline justify-between border-b border-border px-5 py-3">
-            <h2 className="text-[16px] font-medium text-foreground">Revenue by stream</h2>
-            <span className="text-[12px] text-muted-foreground">
-              Commission deducted from listed price
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border text-[12px] text-muted-foreground">
-                  <th className="py-3 px-5 font-medium">Stream</th>
-                  <th className="py-3 px-5 font-medium text-right">Payments</th>
-                  <th className="py-3 px-5 font-medium text-right">Gross</th>
-                  <th className="py-3 px-5 font-medium text-right">Pelikat Commission (%)</th>
-                  <th className="py-3 px-5 font-medium text-right">Commission</th>
-                  <th className="py-3 px-5 font-medium text-right">Net Organizer Payout</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-[13px]">
-                {streams.map((s) => (
-                  <tr key={s.type}>
-                    <td className="py-3 px-5 font-medium text-foreground">{s.label}</td>
-                    <td className="py-3 px-5 text-right tabular-nums text-muted-foreground">
-                      {s.count}
-                    </td>
-                    <td className="py-3 px-5 text-right font-mono tabular-nums text-foreground">
-                      {rm(s.gross)}
-                    </td>
-                    <td className="py-3 px-5 text-right font-mono tabular-nums text-muted-foreground">
-                      {s.avgPct.toFixed(2)}%
-                    </td>
-                    <td className="py-3 px-5 text-right font-mono tabular-nums text-muted-foreground">
-                      {rm(s.fee)}
-                    </td>
-                    <td className="py-3 px-5 text-right font-mono tabular-nums font-medium text-foreground">
-                      {rm(s.net)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {/* ── Payout Batches & Transfer References ────────────────────────── */}
-        <section className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="flex items-baseline justify-between border-b border-border px-5 py-3">
-            <h2 className="text-[16px] font-medium text-foreground">Payout batches</h2>
-            <span className="text-[12px] text-muted-foreground">
-              Post-close settlements blasted by Pelikat Admin
-            </span>
-          </div>
-          {batches.length === 0 ? (
-            <p className="px-5 py-8 text-center text-[13px] text-muted-foreground">
-              No payout batches yet. Batches are generated after event registration closes or
-              merch order deadlines pass.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-[12px] text-muted-foreground">
-                    <th className="py-3 px-5 font-medium">Scope</th>
-                    <th className="py-3 px-5 font-medium text-right">Gross</th>
-                    <th className="py-3 px-5 font-medium text-right">Commission</th>
-                    <th className="py-3 px-5 font-medium text-right">Net Payout</th>
-                    <th className="py-3 px-5 font-medium">Payout Batch Status</th>
-                    <th className="py-3 px-5 font-medium">Transfer Reference</th>
-                    <th className="py-3 px-5 font-medium">Date</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border text-[13px]">
-                  {batches.map((b) => (
-                    <tr key={b.id}>
-                      <td className="py-3 px-5">
-                        <div className="font-medium text-foreground">
-                          {SCOPE_LABELS[b.scope_type] ?? statusLabel(b.scope_type)}
-                        </div>
-                        {b.events?.name && (
-                          <div className="text-[12px] text-muted-foreground">{b.events.name}</div>
-                        )}
-                      </td>
-                      <td className="py-3 px-5 text-right font-mono tabular-nums text-foreground">
-                        {rm(Number(b.gross_total ?? 0))}
-                      </td>
-                      <td className="py-3 px-5 text-right font-mono tabular-nums text-muted-foreground">
-                        {rm(Number(b.fee_total ?? 0))}
-                      </td>
-                      <td className="py-3 px-5 text-right font-mono tabular-nums font-medium text-foreground">
-                        {rm(Number(b.net_payout ?? 0))}
-                      </td>
-                      <td className="py-3 px-5">
-                        <StatusTag tone={batchTone(b.status)} status={b.status} />
-                      </td>
-                      <td className="py-3 px-5 font-mono text-[12px] text-foreground">
-                        {b.transfer_reference ?? '—'}
-                      </td>
-                      <td className="py-3 px-5 font-mono text-[12px] text-muted-foreground whitespace-nowrap">
-                        {(b.disbursed_at ?? b.period_closed_at ?? b.created_at).slice(0, 10)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {/* ── Monthly Gross Revenue Chart ─────────────────────────────────── */}
-        <section className="rounded-xl border border-border bg-card p-6">
-          <h2 className="text-[16px] font-medium text-foreground">Monthly gross revenue</h2>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">Last 6 months across all streams</p>
-          <div className="mt-6 flex h-48 items-end justify-between gap-3 border-b border-border">
-            {monthlyData.map(({ label, revenue }) => {
-              const pct = Math.round((revenue / maxMonthly) * 100)
-              const isBest = revenue === maxMonthly && revenue > 0
-              const barHeight = Math.max(Math.round((pct / 100) * 150), 3)
-              return (
-                <div key={label} className="flex flex-1 flex-col items-center justify-end gap-1.5">
-                  <span
-                    className={`font-mono text-[11px] tabular-nums ${isBest ? 'text-foreground' : 'text-muted-foreground'}`}
-                  >
+      {/* ── Monthly Gross Revenue Chart ─────────────────────────────────── */}
+      <Card className="gap-6 pt-5">
+        <SectionHeading title="Monthly gross revenue" note="Last 6 months across all streams" />
+        <div className="grid grid-cols-6 gap-1.5 px-4 sm:gap-3 sm:px-6">
+          {monthlyData.map(({ label, revenue }) => {
+            const pct = Math.round((revenue / maxMonthly) * 100)
+            const isBest = revenue === maxMonthly && revenue > 0
+            const barHeight = Math.max(Math.round((pct / 100) * 150), 3)
+            return (
+              <div key={label} className="flex min-w-0 flex-col items-center text-[12px] tabular-nums">
+                <div className="flex h-48 w-full flex-col items-center justify-end gap-1.5">
+                  <span className={isBest ? 'font-semibold' : 'text-muted-foreground'}>
                     {revenue > 0 ? revenue.toLocaleString('en-MY', { maximumFractionDigits: 0 }) : ''}
                   </span>
                   <div
-                    className={`w-full max-w-20 rounded-t-[3px] ${isBest ? 'bg-primary' : 'bg-muted-foreground/25'}`}
+                    className={cn('w-full max-w-20 rounded-t-lg', isBest ? 'bg-primary' : 'bg-chart-5')}
                     style={{ height: `${barHeight}px` }}
                   />
                 </div>
-              )
-            })}
-          </div>
-          <div className="mt-2 flex justify-between gap-3">
-            {monthlyData.map(({ label }) => (
-              <span key={label} className="flex-1 text-center font-mono text-[11px] text-muted-foreground">
-                {label}
-              </span>
-            ))}
-          </div>
-        </section>
+                <span className="mt-2 whitespace-nowrap text-muted-foreground">{label}</span>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
 
-        {/* ── Recent Payments Breakdown ───────────────────────────────────── */}
-        {recentPayments.length > 0 && (
-          <section className="overflow-hidden rounded-xl border border-border bg-card">
-            <div className="flex items-baseline justify-between border-b border-border px-5 py-3">
-              <h2 className="text-[16px] font-medium text-foreground">Recent payments</h2>
-              <span className="text-[12px] text-muted-foreground">
-                Latest {recentPayments.length} completed payments
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-[12px] text-muted-foreground">
-                    <th className="py-3 px-5 font-medium">Stream</th>
-                    <th className="py-3 px-5 font-medium text-right">Gross</th>
-                    <th className="py-3 px-5 font-medium text-right">Pelikat Commission (%)</th>
-                    <th className="py-3 px-5 font-medium text-right">Net Organizer Payout</th>
-                    <th className="py-3 px-5 font-medium">Settlement</th>
-                    <th className="py-3 px-5 font-medium">Date</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border text-[13px]">
-                  {recentPayments.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-3 px-5 font-medium text-foreground">
-                        {STREAM_LABELS[p.order_type] ?? statusLabel(p.order_type)}
-                      </td>
-                      <td className="py-3 px-5 text-right font-mono tabular-nums text-foreground">
-                        {rm(p.gross)}
-                      </td>
-                      <td className="py-3 px-5 text-right font-mono tabular-nums text-muted-foreground">
-                        {p.feePct.toFixed(2)}%
-                      </td>
-                      <td className="py-3 px-5 text-right font-mono tabular-nums font-medium text-foreground">
-                        {rm(p.net)}
-                      </td>
-                      <td className="py-3 px-5">
-                        <StatusTag
-                          tone={batchTone(p.settlement_status ?? 'unsettled')}
-                          status={p.settlement_status ?? 'unsettled'}
-                        />
-                      </td>
-                      <td className="py-3 px-5 font-mono text-[12px] text-muted-foreground whitespace-nowrap">
-                        {p.created_at.slice(0, 10)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-      </div>
+      {/* ── Recent Payments Breakdown ───────────────────────────────────── */}
+      {recentPayments.length > 0 && (
+        <Card className="@container gap-3 pt-5 pb-2">
+          <SectionHeading title="Recent payments" note={`Latest ${recentPayments.length} completed payments`} />
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-6">Stream</TableHead>
+                <TableHead className={cn(WIDE, 'text-right')}>Gross</TableHead>
+                <TableHead className={cn(WIDE, 'text-right')}>Pelikat Commission (%)</TableHead>
+                <TableHead className="text-right max-@3xl:pr-6">Net Payout</TableHead>
+                <TableHead className={WIDE}>Settlement</TableHead>
+                <TableHead className={cn(WIDE, 'pr-6')}>Date</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recentPayments.map((p) => {
+                const tag = (className?: string) => (
+                  <StatusTag
+                    tone={batchTone(p.settlement_status ?? 'unsettled')}
+                    status={p.settlement_status ?? 'unsettled'}
+                    className={className}
+                  />
+                )
+                return (
+                  <TableRow key={p.id}>
+                    <TableCell className="pl-6 align-top whitespace-normal">
+                      <p className="font-medium">{STREAM_LABELS[p.order_type] ?? statusLabel(p.order_type)}</p>
+                      <p className="text-[13px] text-muted-foreground @3xl:hidden">
+                        {p.created_at.slice(0, 10)} · {p.feePct.toFixed(2)}% fee
+                      </p>
+                      {tag('mt-1.5 @3xl:hidden')}
+                    </TableCell>
+                    <TableCell className={cn(WIDE, 'text-right tabular-nums')}>{rm(p.gross)}</TableCell>
+                    <TableCell className={cn(WIDE, 'text-right tabular-nums text-muted-foreground')}>{p.feePct.toFixed(2)}%</TableCell>
+                    <TableCell className="text-right align-top tabular-nums max-@3xl:pr-6">
+                      <p className="font-semibold">{rm(p.net)}</p>
+                      <p className="text-[13px] text-muted-foreground @3xl:hidden">of {rm(p.gross)}</p>
+                    </TableCell>
+                    <TableCell className={WIDE}>{tag()}</TableCell>
+                    <TableCell className={cn(WIDE, 'pr-6 tabular-nums text-muted-foreground')}>{p.created_at.slice(0, 10)}</TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
     </div>
   )
 }

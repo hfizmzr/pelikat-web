@@ -87,10 +87,9 @@ export function CategoryCardActions({ category, eventId }: CategoryCardActionsPr
   return (
     <>
       {/* ── Action Buttons ────────────────────────────────────── */}
-      <div className="flex gap-2 mt-4">
+      <div className="mt-auto flex gap-2">
         <Button
-          variant="outline"
-          size="sm"
+          variant="secondary"
           className="flex-1"
           onClick={() => {
             setGender(category.gender ?? '')
@@ -98,21 +97,22 @@ export function CategoryCardActions({ category, eventId }: CategoryCardActionsPr
             setEditOpen(true)
           }}
         >
-          <Pencil className="mr-1 h-3 w-3" />
+          <Pencil />
           Edit
         </Button>
 
         <Button
           variant="ghost"
           size="icon"
+          aria-label={`Delete ${category.name}`}
           className="text-destructive hover:bg-destructive/10 hover:text-destructive"
           onClick={() => setDeleteOpen(true)}
           disabled={isDeleting}
         >
           {isDeleting ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="animate-spin" />
           ) : (
-            <Trash2 className="h-4 w-4" />
+            <Trash2 />
           )}
         </Button>
       </div>
@@ -125,7 +125,7 @@ export function CategoryCardActions({ category, eventId }: CategoryCardActionsPr
             <DialogDescription>Update the details for this race category.</DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleEdit} className="space-y-4 mt-2">
+          <form onSubmit={handleEdit} className="mt-2 flex flex-col gap-4">
             <CategoryFormFields
               idPrefix={`edit-${category.id}`}
               values={category}
@@ -135,7 +135,7 @@ export function CategoryCardActions({ category, eventId }: CategoryCardActionsPr
             />
 
             {editError && (
-              <p className="text-sm text-destructive rounded-md bg-destructive/10 px-3 py-2">
+              <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
                 {editError}
               </p>
             )}
@@ -150,7 +150,7 @@ export function CategoryCardActions({ category, eventId }: CategoryCardActionsPr
                 Cancel
               </Button>
               <Button type="submit" disabled={isUpdating}>
-                {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {isUpdating && <Loader2 className="animate-spin" />}
                 Save Changes
               </Button>
             </DialogFooter>
@@ -175,7 +175,7 @@ export function CategoryCardActions({ category, eventId }: CategoryCardActionsPr
               disabled={isDeleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {isDeleting ? <Loader2 className="animate-spin" /> : null}
               Yes, delete
             </AlertDialogAction>
           </AlertDialogFooter>

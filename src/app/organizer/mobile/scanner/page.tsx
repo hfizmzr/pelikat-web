@@ -1,6 +1,6 @@
 'use client'
 
-import { CircleCheck, CircleStop, Flashlight, FlashlightOff, History, Info, QrCode, Search, X } from "lucide-react"
+import { CircleCheck, CircleStop, CircleX, Flashlight, FlashlightOff, QrCode, TriangleAlert } from "lucide-react"
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import { Html5Qrcode } from 'html5-qrcode'
 import { createClient } from '@/lib/supabase/client'
@@ -9,6 +9,11 @@ import { targetOfPreview, type MerchHandover, type RepcPreview, type Representat
 import { MerchHandoverNote } from '@/components/repc/merch-handover-note'
 import { ScanConfirmCard } from '@/components/repc/scan-confirm-card'
 import { RepresentativeForm } from '@/components/repc/representative-form'
+import { ScanFrame, VIEWFINDER_CLASS } from '@/components/repc/scan-frame'
+import { MobileHeader } from '@/components/organizer/mobile-parts'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { StatusTag } from '@/components/ui/status-tag'
 import {
   confirmSelfCheckIn,
   previewCheckIn,
@@ -17,6 +22,7 @@ import {
   type RepcScanOutcome,
 } from '@/components/repc/repc-client'
 import { RACE_CONSOLE_STATUSES, malaysiaToday } from '@/lib/event-dates'
+import { cn } from '@/lib/utils'
 
 type ScanResult = {
   success: boolean
@@ -428,61 +434,48 @@ export default function OrganizerMobileScannerPage({
     }
   }, [])
 
-  const resultBg = scanResult
-    ? scanResult.success && !scanResult.alreadyCheckedIn
-      ? 'border-success/40 bg-success/5'
-      : scanResult.alreadyCheckedIn
-      ? 'border-primary/40 bg-primary/5'
-      : 'border-destructive dark:border-destructive/40 bg-destructive/10 dark:bg-destructive/5'
-    : 'border-border/40 bg-card'
+  const resultLook = !scanResult
+    ? null
+    : scanResult.alreadyCheckedIn
+    ? { icon: TriangleAlert, title: 'Already checked in', className: 'bg-attention text-attention-foreground' }
+    : scanResult.success
+    ? { icon: CircleCheck, title: 'Checked in', className: 'bg-secondary text-secondary-foreground' }
+    : { icon: CircleX, title: 'Not checked in', className: 'bg-destructive/10 text-destructive' }
 
   return (
-    <div className="flex flex-col w-full bg-background min-h-dvh">
-      {/* Header */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border/40 px-5 pt-safe">
-        <div className="h-14 flex items-center justify-between">
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[16px] font-medium text-foreground">Scanner</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-              <span className="text-[11px] text-muted-foreground truncate max-w-[180px]">
-                {eventStatus === 'loading'
-                  ? 'Loading event…'
-                  : eventStatus === 'error'
-                  ? "Couldn't load the event"
-                  : eventName || 'No upcoming event'}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {/* Scan count badge */}
-            <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-success/10">
-              <CircleCheck className="size-[14px] text-success" />
-              <span className="text-[11px] font-medium text-success">{scanCount}</span>
-            </div>
+    <div className="flex w-full flex-col">
+      <MobileHeader
+        title="Scanner"
+        description={
+          eventStatus === 'loading'
+            ? 'Loading event…'
+            : eventStatus === 'error'
+            ? "Couldn't load the event"
+            : eventName || 'No upcoming event'
+        }
+        action={
+          <>
             {scanning && (
-              <button
+              <Button
+                variant={torchOn ? 'secondary' : 'ghost'}
+                size="icon"
+                aria-label="Torch"
+                aria-pressed={torchOn}
                 onClick={toggleTorch}
-                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
-                  torchOn ? 'bg-primary/20 text-primary' : 'bg-accent text-muted-foreground'
-                }`}
               >
-                {torchOn ? (
-                  <Flashlight className="size-[18px]" />
-                ) : (
-                  <FlashlightOff className="size-[18px]" />
-                )}
-              </button>
+                {torchOn ? <Flashlight className="size-5" /> : <FlashlightOff className="size-5" />}
+              </Button>
             )}
-          </div>
-        </div>
-      </header>
+            <StatusTag tone="success" className="h-8 rounded-full px-3 text-sm tabular-nums">
+              {scanCount}
+              <span className="sr-only"> checked in</span>
+            </StatusTag>
+          </>
+        }
+      />
 
-      <div className="flex flex-col px-4 py-4 space-y-4">
-        {/* Scanner viewport */}
-        <div className="relative w-full rounded-xl bg-background overflow-hidden shadow-lg border border-border/40">
+      <div className="flex flex-col gap-4 px-4 pt-2 pb-8">
+        <div className={cn('relative w-full', VIEWFINDER_CLASS)}>
           <div
             id={scannerContainerId}
             className="w-full"
@@ -490,82 +483,51 @@ export default function OrganizerMobileScannerPage({
           />
 
           {!scanning && (
-            <div className="flex flex-col items-center justify-center py-10 gap-3">
-              <QrCode className="size-8 text-muted-foreground" strokeWidth={1.5} />
-              <p className="text-[13px] text-muted-foreground text-center">
+            <div className="flex flex-col items-center justify-center gap-4 px-6 py-7">
+              <ScanFrame />
+              <p className="text-center text-sm">
                 Start the camera to scan a runner&apos;s QR pass
               </p>
             </div>
           )}
 
-          {/* Scanning overlay */}
+          {/* The scanner draws its own frame over the picture; this only says what it is doing. */}
           {scanning && (
-            <div className="absolute inset-0 pointer-events-none">
-              {/* Scan line */}
-              <div className="absolute left-[15%] right-[15%] top-1/2 h-0.5 bg-primary/80" />
-              {/* Corner markers */}
-              {['top-4 left-4', 'top-4 right-4', 'bottom-4 left-4', 'bottom-4 right-4'].map((pos, i) => (
-                <div
-                  key={i}
-                  className={`absolute ${pos} w-6 h-6 border-primary border-2 ${
-                    i === 0 ? 'border-r-0 border-b-0 rounded-tl' :
-                    i === 1 ? 'border-l-0 border-b-0 rounded-tr' :
-                    i === 2 ? 'border-r-0 border-t-0 rounded-bl' :
-                    'border-l-0 border-t-0 rounded-br'
-                  }`}
-                />
-              ))}
-              <div className="absolute bottom-2 inset-x-0 flex justify-center">
-                <div className="bg-card/90 backdrop-blur-md px-3 py-1 rounded-full flex items-center gap-2 shadow-sm">
-                  <span className="w-2 h-2 rounded-full bg-primary" />
-                  <span className="text-[11px] font-medium text-foreground">
-                    {pendingPreview ? 'PAUSED: confirm the runner below' : handoverPending ? 'PAUSED: confirm merch below' : 'SCANNING'}
-                  </span>
-                </div>
-              </div>
+            <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+              <p role="status" className="flex items-center gap-2 rounded-full bg-[#0f2624]/85 px-3.5 py-1.5 text-[13px] font-medium">
+                <span aria-hidden="true" className={cn('size-2 rounded-full', previewPending || handoverPending ? 'bg-[#ffb95c]' : 'bg-[#5adacf]')} />
+                {pendingPreview ? 'Paused: confirm the runner below' : handoverPending ? 'Paused: confirm merch below' : 'Scanning'}
+              </p>
             </div>
           )}
         </div>
 
-        {/* Scanner toggle button */}
-        <button
+        <Button
+          size="lg"
+          variant={scanning ? 'destructive' : 'default'}
           onClick={scanning ? stopScanning : startScanning}
-          className={`w-full py-3.5 rounded-xl font-medium text-[14px] flex items-center justify-center gap-2 transition-[color,background-color,border-color,opacity,transform] active:scale-[0.98] shadow-md ${
-            scanning
-              ? 'bg-destructive text-white dark:text-background'
-              : 'bg-primary text-primary-foreground'
-          }`}
+          className="min-h-14 w-full text-base"
         >
-          {scanning ? (
-            <CircleStop className="size-[18px]" />
-          ) : (
-            <QrCode className="size-[18px]" />
-          )}
+          {scanning ? <CircleStop className="size-5" /> : <QrCode className="size-5" />}
           {scanning ? 'Stop scanner' : 'Start camera scanner'}
-        </button>
+        </Button>
 
-        {/* Manual input */}
-        <div className="flex items-center gap-2 bg-card rounded-xl p-2 border border-border/40">
-          <div className="flex-1 bg-accent rounded-lg px-3 py-2 flex items-center gap-2">
-            <Search className="size-[16px] text-muted-foreground" />
-            <input
-              className="w-full bg-transparent text-foreground text-[13px] outline-none placeholder:text-muted-foreground"
-              placeholder="Bib number"
-              aria-label="Bib number"
-              value={manualInput}
-              onChange={(e) => setManualInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') findByBib()
-              }}
-            />
-          </div>
-          <button
-            onClick={findByBib}
-            disabled={!canFindByBib}
-            className="bg-primary text-primary-foreground text-[12px] font-medium px-4 py-2.5 rounded-lg active:scale-[0.98] transition-[color,background-color,border-color,opacity,transform] disabled:opacity-40"
-          >
+        <div className="flex gap-2">
+          <Input
+            className="h-12 flex-1 bg-card"
+            placeholder="Bib number"
+            aria-label="Bib number"
+            autoComplete="off"
+            enterKeyHint="search"
+            value={manualInput}
+            onChange={(e) => setManualInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') findByBib()
+            }}
+          />
+          <Button size="lg" variant="secondary" onClick={findByBib} disabled={!canFindByBib}>
             {processingBib ? '...' : 'Find'}
-          </button>
+          </Button>
         </div>
 
         {/* Runner found by QR or bib, waiting for staff to confirm who collects (camera paused) */}
@@ -596,88 +558,43 @@ export default function OrganizerMobileScannerPage({
           <section
             key={h.key}
             aria-label={`Merch to hand over to ${h.name}`}
-            className="rounded-xl border border-primary/40 bg-primary/5 p-4"
+            className="rounded-3xl bg-attention p-5 text-attention-foreground"
           >
-            <p className="text-[13px] font-medium text-foreground">
+            <h2 className="text-lg leading-snug font-semibold">
               Hand over merch to {h.name}
-              {h.bib && <span className="ml-2 inline-block whitespace-nowrap rounded bg-accent px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{h.bib}</span>}
-            </p>
+              {h.bib && <span className="ml-2 inline-block font-medium whitespace-nowrap tabular-nums">{h.bib}</span>}
+            </h2>
             <MerchHandoverNote
               merch={h.merch}
-              className="mt-2 flex items-start gap-2 text-[13px] text-foreground"
+              className="mt-2 flex items-start gap-2 text-[15px]"
             />
-            <button
-              type="button"
-              onClick={() => confirmHandover(h.key)}
-              className="mt-3 flex min-h-11 w-full items-center justify-center rounded-lg bg-primary text-[14px] font-medium text-primary-foreground transition-transform active:scale-[0.98]"
-            >
+            <Button size="lg" onClick={() => confirmHandover(h.key)} className="mt-4 min-h-14 w-full text-base">
               Merch handed over
-            </button>
-            <p className="mt-2 text-center text-[12px] text-muted-foreground">
+            </Button>
+            <p className="mt-2.5 text-center text-[13px]">
               The camera is paused until you confirm. Typed bib numbers still work.
             </p>
           </section>
         ))}
 
         {/* Result card */}
-        {scanResult && (
-          <div className={`rounded-xl border p-4 transition-[color,background-color,border-color,opacity] ${resultBg}`}>
-            <div className="flex items-center gap-3 mb-3">
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                  scanResult.success && !scanResult.alreadyCheckedIn
-                    ? 'bg-success/20 text-success'
-                    : scanResult.alreadyCheckedIn
-                    ? 'bg-primary/20 text-primary'
-                    : 'bg-destructive/10 dark:bg-destructive/20 text-destructive'
-                }`}
-              >
-                {scanResult.success && !scanResult.alreadyCheckedIn ? (
-                  <CircleCheck className="size-[20px]" />
-                ) : scanResult.alreadyCheckedIn ? (
-                  <Info className="size-[20px]" />
-                ) : (
-                  <X className="size-[20px]" />
-                )}
-              </div>
-              <div className="flex-1">
-                <p
-                  className={`text-[13px] font-medium ${
-                    scanResult.success && !scanResult.alreadyCheckedIn
-                      ? 'text-success'
-                      : scanResult.alreadyCheckedIn
-                      ? 'text-primary'
-                      : 'text-destructive'
-                  }`}
-                >
-                  {scanResult.success && !scanResult.alreadyCheckedIn
-                    ? 'Checked in'
-                    : scanResult.alreadyCheckedIn
-                    ? 'Already checked in'
-                    : 'Not checked in'}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">{scanResult.message}</p>
+        {scanResult && resultLook && (
+          <div role="status" className={cn('rounded-3xl p-5', resultLook.className)}>
+            <div className="flex items-start gap-3">
+              <resultLook.icon aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-lg leading-snug font-semibold">{resultLook.title}</p>
+                <p className="mt-0.5 text-[15px] wrap-break-word">{scanResult.message}</p>
               </div>
             </div>
 
             {scanResult.runner && (
-              <div className="bg-background/60 rounded-lg p-3 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary text-[14px] font-medium shrink-0">
-                  {scanResult.runner.name.charAt(0).toUpperCase()}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-medium text-foreground truncate">{scanResult.runner.name}</p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[11px] font-mono bg-accent px-1.5 py-0.5 rounded text-muted-foreground">
-                      {scanResult.runner.bib}
-                    </span>
-                    {scanResult.runner.shirtSize && (
-                      <span className="text-[11px] text-muted-foreground">
-                        Size: {scanResult.runner.shirtSize}
-                      </span>
-                    )}
-                  </div>
-                </div>
+              <div className="mt-4 rounded-2xl bg-card p-4 text-card-foreground">
+                <p className="text-[28px] leading-none font-bold tracking-tight tabular-nums">{scanResult.runner.bib}</p>
+                <p className="mt-2 text-base font-semibold wrap-break-word">{scanResult.runner.name}</p>
+                {scanResult.runner.shirtSize && (
+                  <p className="text-sm text-muted-foreground">Size: {scanResult.runner.shirtSize}</p>
+                )}
               </div>
             )}
 
@@ -686,7 +603,7 @@ export default function OrganizerMobileScannerPage({
             {scanResult.merch && scanResult.merch.notPacked.length > 0 && (
               <MerchHandoverNote
                 merch={{ collected: [], notPacked: scanResult.merch.notPacked }}
-                className="mt-3 flex items-start gap-2 rounded-lg border border-border/60 bg-background/60 p-3 text-[13px] text-foreground"
+                className="mt-3 flex items-start gap-2 rounded-2xl bg-card p-4 text-[15px] text-card-foreground"
               />
             )}
           </div>
@@ -694,40 +611,39 @@ export default function OrganizerMobileScannerPage({
 
         {/* Recent scans */}
         {recentScans.length > 0 && (
-          <div className="rounded-xl bg-card overflow-hidden border border-border/40">
-            <div className="bg-success/10 text-success px-4 py-2.5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <History className="size-[16px]" />
-                <span className="text-[11px] font-medium">Recent scans</span>
-              </div>
-              <span className="text-[11px] text-success/70">{recentScans.length} scanned</span>
+          <section aria-labelledby="recent-scans" className="rounded-3xl bg-card px-5 pt-5 pb-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="recent-scans" className="text-lg leading-snug font-semibold">Recent scans</h2>
+              <span className="text-[13px] text-muted-foreground">{recentScans.length} scanned</span>
             </div>
-            <div className="divide-y divide-accent/40">
-              {recentScans.map((scan, i) => (
-                <div key={i} className="flex items-center gap-3 px-4 py-2.5">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      scan.success && !scan.alreadyCheckedIn
-                        ? 'bg-success'
-                        : scan.alreadyCheckedIn
-                        ? 'bg-primary'
-                        : 'bg-destructive'
-                    }`}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[12px] font-medium text-foreground truncate">{scan.name}</p>
-                    <p className="text-[11px] text-muted-foreground font-mono">{scan.bib}</p>
-                    {scan.merchOrders && scan.merchOrders.length > 0 && (
-                      <p className="text-[11px] text-muted-foreground truncate">Merch: {scan.merchOrders.join(', ')}</p>
-                    )}
-                  </div>
-                  <span className="text-[11px] text-muted-foreground shrink-0">
-                    {scan.time.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+            <ul className="mt-1 divide-y divide-border">
+              {recentScans.map((scan, i) => {
+                const Icon = scan.alreadyCheckedIn ? TriangleAlert : scan.success ? CircleCheck : CircleX
+                return (
+                  <li key={i} className="flex items-center gap-3 py-3">
+                    <Icon
+                      aria-label={scan.alreadyCheckedIn ? 'Already checked in' : scan.success ? 'Checked in' : 'Not checked in'}
+                      role="img"
+                      className={cn(
+                        'size-5 shrink-0',
+                        scan.alreadyCheckedIn ? 'text-warning' : scan.success ? 'text-success' : 'text-destructive',
+                      )}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{scan.name}</p>
+                      <p className="text-[13px] tabular-nums text-muted-foreground">{scan.bib}</p>
+                      {scan.merchOrders && scan.merchOrders.length > 0 && (
+                        <p className="truncate text-[13px] text-muted-foreground">Merch: {scan.merchOrders.join(', ')}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
+                      {scan.time.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
         )}
       </div>
     </div>

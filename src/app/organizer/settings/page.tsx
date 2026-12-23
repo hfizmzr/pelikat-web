@@ -12,6 +12,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { PageHeader } from '@/components/app/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 
 export default function OrganizerSettingsPage() {
@@ -140,36 +146,35 @@ export default function OrganizerSettingsPage() {
             { id: 'org-slug', label: 'URL slug', type: 'text', placeholder: 'pelikat-batik-events', key: 'slug' as const },
             { id: 'contact-email', label: 'Contact email', type: 'email', placeholder: 'contact@yourorg.com', key: 'contact_email' as const },
           ].map(f => (
-            <div key={f.id} className="flex flex-col gap-1.5">
-              <label htmlFor={f.id} className="text-[12px] leading-[16px] font-medium text-muted-foreground">{f.label}</label>
-              <input
+            <div key={f.id} className="flex flex-col gap-2">
+              <Label htmlFor={f.id}>{f.label}</Label>
+              <Input
                 id={f.id}
                 type={f.type}
                 placeholder={f.placeholder}
                 value={profile[f.key]}
                 onChange={(e) => setProfile(prev => ({ ...prev, [f.key]: e.target.value }))}
                 disabled={profileLoading}
-                className="w-full px-3 py-2.5 bg-card border border-border rounded-lg text-foreground text-[14px] leading-[20px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-muted-foreground transition-colors disabled:opacity-60"
               />
             </div>
           ))}
-          <button
+          <Button
             onClick={handleSave}
             disabled={saving}
-            className="self-start px-5 py-2.5 bg-primary text-primary-foreground text-[14px] leading-[20px] font-medium rounded-lg flex items-center gap-2 hover:opacity-90 transition-[color,background-color,border-color,opacity] disabled:opacity-60 "
+            className="self-start"
           >
             {saving ? (
               <>
-                <LoaderCircle className="size-[18px] animate-spin" />
+                <LoaderCircle className="animate-spin" />
                 Saving...
               </>
             ) : (
               <>
-                <Save className="size-[18px]" />
+                <Save />
                 Save changes
               </>
             )}
-          </button>
+          </Button>
         </div>
       ),
     },
@@ -180,8 +185,8 @@ export default function OrganizerSettingsPage() {
       icon: Landmark,
       content: (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="settings-bank-name" className="text-[12px] leading-[16px] font-medium text-muted-foreground">Bank name</label>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="settings-bank-name">Bank name</Label>
             <Select value={bankChoice} onValueChange={setBankChoice} disabled={profileLoading}>
               <SelectTrigger id="settings-bank-name" className="w-full">
                 <SelectValue placeholder="Select bank" />
@@ -197,46 +202,44 @@ export default function OrganizerSettingsPage() {
           </div>
 
           {bankChoice === 'Other' && (
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="settings-custom-bank" className="text-[12px] leading-[16px] font-medium text-muted-foreground">Specify bank name</label>
-              <input
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="settings-custom-bank">Specify bank name</Label>
+              <Input
                 id="settings-custom-bank"
                 type="text"
                 placeholder="Enter bank name"
                 value={customBankName}
                 onChange={(e) => setCustomBankName(e.target.value)}
                 disabled={profileLoading}
-                className="w-full px-3 py-2.5 bg-card border border-border rounded-lg text-foreground text-[14px] leading-[20px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-muted-foreground transition-colors disabled:opacity-60"
               />
             </div>
           )}
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="settings-bank-holder" className="text-[12px] leading-[16px] font-medium text-muted-foreground">Account holder name</label>
-            <input
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="settings-bank-holder">Account holder name</Label>
+            <Input
               id="settings-bank-holder"
               type="text"
               placeholder="Beneficiary name"
               value={bankAccountHolder}
               onChange={(e) => setBankAccountHolder(e.target.value)}
               disabled={profileLoading}
-              className="w-full px-3 py-2.5 bg-card border border-border rounded-lg text-foreground text-[14px] leading-[20px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-muted-foreground transition-colors disabled:opacity-60"
             />
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="settings-bank-account" className="text-[12px] leading-[16px] font-medium text-muted-foreground">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <Label htmlFor="settings-bank-account">
                 Bank account number
-              </label>
+              </Label>
               {hasEncryptedAccount && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                <span className="inline-flex items-center gap-1 text-[13px] font-medium text-success">
                   <ShieldCheck className="size-3.5" />
                   Saved (AES-256-GCM encrypted)
                 </span>
               )}
             </div>
-            <input
+            <Input
               id="settings-bank-account"
               type="text"
               inputMode="numeric"
@@ -244,27 +247,26 @@ export default function OrganizerSettingsPage() {
               value={bankAccountNumber}
               onChange={(e) => setBankAccountNumber(e.target.value)}
               disabled={profileLoading}
-              className="w-full px-3 py-2.5 bg-card border border-border rounded-lg text-foreground text-[14px] leading-[20px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-muted-foreground transition-colors disabled:opacity-60"
             />
           </div>
 
-          <button
+          <Button
             onClick={handleSaveBank}
             disabled={savingBank || profileLoading}
-            className="self-start px-5 py-2.5 bg-primary text-primary-foreground text-[14px] leading-[20px] font-medium rounded-lg flex items-center gap-2 hover:opacity-90 transition-[color,background-color,border-color,opacity] disabled:opacity-60"
+            className="self-start"
           >
             {savingBank ? (
               <>
-                <LoaderCircle className="size-[18px] animate-spin" />
+                <LoaderCircle className="animate-spin" />
                 Saving...
               </>
             ) : (
               <>
-                <Save className="size-[18px]" />
+                <Save />
                 Save bank details
               </>
             )}
-          </button>
+          </Button>
         </div>
       ),
     },
@@ -279,18 +281,7 @@ export default function OrganizerSettingsPage() {
             { label: 'Email notifications', desc: 'Receive email for new registrations and payments', state: notifEmail, setState: setNotifEmail },
             { label: 'SMS alerts', desc: 'Receive SMS for urgent updates and check-in milestones', state: notifSms, setState: setNotifSms },
           ].map(item => (
-            <div key={item.label} className="flex items-center justify-between p-4 bg-card rounded-xl border border-border">
-              <div>
-                <div className="text-[14px] leading-[20px] font-medium text-foreground">{item.label}</div>
-                <div className="text-[12px] leading-[16px] text-muted-foreground mt-0.5">{item.desc}</div>
-              </div>
-              <button
-                onClick={() => item.setState(!item.state)}
-                className={`relative w-11 h-6 rounded-full transition-colors ${item.state ? 'bg-primary' : 'bg-accent'}`}
-              >
-                <span className={`absolute top-0.5 w-5 h-5 left-0 rounded-full bg-white shadow-sm transition-transform duration-150 ${item.state ? 'translate-x-5' : 'translate-x-0.5'}`} />
-              </button>
-            </div>
+            <SwitchRow key={item.label} label={item.label} description={item.desc} checked={item.state} onChange={item.setState} />
           ))}
         </div>
       ),
@@ -302,29 +293,17 @@ export default function OrganizerSettingsPage() {
       icon: Webhook,
       content: (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between p-4 bg-card rounded-xl border border-border">
-            <div>
-              <div className="text-[14px] leading-[20px] font-medium text-foreground">Enable webhooks</div>
-              <div className="text-[12px] leading-[16px] text-muted-foreground mt-0.5">Receive HTTP callbacks for registration events</div>
-            </div>
-            <button
-              onClick={() => setWebhookEnabled(!webhookEnabled)}
-              className={`relative w-11 h-6 rounded-full transition-colors ${webhookEnabled ? 'bg-primary' : 'bg-accent'}`}
-            >
-              <span className={`absolute top-0.5 w-5 h-5 left-0 rounded-full bg-white shadow-sm transition-transform duration-150 ${webhookEnabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
-            </button>
-          </div>
+          <SwitchRow
+            label="Enable webhooks"
+            description="Receive HTTP callbacks for registration events"
+            checked={webhookEnabled}
+            onChange={setWebhookEnabled}
+          />
           {webhookEnabled && (
             <div className="flex flex-col gap-2">
-              <label className="text-[12px] leading-[16px] font-medium text-muted-foreground">Webhook URL</label>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  placeholder="https://yourapp.com/webhooks/pelikat"
-                  className="flex-1 px-3 py-2.5 bg-card border border-border rounded-lg text-foreground text-[14px] leading-[20px] focus:outline-none focus:border-primary/50 placeholder:text-muted-foreground"
-                />
-              </div>
-              <div className="text-[11px] text-muted-foreground">
+              <Label htmlFor="webhook-url">Webhook URL</Label>
+              <Input id="webhook-url" type="url" placeholder="https://yourapp.com/webhooks/pelikat" />
+              <div className="text-[13px] wrap-break-word text-muted-foreground">
                 Events sent: <span className="font-mono text-foreground">registration.created</span>, <span className="font-mono text-foreground">payment.confirmed</span>, <span className="font-mono text-foreground">checkin.completed</span>
               </div>
             </div>
@@ -335,30 +314,39 @@ export default function OrganizerSettingsPage() {
   ]
 
   return (
-    <div className="mx-auto w-full max-w-[960px] px-4 py-8 sm:px-8">
-
-      <div className="flex flex-col gap-6 w-full">
-        {/* Header */}
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">Settings</h1>
-        </div>
-
-        {/* Settings panels */}
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader title="Settings" />
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         {sections.map(section => (
-          <div key={section.id} className="bg-card rounded-xl border border-border overflow-hidden">
-            <div className="px-6 py-4 border-b border-border flex items-center gap-3">
-              <section.icon className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={1.75} />
-              <div>
-                <h2 className="text-[15px] leading-5 font-medium text-foreground">{section.label}</h2>
-                <div className="text-[12px] leading-[16px] text-muted-foreground">{section.description}</div>
+          <Card key={section.id} className="gap-5">
+            <div className="flex items-center gap-3.5 px-6">
+              <span
+                aria-hidden="true"
+                className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-secondary text-secondary-foreground"
+              >
+                <section.icon className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-lg leading-snug font-semibold">{section.label}</h2>
+                <p className="text-sm text-muted-foreground">{section.description}</p>
               </div>
             </div>
-            <div className="p-6">
-              {section.content}
-            </div>
-          </div>
+            <CardContent>{section.content}</CardContent>
+          </Card>
         ))}
       </div>
+    </div>
+  )
+}
+
+function SwitchRow({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-2xl bg-muted p-4">
+      <div className="min-w-0">
+        <p className="font-medium">{label}</p>
+        <p className="text-[13px] text-muted-foreground">{description}</p>
+      </div>
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />
     </div>
   )
 }

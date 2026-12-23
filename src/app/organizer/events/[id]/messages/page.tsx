@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
-import { ArrowLeft, Eye, Mail, Megaphone, Smartphone } from 'lucide-react'
-import Link from 'next/link'
+import { ChevronDown, CircleAlert, Eye, Mail, Smartphone } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { Badge } from '@/components/ui/badge'
+import { PageHeader } from '@/components/app/page-header'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { StatusTag } from '@/components/ui/status-tag'
 import { BroadcastComposer } from '@/components/notifications/broadcast-composer'
 
 export const metadata: Metadata = {
@@ -50,17 +50,12 @@ export default async function OrganizerEventMessagesPage({ params }: { params: P
   const broadcasts = (history ?? []) as BroadcastHistoryRow[]
 
   return (
-    <div className="space-y-6 px-4 sm:px-6 py-6">
-      <div>
-        <Link
-          href={`/organizer/events/${id}`}
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2"
-        >
-          <ArrowLeft className="h-4 w-4" /> Back to event
-        </Link>
-        <h1 className="text-3xl font-medium tracking-tight">Messages</h1>
-        <p className="text-muted-foreground">Broadcast updates to runners registered for {event.name}</p>
-      </div>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader
+        back={{ href: `/organizer/events/${id}`, label: 'Back to event' }}
+        title="Messages"
+        description={`Broadcast updates to runners registered for ${event.name}`}
+      />
 
       <BroadcastComposer
         eventId={id}
@@ -69,54 +64,50 @@ export default async function OrganizerEventMessagesPage({ params }: { params: P
         accountCount={accountCount}
       />
 
-      <Card className="border-border">
+      <Card className="gap-3">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Megaphone className="h-5 w-5" /> Sent messages
-          </CardTitle>
+          <CardTitle className="text-lg leading-snug">Sent messages</CardTitle>
           <CardDescription>Delivery updates within a minute of sending</CardDescription>
         </CardHeader>
         <CardContent>
           {historyError ? (
-            <p className="text-sm text-destructive">Could not load message history: {historyError.message}</p>
+            <p role="alert" className="text-destructive">Could not load message history: {historyError.message}</p>
           ) : broadcasts.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">No messages sent for this event yet.</p>
+            <p className="py-6 text-center text-muted-foreground">No messages sent for this event yet.</p>
           ) : (
             <ul className="divide-y divide-border">
               {broadcasts.map((b) => {
                 const emailTarget = Number(b.email_sent) + Number(b.email_failed) + Number(b.email_pending)
                 return (
-                  <li key={b.id} className="py-4 first:pt-0 last:pb-0">
+                  <li key={b.id} className="py-1">
                     <details className="group">
-                      <summary className="flex cursor-pointer list-none flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0">
-                          <p className="font-medium truncate">{b.subject}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {new Date(b.created_at).toLocaleString('en-MY', { dateStyle: 'medium', timeStyle: 'short' })}
-                            {b.sent_by_email ? ` · ${b.sent_by_email}` : ''} · {b.recipient_count} recipients
-                          </p>
+                      <summary className="flex min-h-14 cursor-pointer list-none items-start gap-3 rounded-2xl py-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                        <div className="flex min-w-0 flex-1 flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
+                          <div className="min-w-0">
+                            <p className="font-medium wrap-break-word">{b.subject}</p>
+                            <p className="text-[13px] wrap-anywhere text-muted-foreground">
+                              {new Date(b.created_at).toLocaleString('en-MY', { dateStyle: 'medium', timeStyle: 'short' })}
+                              {b.sent_by_email ? ` · ${b.sent_by_email}` : ''} · {b.recipient_count} recipients
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 lg:shrink-0">
+                            {b.send_email && (
+                              <StatusTag tone="neutral" icon={Mail}>
+                                {b.email_sent}/{emailTarget} emailed
+                              </StatusTag>
+                            )}
+                            {b.send_email && Number(b.email_failed) > 0 && (
+                              <StatusTag tone="destructive" icon={CircleAlert}>{b.email_failed} failed</StatusTag>
+                            )}
+                            {b.send_push && (
+                              <StatusTag tone="neutral" icon={Smartphone}>{b.push_sent} pushed</StatusTag>
+                            )}
+                            <StatusTag tone="neutral" icon={Eye}>{b.read_count} read in app</StatusTag>
+                          </div>
                         </div>
-                        <div className="flex flex-wrap gap-1.5 shrink-0">
-                          {b.send_email && (
-                            <Badge variant="outline" className="gap-1">
-                              <Mail className="h-3 w-3" />
-                              {b.email_sent}/{emailTarget} emailed
-                              {Number(b.email_failed) > 0 && <span className="text-destructive"> · {b.email_failed} failed</span>}
-                            </Badge>
-                          )}
-                          {b.send_push && (
-                            <Badge variant="outline" className="gap-1">
-                              <Smartphone className="h-3 w-3" />
-                              {b.push_sent} pushed
-                            </Badge>
-                          )}
-                          <Badge variant="outline" className="gap-1">
-                            <Eye className="h-3 w-3" />
-                            {b.read_count} read in app
-                          </Badge>
-                        </div>
+                        <ChevronDown aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
                       </summary>
-                      <p className="mt-3 whitespace-pre-line rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">{b.body}</p>
+                      <p className="mb-3 rounded-2xl bg-muted p-4 text-sm wrap-break-word whitespace-pre-line">{b.body}</p>
                     </details>
                   </li>
                 )

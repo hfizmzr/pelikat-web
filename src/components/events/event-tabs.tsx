@@ -70,37 +70,37 @@ export function EventPageTabs({
           if (dirty) setLeaveTo(v)
           else setValue(v)
         }}
-        className="space-y-4"
+        className="gap-5"
       >
         <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="registrations">Registrations</TabsTrigger>
-          <TabsTrigger value="categories">Categories</TabsTrigger>
+          <TabsTrigger value="overview" className="max-sm:gap-1 max-sm:px-2">Overview</TabsTrigger>
+          <TabsTrigger value="registrations" className="max-sm:gap-1 max-sm:px-2">Registrations</TabsTrigger>
+          <TabsTrigger value="categories" className="max-sm:gap-1 max-sm:px-2">Categories</TabsTrigger>
           {theme && (
-            <TabsTrigger value="theme">
+            <TabsTrigger value="theme" className="max-sm:gap-1 max-sm:px-2">
               Theme
               {dirty && (
                 <span
                   aria-hidden
                   data-dirty-badge
-                  className="h-1.5 w-1.5 rounded-full bg-primary"
+                  className="size-1.5 rounded-full bg-primary"
                 />
               )}
             </TabsTrigger>
           )}
         </TabsList>
 
-        <TabsContent value="overview" className="space-y-4">
+        <TabsContent value="overview" className="flex flex-col gap-4">
           {overview}
         </TabsContent>
-        <TabsContent value="registrations" className="space-y-4">
+        <TabsContent value="registrations" className="flex flex-col gap-4">
           {registrations}
         </TabsContent>
-        <TabsContent value="categories" className="space-y-4">
+        <TabsContent value="categories" className="flex flex-col gap-4">
           {categories}
         </TabsContent>
         {theme && (
-          <TabsContent value="theme" className="space-y-4">
+          <TabsContent value="theme" className="flex flex-col gap-4">
             {theme}
           </TabsContent>
         )}

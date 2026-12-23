@@ -67,16 +67,18 @@ export default async function OrganizerEventRegistrationsPage({
   }
 
   return (
-    <div className="space-y-6 px-4 sm:px-6 py-6">
-      <ComplimentaryGuestsClient
-        eventId={id}
-        categories={(categories ?? []) as { id: string; name: string }[]}
-      />
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
       <RegistrationsClient
+        eventId={id}
         eventName={event.name}
         registrations={rows}
         stats={stats}
-      />
+      >
+        <ComplimentaryGuestsClient
+          eventId={id}
+          categories={(categories ?? []) as { id: string; name: string }[]}
+        />
+      </RegistrationsClient>
     </div>
   )
 }

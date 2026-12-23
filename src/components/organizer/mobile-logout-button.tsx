@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { clearSavedPages } from '@/lib/bib-cache'
 import { createClient } from '@/lib/supabase/client'
+import { Button } from '@/components/ui/button'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -55,14 +56,9 @@ export function MobileLogoutButton() {
       }}
     >
       <AlertDialogTrigger asChild>
-        <button
-          type="button"
-          className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground transition-colors"
-          aria-label="Log out"
-          title="Log out"
-        >
-          <LogOut className="size-[20px]" />
-        </button>
+        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Log out" title="Log out">
+          <LogOut className="size-5" />
+        </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -72,12 +68,12 @@ export function MobileLogoutButton() {
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && (
-          <p className="text-[12px] text-destructive">{error}</p>
+          <p role="alert" className="text-sm text-destructive">{error}</p>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loggingOut}>Cancel</AlertDialogCancel>
           <AlertDialogAction onClick={handleLogout} disabled={loggingOut}>
-            {loggingOut ? <LoaderCircle className="size-[16px] animate-spin" /> : <LogOut className="size-[16px]" />}
+            {loggingOut ? <LoaderCircle className="animate-spin" /> : <LogOut />}
             Log out
           </AlertDialogAction>
         </AlertDialogFooter>

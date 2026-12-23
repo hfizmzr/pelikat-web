@@ -1,9 +1,14 @@
-import { Calendar, ChevronRight, MapPin, QrCode, Tags, Trophy, Users } from "lucide-react"
+import { CalendarX, QrCode, Tags, Trophy, Users } from "lucide-react"
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import Link from 'next/link'
-import { StatusTag } from '@/components/ui/status-tag'
+import { EmptyState } from '@/components/app/empty-state'
+import { ListRow } from '@/components/app/list-row'
+import { StatTile } from '@/components/app/stat-tile'
+import { MobileHeader, RaceHero } from '@/components/organizer/mobile-parts'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { RACE_CONSOLE_STATUSES, isRaceDay, malaysiaToday } from '@/lib/event-dates'
 
 async function getActiveEventOpsData() {
@@ -105,108 +110,78 @@ export default async function OrganizerMobileConsolePage() {
 
   if (!data) {
     return (
-      <div className="flex flex-col min-h-dvh bg-background">
-        <header className="sticky top-0 z-40 bg-background/95 backdrop-blur-md border-b border-border/60 px-5 pt-safe">
-          <div className="h-14 flex items-center">
-            <span className="text-[16px] font-medium text-foreground">Race console</span>
-          </div>
-        </header>
-        <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-          <p className="text-[15px] text-foreground">No upcoming event</p>
-          <p className="mt-1 text-[13px] text-muted-foreground">Publish an event to see it here on race day</p>
-          <Link
-            href="/organizer/mobile/events"
-            className="mt-5 inline-flex min-h-11 items-center rounded-[10px] bg-primary px-5 text-[14px] font-medium text-primary-foreground"
+      <div className="flex w-full flex-col">
+        <MobileHeader title="Race console" />
+        <div className="px-4 pt-2 pb-8">
+          <EmptyState
+            icon={CalendarX}
+            title="No upcoming event"
+            action={
+              <Button asChild>
+                <Link href="/organizer/mobile/events">View events</Link>
+              </Button>
+            }
           >
-            View events
-          </Link>
+            Publish an event to see it here on race day
+          </EmptyState>
         </div>
       </div>
     )
   }
 
   const { event, totalRegs, checkedIn, paid, pending, checkInRate, catBreakdown } = data
-  const isLive = event.raceDay
 
   return (
-    <div className="flex flex-col w-full bg-background min-h-dvh">
-      <header className="sticky top-0 z-40 bg-background/95 backdrop-blur-md border-b border-border/60 px-5 pt-safe">
-        <div className="h-14 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[16px] font-medium text-foreground">Race console</span>
-              {isLive && <StatusTag tone="success">Live</StatusTag>}
-            </div>
-            <p className="truncate text-[12px] text-muted-foreground">{event.name}</p>
-          </div>
-          <Link
-            href={`/organizer/mobile/scanner?event=${event.id}`}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-transform active:scale-[0.98]"
-          >
-            <QrCode className="size-4" strokeWidth={1.75} />
-            Scan
-          </Link>
-        </div>
-      </header>
+    <div className="flex w-full flex-col">
+      <MobileHeader
+        title="Race console"
+        action={
+          <Button asChild>
+            <Link href={`/organizer/mobile/scanner?event=${event.id}`}>
+              <QrCode />
+              Scan
+            </Link>
+          </Button>
+        }
+      />
 
-      <div className="flex flex-col gap-8 px-5 py-5">
-        <div className="rounded-xl border border-border/60 bg-card p-4">
-          <p className="text-[13px] text-muted-foreground">{isLive ? 'Race day' : 'Upcoming event'}</p>
-          <h1 className="mt-0.5 text-[20px] leading-7 font-medium text-foreground">{event.name}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <Calendar className="size-3.5" strokeWidth={1.75} />
-              {new Date(event.date).toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short' })}
-            </span>
-            {event.location && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="size-3.5" strokeWidth={1.75} />
-                {event.location}
-              </span>
-            )}
-          </p>
-          <div className="mt-4">
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${checkInRate}%` }} />
-            </div>
-            <p className="mt-1.5 text-[12px] tabular-nums text-muted-foreground">
-              {checkedIn} of {totalRegs} checked in · {checkInRate}%
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-col gap-6 px-4 pt-2 pb-8">
+        <RaceHero
+          name={event.name}
+          date={event.date}
+          location={event.location}
+          raceDay={event.raceDay}
+          checkedIn={checkedIn}
+          registered={totalRegs}
+          checkInRate={checkInRate}
+        />
 
         <section aria-labelledby="race-status">
-          <h2 id="race-status" className="mb-3 text-[15px] font-medium text-foreground">Race-day status</h2>
+          <h2 id="race-status" className="mb-3 text-lg leading-snug font-semibold">Race-day status</h2>
           <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: 'Checked in', value: checkedIn, sub: `${checkInRate}% of ${totalRegs} runners` },
-              { label: 'Still to check in', value: totalRegs - checkedIn, sub: 'Awaiting kit collection' },
-              { label: 'Confirmed', value: paid, sub: `${pending} pending payment` },
-              { label: 'Registered', value: totalRegs, sub: `${catBreakdown.length} ${catBreakdown.length === 1 ? 'category' : 'categories'}` },
-            ].map((kpi) => (
-              <div key={kpi.label} className="rounded-xl border border-border/60 bg-card p-4">
-                <p className="text-[13px] text-muted-foreground">{kpi.label}</p>
-                <p className="mt-2 text-[28px] leading-none font-medium tabular-nums text-foreground">{kpi.value.toLocaleString()}</p>
-                <p className="mt-2 text-[12px] text-muted-foreground">{kpi.sub}</p>
-              </div>
-            ))}
+            <StatTile label="Checked in" value={checkedIn.toLocaleString()} hint={`${checkInRate}% of ${totalRegs} runners`} />
+            <StatTile label="Still to check in" value={(totalRegs - checkedIn).toLocaleString()} hint="Awaiting kit collection" />
+            <StatTile label="Confirmed" value={paid.toLocaleString()} hint={`${pending} pending payment`} />
+            <StatTile
+              label="Registered"
+              value={totalRegs.toLocaleString()}
+              hint={`${catBreakdown.length} ${catBreakdown.length === 1 ? 'category' : 'categories'}`}
+            />
           </div>
         </section>
 
         {catBreakdown.length > 0 && (
           <section aria-labelledby="race-categories">
-            <h2 id="race-categories" className="mb-3 text-[15px] font-medium text-foreground">Categories</h2>
-            <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60 bg-card">
+            <h2 id="race-categories" className="mb-3 text-lg leading-snug font-semibold">Categories</h2>
+            <ul className="divide-y divide-border rounded-3xl bg-card px-5 py-1">
               {catBreakdown.map((cat) => (
-                <li key={cat.id} className="p-4">
+                <li key={cat.id} className="py-4">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="truncate text-[14px] text-foreground">{cat.name}</span>
-                    <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted-foreground">{cat.fillPct}%</span>
+                    <span className="min-w-0 font-medium wrap-break-word">{cat.name}</span>
+                    <span className="shrink-0 text-sm font-medium tabular-nums">{cat.fillPct}%</span>
                   </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-primary" style={{ width: `${cat.fillPct}%` }} />
-                  </div>
-                  <p className="mt-1.5 text-[12px] tabular-nums text-muted-foreground">
+                  <Progress value={Math.min(cat.fillPct, 100)} aria-label={`Places taken in ${cat.name}`} className="mt-2" />
+                  <p className="mt-1.5 text-[13px] tabular-nums text-muted-foreground">
                     {cat.registered} registered · {cat.checkedIn} checked in
                   </p>
                 </li>
@@ -215,23 +190,11 @@ export default async function OrganizerMobileConsolePage() {
           </section>
         )}
 
-        <nav aria-label="Event tools" className="overflow-hidden rounded-xl border border-border/60 bg-card">
-          {[
-            { href: `/organizer/events/${event.id}/checkin`, icon: QrCode, label: 'Check-in' },
-            { href: `/organizer/events/${event.id}/registrations`, icon: Users, label: 'Registrations' },
-            { href: `/organizer/events/${event.id}/leaderboard`, icon: Trophy, label: 'Leaderboard' },
-            { href: `/organizer/events/${event.id}/categories`, icon: Tags, label: 'Race categories' },
-          ].map((link, i) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={`flex min-h-12 items-center gap-3 px-4 text-[14px] text-foreground transition-colors hover:bg-muted/60 ${i > 0 ? 'border-t border-border/60' : ''}`}
-            >
-              <link.icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} />
-              <span className="flex-1">{link.label}</span>
-              <ChevronRight className="size-4 text-muted-foreground" strokeWidth={1.75} />
-            </Link>
-          ))}
+        <nav aria-label="Event tools" className="flex flex-col rounded-3xl bg-card p-2">
+          <ListRow href={`/organizer/events/${event.id}/checkin`} icon={QrCode} title="Check-in" />
+          <ListRow href={`/organizer/events/${event.id}/registrations`} icon={Users} title="Registrations" />
+          <ListRow href={`/organizer/events/${event.id}/leaderboard`} icon={Trophy} title="Leaderboard" />
+          <ListRow href={`/organizer/events/${event.id}/categories`} icon={Tags} title="Race categories" />
         </nav>
       </div>
     </div>

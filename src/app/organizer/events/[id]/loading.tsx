@@ -2,46 +2,18 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 export default function OrganizerEventDetailLoading() {
   return (
-    <div className="space-y-6 px-4 sm:px-6 py-6">
-      <div className="flex items-center gap-4">
-        <Skeleton className="h-9 w-9 rounded-md" />
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-64" />
-          <Skeleton className="h-4 w-48" />
-        </div>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <Skeleton className="h-16 w-72 max-w-full rounded-2xl" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-[88px] rounded-xl" />
+        ))}
       </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-4">
-          <div className="rounded-lg border p-6 space-y-4">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-4 w-48" />
-            <Skeleton className="h-[300px] w-full rounded-md" />
-          </div>
-          <div className="rounded-lg border p-6 space-y-4">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-4 w-48" />
-            <div className="space-y-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="space-y-4">
-          <div className="rounded-lg border p-6 space-y-4">
-            <Skeleton className="h-5 w-32" />
-            <div className="space-y-3">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full" />
-              ))}
-            </div>
-          </div>
-          <div className="rounded-lg border p-6 space-y-4">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-24 w-full rounded-md" />
-          </div>
-        </div>
+      <Skeleton className="h-12 w-full max-w-[420px] rounded-full" />
+      <Skeleton className="h-32 rounded-3xl" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-80 rounded-3xl" />
+        <Skeleton className="h-80 rounded-3xl" />
       </div>
     </div>
   )

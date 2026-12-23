@@ -4,6 +4,8 @@ import { isConfirmedStatus } from '@/lib/registration-status'
 import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
 import { ExportCsvButton } from '@/components/organizer/export-csv-button'
 import { RunnerDirectoryTable, type Pill, type RunnerDirectoryRow } from '@/components/organizer/runner-directory-table'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
@@ -118,34 +120,25 @@ export default async function OrganizerRunnersPage({
   })
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-8">
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
-            <h1 className="text-[28px] leading-9 font-medium text-foreground">Runners</h1>
-            <p className="mt-1 text-[14px] text-muted-foreground">Registrations and bib numbers across your events</p>
-          </div>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader
+        title="Runners"
+        description="Registrations and bib numbers across your events"
+        actions={
           <ExportCsvButton filename={`runners-${new Date().toISOString().slice(0, 10)}.csv`} headers={EXPORT_HEADERS} rows={exportRows}>
             Export CSV
           </ExportCsvButton>
-        </div>
+        }
+      />
 
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {[
-            { label: 'Runners', value: total },
-            { label: 'Confirmed', value: paid },
-            { label: 'Pending payment', value: pending },
-            { label: 'Bibs assigned', value: withBib },
-          ].map(s => (
-            <div key={s.label} className="rounded-xl border border-border bg-card p-5">
-              <p className="text-[13px] text-muted-foreground">{s.label}</p>
-              <p className="mt-2 text-[28px] leading-none font-medium tabular-nums text-foreground">{s.value.toLocaleString()}</p>
-            </div>
-          ))}
-        </div>
-
-        <RunnerDirectoryTable rows={rows} initialPill={initialPill} upcomingOnly={!!initialPill} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Runners" value={total.toLocaleString()} />
+        <StatTile label="Confirmed" value={paid.toLocaleString()} />
+        <StatTile label="Pending payment" value={pending.toLocaleString()} />
+        <StatTile label="Bibs assigned" value={withBib.toLocaleString()} />
       </div>
+
+      <RunnerDirectoryTable rows={rows} initialPill={initialPill} upcomingOnly={!!initialPill} />
     </div>
   )
 }

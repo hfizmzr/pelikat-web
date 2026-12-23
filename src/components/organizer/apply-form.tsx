@@ -86,12 +86,12 @@ export default function ApplyForm() {
 
   if (submitted) {
     return (
-      <div className="min-h-[calc(100dvh-3.5rem)] flex items-center justify-center">
-        <Card className="max-w-md mx-auto border-border">
-          <CardContent className="pt-6 text-center space-y-4">
-            <div className="flex justify-center">
-              <CheckCircle className="size-16 text-success" />
-            </div>
+      <div className="flex min-h-[calc(100dvh-3.5rem)] items-center justify-center p-4">
+        <Card className="w-full max-w-md">
+          <CardContent className="flex flex-col items-center gap-4 text-center">
+            <span className="flex size-16 items-center justify-center rounded-3xl bg-success/12 text-success">
+              <CheckCircle aria-hidden="true" className="size-8" />
+            </span>
             <CardTitle className="text-2xl">Application submitted</CardTitle>
             <CardDescription className="text-base">
               Thank you for your interest! Our team will review your application
@@ -101,7 +101,7 @@ export default function ApplyForm() {
             <Button
               variant="outline"
               onClick={() => router.push("/")}
-              className="mt-4"
+              className="mt-2"
             >
               Back to home
             </Button>
@@ -112,10 +112,10 @@ export default function ApplyForm() {
   }
 
   return (
-    <div className="min-h-[calc(100dvh-3.5rem)] py-12 sm:py-16">
+    <div className="min-h-[calc(100dvh-3.5rem)] py-8 sm:py-12">
       <div className="mx-auto max-w-lg px-4 sm:px-6">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-medium tracking-tight text-foreground">
+        <div className="mb-6 text-center">
+          <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-balance">
             Apply to become an organizer
           </h1>
           <p className="mt-2 text-muted-foreground">
@@ -123,10 +123,10 @@ export default function ApplyForm() {
           </p>
         </div>
 
-        <Card className="border-border">
-          <CardContent className="pt-6">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
+        <Card>
+          <CardContent className="max-sm:px-5">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="name">Organizer name</Label>
                 <Input
                   id="name"
@@ -137,7 +137,7 @@ export default function ApplyForm() {
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="email">Contact email</Label>
                 <Input
                   id="email"
@@ -147,12 +147,12 @@ export default function ApplyForm() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                 />
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[13px] text-muted-foreground">
                   Used for login and notifications
                 </p>
               </div>
 
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="event-name">Event name</Label>
                 <Input
                   id="event-name"
@@ -162,7 +162,7 @@ export default function ApplyForm() {
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="event-description">Event description</Label>
                 <Textarea
                   id="event-description"
@@ -173,15 +173,15 @@ export default function ApplyForm() {
                 />
               </div>
 
-              <div className="border-t border-border pt-4 space-y-4">
+              <div className="flex flex-col gap-5 rounded-2xl bg-muted p-4 sm:p-5">
                 <div>
-                  <h2 className="text-sm font-medium text-foreground">Payout bank details</h2>
-                  <p className="text-xs text-muted-foreground">
+                  <h2 className="text-base font-semibold">Payout bank details</h2>
+                  <p className="text-[13px] text-muted-foreground">
                     Used for post-close net settlements. Account number is AES-256-GCM encrypted at rest.
                   </p>
                 </div>
 
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   <Label htmlFor="bank-name">Bank name</Label>
                   <Select value={bankChoice} onValueChange={setBankChoice}>
                     <SelectTrigger id="bank-name" className="w-full">
@@ -198,7 +198,7 @@ export default function ApplyForm() {
                 </div>
 
                 {bankChoice === "Other" && (
-                  <div className="space-y-2">
+                  <div className="flex flex-col gap-2">
                     <Label htmlFor="custom-bank-name">Specify bank name</Label>
                     <Input
                       id="custom-bank-name"
@@ -210,7 +210,7 @@ export default function ApplyForm() {
                   </div>
                 )}
 
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   <Label htmlFor="bank-account-holder">Account holder name</Label>
                   <Input
                     id="bank-account-holder"
@@ -221,7 +221,7 @@ export default function ApplyForm() {
                   />
                 </div>
 
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   <Label htmlFor="bank-account-number">Bank account number</Label>
                   <Input
                     id="bank-account-number"
@@ -234,21 +234,21 @@ export default function ApplyForm() {
                 </div>
               </div>
 
-              <div className="border-t border-border pt-4 space-y-2">
-                <div className="flex items-start gap-2.5">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-start gap-3">
                   <input
                     id="organizer-terms"
                     type="checkbox"
                     checked={termsAccepted}
                     onChange={(e) => setTermsAccepted(e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-border accent-primary"
+                    className="mt-0.5 size-5 shrink-0 accent-primary"
                   />
-                  <label htmlFor="organizer-terms" className="text-xs leading-relaxed text-muted-foreground">
+                  <label htmlFor="organizer-terms" className="text-sm leading-relaxed text-muted-foreground">
                     I agree to the{" "}
                     <button
                       type="button"
                       onClick={() => setTermsOpen(true)}
-                      className="text-primary underline underline-offset-2 hover:opacity-80 font-medium"
+                      className="cursor-pointer rounded-sm font-medium text-primary underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
                       Organizer Terms &amp; Conditions
                     </button>{" "}
@@ -258,15 +258,16 @@ export default function ApplyForm() {
               </div>
 
               {error && (
-                <p className="text-sm text-destructive">{error}</p>
+                <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>
               )}
 
               <Button
                 type="submit"
                 disabled={submitting || !termsAccepted}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                size="lg"
+                className="w-full"
               >
-                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {submitting && <Loader2 className="animate-spin" />}
                 Submit application
               </Button>
             </form>
@@ -285,9 +286,9 @@ export default function ApplyForm() {
               Version {ORGANIZER_TERMS_VERSION} — Please review before submitting your application.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 text-sm">
+          <div className="flex flex-col gap-4 text-sm">
             {ORGANIZER_TERMS_CLAUSES.map((clause, idx) => (
-              <div key={clause.title} className="space-y-1">
+              <div key={clause.title} className="flex flex-col gap-1">
                 <p className="font-medium text-foreground">
                   {idx + 1}. {clause.title}
                 </p>

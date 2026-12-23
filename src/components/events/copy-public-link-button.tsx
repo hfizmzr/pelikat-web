@@ -42,7 +42,7 @@ export function CopyPublicEventLink({ url }: { url: string }) {
     // visible text swaps to "Link Copied" — the polite live region announces
     // the change instead (CodeRabbit uncommitted review).
     <Button variant="outline" onClick={handleCopy} aria-live="polite">
-      <Link2 className="mr-2 h-4 w-4" />
+      <Link2 className="size-4" />
       {copied ? 'Link copied' : 'Copy public event link'}
     </Button>
   )

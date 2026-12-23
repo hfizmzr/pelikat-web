@@ -1,4 +1,8 @@
 import { LoaderCircle, TrendingUp } from "lucide-react"
+import { EmptyState } from '@/components/app/empty-state'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { Card } from '@/components/ui/card'
 import { Suspense } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import OrganizerAnalyticsCharts, { type AnalyticsData } from '@/components/organizer/analytics-charts'
@@ -12,6 +16,8 @@ export const metadata: Metadata = {
 
 const AGE_GROUP_ORDER = ['<20', '20-29', '30-39', '40-49', '50+', 'Unknown'] as const
 
+const PAGE = 'mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6'
+
 export default async function OrganizerAnalyticsPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -19,10 +25,11 @@ export default async function OrganizerAnalyticsPage() {
 
   if (!organizerId) {
     return (
-      <div className="p-8 flex flex-col items-center justify-center min-h-[60vh] text-muted-foreground">
-        <TrendingUp className="size-[64px] mb-4" />
-        <h2 className="text-[18px] font-medium text-foreground mb-2">No organizer profile</h2>
-        <p className="text-[14px]">No analytics data available without an organizer account.</p>
+      <div className={PAGE}>
+        <PageHeader title="Analytics" />
+        <EmptyState icon={TrendingUp} title="No organizer profile">
+          No analytics data available without an organizer account.
+        </EmptyState>
       </div>
     )
   }
@@ -131,43 +138,26 @@ export default async function OrganizerAnalyticsPage() {
     totalRevenue,
   }
 
-  const kpis = [
-    { label: 'Events', value: totalEvents, suffix: '' },
-    { label: 'Runners', value: totalRegistrations, suffix: '' },
-    { label: 'Gross revenue', value: `RM ${totalRevenue.toLocaleString('en-MY', { maximumFractionDigits: 0 })}`, suffix: '' },
-    { label: 'Check-in rate', value: checkInRate, suffix: '%' },
-  ]
-
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-8">
-      <div className="flex flex-col gap-6">
-        <div>
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">Analytics</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">Registrations, revenue and runner demographics across your events</p>
-        </div>
+    <div className={PAGE}>
+      <PageHeader title="Analytics" description="Registrations, revenue and runner demographics across your events" />
 
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {kpis.map(k => (
-            <div key={k.label} className="rounded-xl border border-border bg-card p-5">
-              <p className="text-[13px] text-muted-foreground">{k.label}</p>
-              <p className="mt-2 text-[28px] leading-none font-medium tabular-nums text-foreground">
-                {typeof k.value === 'number' ? k.value.toLocaleString() : k.value}{k.suffix}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {/* Charts */}
-        <Suspense
-          fallback={
-            <div className="bg-card rounded-xl border border-border p-12 flex items-center justify-center">
-              <LoaderCircle className="size-6 text-muted-foreground animate-spin" />
-            </div>
-          }
-        >
-          <OrganizerAnalyticsCharts data={analyticsData} />
-        </Suspense>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Events" value={totalEvents.toLocaleString()} />
+        <StatTile label="Runners" value={totalRegistrations.toLocaleString()} />
+        <StatTile compact label="Gross revenue" value={`RM ${totalRevenue.toLocaleString('en-MY', { maximumFractionDigits: 0 })}`} />
+        <StatTile label="Check-in rate" value={`${checkInRate}%`} />
       </div>
+
+      <Suspense
+        fallback={
+          <Card className="items-center justify-center py-12">
+            <LoaderCircle aria-label="Loading" className="size-6 animate-spin text-muted-foreground" />
+          </Card>
+        }
+      >
+        <OrganizerAnalyticsCharts data={analyticsData} />
+      </Suspense>
     </div>
   )
 }
