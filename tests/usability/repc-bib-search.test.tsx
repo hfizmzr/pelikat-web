@@ -79,7 +79,8 @@ describe('desktop scanner: BIB search', () => {
       expect(status).toHaveTextContent('No runner with BIB Z9')
       expect(follows(screen.getByRole('button', { name: 'Scan runner QR' }), status)).toBe(true)
       expect(follows(status, screen.getByLabelText('BIB number'))).toBe(true)
-      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+      // The scroll runs in an effect, which can come just after the message shows up.
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }))
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
