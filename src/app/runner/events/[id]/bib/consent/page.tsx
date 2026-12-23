@@ -1,9 +1,12 @@
 'use client'
 
-import { ArrowLeft, Check, CheckCheck, CircleAlert, CircleCheck, Clock, Copy, Info, LoaderCircle, Share2, X } from "lucide-react"
+import { Check, CheckCheck, CircleAlert, Clock, Copy, LoaderCircle, Share2, X } from "lucide-react"
 import { use, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import Link from 'next/link'
+import { TopBar } from '@/components/app/top-bar'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { StatusTag } from '@/components/ui/status-tag'
 import { generateConsentCode } from '@/components/events/actions'
 
 type ConsentCode = {
@@ -120,10 +123,16 @@ export default function BibConsentPage({
     }
   }
 
+  const topBar = <TopBar href={`/runner/events/${id}/bib`} title="Proxy collection" backLabel="Back to your bib" />
+
   if (loading) {
     return (
-      <div className="flex flex-col w-full min-h-full bg-background items-center justify-center">
-        <LoaderCircle className="size-[32px] text-muted-foreground animate-spin" />
+      <div className="flex w-full flex-col">
+        {topBar}
+        <div role="status" className="flex justify-center py-24">
+          <LoaderCircle aria-hidden="true" className="size-8 animate-spin text-muted-foreground" />
+          <span className="sr-only">Loading</span>
+        </div>
       </div>
     )
   }
@@ -131,163 +140,100 @@ export default function BibConsentPage({
   const consentStatus = getConsentStatus(consentCode)
   const canUseCurrentCode = consentStatus === 'active'
 
-  return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-        <div className="flex items-center h-14 px-4 pt-safe">
-          <Link href={`/runner/events/${id}/bib`} className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2">
-            <ArrowLeft className="size-[24px]" />
-          </Link>
-          <div className="flex-1 flex flex-col items-center mr-8 truncate">
-            <h1 className="text-[16px] font-medium text-foreground leading-tight">
-              Proxy collection
-            </h1>
-          </div>
-        </div>
-      </header>
+  const generateButton = (label: string) => (
+    <Button size="lg" onClick={handleGenerate} disabled={generating} className="w-full">
+      {generating ? (
+        <>
+          <LoaderCircle aria-hidden="true" className="animate-spin" />
+          Generating...
+        </>
+      ) : (
+        label
+      )}
+    </Button>
+  )
 
-      <div className="flex flex-col px-5 py-6 gap-6 max-w-sm w-full mx-auto">
-        <div className="flex flex-col text-center">
-          <h2 className="text-[20px] font-medium text-foreground mb-1">Generate code</h2>
-          <p className="text-[13px] text-muted-foreground leading-relaxed">
-            Share this code with the person collecting your race pack on your behalf. Valid for 24 hours.
-          </p>
-        </div>
+  return (
+    <div className="flex w-full flex-col">
+      {topBar}
+
+      <div className="flex w-full flex-col gap-4 px-5 pt-1 pb-6">
+        <p className="text-[15px] text-pretty text-muted-foreground">
+          Share this code with the person collecting your race pack on your behalf. Valid for 24 hours.
+        </p>
 
         {error && (
-          <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-            <CircleAlert className="size-[16px]" />
+          <p role="alert" className="flex items-center gap-2.5 rounded-xl bg-destructive/10 p-4 text-sm text-destructive">
+            <CircleAlert aria-hidden="true" className="size-5 shrink-0" />
             {error}
-          </div>
+          </p>
         )}
 
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden flex flex-col p-5 gap-4">
-          
+        <Card className="gap-5 p-5">
           {consentCode ? (
-            <div className="flex flex-col gap-4">
-              <div
-                className={`rounded-2xl p-6 flex flex-col items-center text-center border relative overflow-hidden ${
-                  canUseCurrentCode
-                    ? 'border-success/30 bg-success/5'
-                    : 'bg-muted border-border/60'
-                }`}
-              >
-                
-                <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium mb-4 ${
-                  canUseCurrentCode 
-                    ? 'bg-success/10 text-success border border-success/20'
-                    : consentStatus === 'used'
-                      ? 'bg-primary/10 text-primary border border-primary/20'
-                      : 'bg-destructive/10 text-destructive border border-destructive/30 dark:border-destructive/20'
-                }`}>
-                  {canUseCurrentCode ? (
-                    <CircleCheck className="size-[14px]" />
-                  ) : consentStatus === 'used' ? (
-                    <CheckCheck className="size-[14px]" />
-                  ) : (
-                    <X className="size-[14px]" />
-                  )}
-                  {consentStatus === 'active' ? 'Active' : consentStatus === 'used' ? 'Used' : 'Expired'}
-                </div>
-                
-                <p className="text-[12px] text-muted-foreground mb-1">Your consent code</p>
-                <p className={`text-[42px] font-mono font-medium leading-none mb-3 ${canUseCurrentCode ? 'text-foreground' : 'text-muted-foreground'}`}>
+            <>
+              <div className="flex flex-col items-center rounded-2xl bg-muted px-4 py-6 text-center">
+                {consentStatus === 'active' ? (
+                  <StatusTag tone="success">Active</StatusTag>
+                ) : consentStatus === 'used' ? (
+                  <StatusTag tone="primary" icon={CheckCheck}>Used</StatusTag>
+                ) : (
+                  <StatusTag tone="destructive" icon={X}>Expired</StatusTag>
+                )}
+                <p className="mt-4 text-sm text-muted-foreground">Your consent code</p>
+                <p className={`mt-1 font-mono text-[44px] leading-none font-bold tracking-wider select-text ${canUseCurrentCode ? 'text-foreground' : 'text-muted-foreground'}`}>
                   {consentCode.code}
                 </p>
-                
                 {consentCode.expires_at && (
-                  <p className="text-[11px] text-muted-foreground flex items-center justify-center gap-1">
-                    <Clock className="size-[14px]" />
-                    Expires: {new Date(consentCode.expires_at).toLocaleString('en-MY', { 
-                      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' 
+                  <p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <Clock aria-hidden="true" className="size-4" />
+                    Expires: {new Date(consentCode.expires_at).toLocaleString('en-MY', {
+                      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
                     })}
                   </p>
                 )}
               </div>
 
-              <div className="flex flex-col gap-2">
-                <div className="flex gap-2">
-                  <button 
-                    onClick={handleCopy} 
-                    disabled={!canUseCurrentCode}
-                    className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-                  >
-                    {copied ? (
-                      <Check className="size-[18px]" />
-                    ) : (
-                      <Copy className="size-[18px]" />
-                    )}
-                    {copied ? 'Copied' : 'Copy'}
-                  </button>
-                  <button 
-                    onClick={handleShare} 
-                    disabled={!canUseCurrentCode}
-                    className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-                  >
-                    <Share2 className="size-[18px]" />
-                    Share
-                  </button>
-                </div>
-                <button 
-                  onClick={handleGenerate} 
-                  disabled={generating}
-                  className="w-full py-3.5 mt-2 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-                >
-                  {generating ? (
-                    <>
-                      <LoaderCircle className="animate-spin size-[18px]" />
-                      Generating...
-                    </>
-                  ) : (
-                    'Generate new code'
-                  )}
-                </button>
-              </div>
-              
-              <div className="mt-2 p-4 bg-muted rounded-xl flex items-start gap-3 border border-border/40">
-                <Info className="size-[20px] text-primary shrink-0" />
-                <p className="text-[12px] text-muted-foreground leading-relaxed">
-                  {canUseCurrentCode
-                    ? 'Give this active code to your proxy collector. They must show their own QR pass at the collection point.'
-                    : 'This code is no longer valid. Please generate a new code if someone still needs to collect your pack.'}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-5">
-              <div className="bg-muted p-4 rounded-xl border border-border/60 flex flex-col gap-3">
-                <div className="flex justify-between items-center text-[13px]">
-                  <span className="text-muted-foreground">Event</span>
-                  <span className="text-foreground font-medium max-w-[150px] truncate">{registration?.events?.name}</span>
-                </div>
-                <div className="flex justify-between items-center text-[13px]">
-                  <span className="text-muted-foreground">BIB</span>
-                  <span className="font-mono text-foreground font-medium">{registration?.bib_number}</span>
-                </div>
-                <div className="flex justify-between items-center text-[13px]">
-                  <span className="text-muted-foreground">Category</span>
-                  <span className="text-foreground font-medium">{registration?.race_categories?.name}</span>
-                </div>
-              </div>
+              <p className="text-[15px] text-pretty text-muted-foreground">
+                {canUseCurrentCode
+                  ? 'Give this active code to your proxy collector. They must show their own QR pass at the collection point.'
+                  : 'This code is no longer valid. Please generate a new code if someone still needs to collect your pack.'}
+              </p>
 
-              <button 
-                onClick={handleGenerate} 
-                disabled={generating}
-                className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-              >
-                {generating ? (
-                  <>
-                    <LoaderCircle className="animate-spin size-[18px]" />
-                    Generating...
-                  </>
-                ) : (
-                  'Generate code'
-                )}
-              </button>
-            </div>
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="secondary" size="lg" onClick={handleCopy} disabled={!canUseCurrentCode}>
+                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                    {copied ? 'Copied' : 'Copy'}
+                  </Button>
+                  <Button variant="secondary" size="lg" onClick={handleShare} disabled={!canUseCurrentCode}>
+                    <Share2 aria-hidden="true" />
+                    Share
+                  </Button>
+                </div>
+                {generateButton('Generate new code')}
+              </div>
+            </>
+          ) : (
+            <>
+              <dl className="flex flex-col gap-2.5 text-[15px]">
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">Event</dt>
+                  <dd className="min-w-0 text-right font-semibold wrap-break-word">{registration?.events?.name}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">BIB</dt>
+                  <dd className="font-mono font-semibold">{registration?.bib_number}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">Category</dt>
+                  <dd className="text-right font-semibold">{registration?.race_categories?.name}</dd>
+                </div>
+              </dl>
+              {generateButton('Generate code')}
+            </>
           )}
-        </section>
+        </Card>
       </div>
     </div>
   )
