@@ -5,6 +5,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { prerender } from 'react-dom/static'
 
 const h = vi.hoisted(() => ({
+  pathname: '/organizer',
   tables: {} as Record<string, unknown>,
   singleTables: {} as Record<string, unknown>,
   rpcMock: vi.fn(),
@@ -15,7 +16,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
-  usePathname: () => '/organizer',
+  usePathname: () => h.pathname,
 }))
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -107,6 +108,7 @@ async function toHtml(node: React.ReactElement): Promise<string> {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  h.pathname = '/organizer'
   h.tables = {}
   h.singleTables = {}
   h.analyticsChartsProps = null
@@ -267,12 +269,7 @@ describe('#38 Organizer sidebar org-name loading state', () => {
     h.clientGetUser.mockResolvedValue({
       data: { user: { id: 'u-1', app_metadata: { organizer_id: 'org-1' } } },
     })
-    h.clientMaybeSingle.mockImplementation((table: string) => {
-      if (table === 'runner_profiles') {
-        return Promise.resolve({ data: { full_name: 'Aina' } })
-      }
-      return orgPromise
-    })
+    h.clientMaybeSingle.mockImplementation(() => orgPromise)
 
     render(<OrganizerSidebar />)
 
@@ -297,6 +294,29 @@ describe('#38 Organizer sidebar org-name loading state', () => {
     await waitFor(() => {
       expect(screen.getByText('My organization')).toBeInTheDocument()
     })
+  })
+})
+
+describe('Organizer sidebar user name', () => {
+  it('shows the name on the account: organizers have no runner profile', async () => {
+    h.clientGetUser.mockResolvedValue({
+      data: { user: { id: 'u-1', email: 'aina@example.com', app_metadata: {}, user_metadata: { full_name: 'Aina Rahman' } } },
+    })
+    h.clientMaybeSingle.mockResolvedValue({ data: null })
+    render(<OrganizerSidebar />)
+    expect(await screen.findByText('Aina Rahman')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/organizer', 'Overview'],
+    ['/organizer/events/e1', 'Events'],
+    ['/organizer/events/e1/checkin', 'Kit collection'],
+    ['/organizer/events/e1/repc', 'Kit collection'],
+  ])('marks one current page on %s', (path, title) => {
+    h.pathname = path
+    h.clientGetUser.mockResolvedValue({ data: { user: null } })
+    render(<OrganizerSidebar />)
+    expect(screen.getAllByRole('link').filter((a) => a.getAttribute('aria-current')).map((a) => a.textContent)).toEqual([title])
   })
 })
 

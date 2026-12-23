@@ -16,7 +16,7 @@ export function MerchHandoverNote({ merch, className }: { merch: MerchHandover; 
   if (merch.collected.length === 0 && merch.notPacked.length === 0) return null
 
   return (
-    <div className={className ?? 'mt-2 flex items-start gap-2 rounded-md border border-current/20 px-2 py-1.5 text-sm'}>
+    <div className={className ?? 'mt-2 flex items-start gap-2 rounded-xl border border-current/30 px-3 py-2 text-[15px]'}>
       <ShoppingBag className="mt-0.5 h-4 w-4 shrink-0" />
       <div>
         {merch.collected.length > 0 && (
@@ -25,7 +25,7 @@ export function MerchHandoverNote({ merch, className }: { merch: MerchHandover; 
           </p>
         )}
         {merch.notPacked.length > 0 && (
-          <p className="text-warning">
+          <p>
             <span className="font-medium">Paid, not packed yet:</span> {formatOrders(merch.notPacked)}
           </p>
         )}

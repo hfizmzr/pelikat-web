@@ -12,6 +12,7 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  disabled = false,
   className,
 }: {
   /** Read out by screen readers; not shown. */
@@ -20,6 +21,7 @@ export function SegmentedControl<T extends string>({
   /** undefined = nothing selected yet. */
   value: T | undefined
   onChange: (value: T) => void
+  disabled?: boolean
   className?: string
 }) {
   const name = useId()
@@ -28,13 +30,14 @@ export function SegmentedControl<T extends string>({
       {options.map(({ value: option, label: text, icon: Icon }) => (
         <label
           key={option}
-          className="relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground has-checked:bg-secondary has-checked:text-secondary-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 forced-colors:has-checked:outline-2"
+          className="relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground has-checked:bg-secondary has-checked:text-secondary-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-60 forced-colors:has-checked:outline-2"
         >
           <input
             type="radio"
             name={name}
             value={option}
             checked={value === option}
+            disabled={disabled}
             onChange={() => onChange(option)}
             className="sr-only"
           />

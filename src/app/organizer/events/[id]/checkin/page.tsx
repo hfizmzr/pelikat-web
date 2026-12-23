@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { PageHeader } from '@/components/app/page-header'
 import { OrganizerCheckin } from '@/components/repc/organizer-checkin'
 import { ScannerLinksDialog } from '@/components/repc/scanner-links-dialog'
-import { ShirtStock } from '@/components/repc/shirt-stock'
-import { MERCH_SIZE_PRESETS } from '@/lib/merch'
+import { getCheckinCounts } from '@/lib/checkin-counts'
+import { formatDay } from '@/lib/event-dates'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = {
@@ -11,45 +12,31 @@ export const metadata: Metadata = {
   description: 'Scan runners in and hand over race kits',
 }
 
-const sizeRank = (size: string) => {
-  const index = (MERCH_SIZE_PRESETS as readonly string[]).indexOf(size)
-  return index === -1 ? MERCH_SIZE_PRESETS.length : index
-}
-
 export default async function OrganizerCheckinPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id: eventId }, supabase] = await Promise.all([params, createClient()])
 
-  const [{ data: event, error }, { data: inventory }] = await Promise.all([
+  const [{ data: event, error }, counts] = await Promise.all([
     supabase.from('events').select('name, event_date').eq('id', eventId).maybeSingle(),
-    supabase.from('event_shirt_inventory').select('size, initial_qty, claimed_qty').eq('event_id', eventId),
+    getCheckinCounts(supabase, eventId),
   ])
   // Only a missing event is a 404 (22P02: the id is not a uuid). After a failed
-  // read the scanner still works, so never take it away on race day: this also
-  // runs again after every check-in.
+  // read the scanner still works, so never take it away on race day.
   if (error) console.error('check-in page event lookup error:', { message: error.message, eventId })
   if (!event && (!error || error.code === '22P02')) notFound()
 
-  const stock = (inventory ?? [])
-    .map((row) => ({ size: row.size as string, remaining: (row.initial_qty ?? 0) - (row.claimed_qty ?? 0) }))
-    .sort((a, b) => sizeRank(a.size) - sizeRank(b.size))
-
   return (
-    <div className="space-y-6 px-4 sm:px-6 py-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h1 className="text-3xl font-medium tracking-tight">Check-in dashboard</h1>
-          <p className="text-muted-foreground">
-            {event
-              ? `${event.name} · ${new Date(event.event_date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}`
-              : 'Could not load the event details. You can still check runners in.'}
-          </p>
-        </div>
-        <ScannerLinksDialog eventId={eventId} eventName={event?.name} />
-      </div>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader
+        title="Check-in"
+        description={
+          event
+            ? `${event.name} · ${formatDay(event.event_date, { day: 'numeric', month: 'short', year: 'numeric' })}`
+            : 'Could not load the event details. You can still check runners in.'
+        }
+        actions={<ScannerLinksDialog eventId={eventId} eventName={event?.name} />}
+      />
 
-      <ShirtStock stock={stock} />
-
-      <OrganizerCheckin eventId={eventId} />
+      <OrganizerCheckin eventId={eventId} initialCounts={counts} />
     </div>
   )
 }

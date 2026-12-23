@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Clock, Link2Off } from 'lucide-react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { PageHeader } from '@/components/app/page-header'
+import { BrandMark } from '@/components/brand-mark'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { REPC_SCANNER_TOKEN_HEADER, type RepcLinkStatus } from '@/lib/repc'
@@ -105,7 +107,7 @@ export function ScannerLinkClient({ token }: { token: string }) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
         <Link2Off className="h-10 w-10 text-muted-foreground" />
-        <h1 className="text-xl font-medium">{LOCKED_TITLE[state.status]}</h1>
+        <h1 className="text-2xl font-semibold text-balance">{LOCKED_TITLE[state.status]}</h1>
         <p className="text-muted-foreground">{state.message}</p>
       </main>
     )
@@ -115,42 +117,42 @@ export function ScannerLinkClient({ token }: { token: string }) {
   const left = timeLeft(info.expires_at, now)
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6">
-      <Card className="border-border">
-        <CardHeader>
-          <CardTitle className="text-2xl">
-            <h1>{info.event.name}</h1>
-          </CardTitle>
-          <CardDescription>
-            REPC scanner · {info.label}
-            {info.event.date
-              ? ` · ${new Date(info.event.date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}`
-              : ''}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Clock className="h-4 w-4" />
+    <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-5">
+      <BrandMark />
+      <PageHeader
+        title={info.event.name}
+        description={`REPC scanner · ${info.label}${
+          info.event.date
+            ? ` · ${new Date(info.event.date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}`
+            : ''
+        }`}
+        actions={
+          <p className="flex items-center gap-2 text-[14px] text-muted-foreground">
+            <Clock className="size-4" aria-hidden="true" />
             {left === 'expired' ? 'This link has expired.' : `Link expires in ${left}`}
           </p>
-          <div className="max-w-sm space-y-2">
-            <Label htmlFor={staffId}>Your name (shown in the organizer&apos;s log)</Label>
-            <Input
-              id={staffId}
-              value={staffName}
-              maxLength={60}
-              placeholder="Optional"
-              onChange={(e) => {
-                setStaffName(e.target.value)
-                window.sessionStorage.setItem(STAFF_NAME_KEY, e.target.value)
-              }}
-            />
-          </div>
-          <ShirtStock stock={info.shirt_stock} />
-        </CardContent>
+        }
+      />
+
+      <Card className="flex-row flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+        <Label htmlFor={staffId}>Your name (shown in the organizer&apos;s log)</Label>
+        <Input
+          id={staffId}
+          value={staffName}
+          maxLength={60}
+          placeholder="Optional"
+          autoComplete="name"
+          onChange={(e) => {
+            setStaffName(e.target.value)
+            window.sessionStorage.setItem(STAFF_NAME_KEY, e.target.value)
+          }}
+          className="h-12 grow basis-56 sm:max-w-sm"
+        />
       </Card>
 
-      <RepcScanner context={context} onLinkLost={lock} />
+      <RepcScanner context={context} onLinkLost={lock}>
+        <ShirtStock stock={info.shirt_stock} />
+      </RepcScanner>
     </main>
   )
 }

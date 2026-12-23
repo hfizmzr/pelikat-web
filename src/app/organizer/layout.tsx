@@ -11,6 +11,7 @@ import { NotificationBell } from '@/components/notifications/notification-bell'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { BrandLink } from '@/components/brand-mark'
+import { Button } from '@/components/ui/button'
 
 export default function OrganizerLayout({
   children,
@@ -124,7 +125,7 @@ export default function OrganizerLayout({
       {/* Main content */}
       <div className="flex flex-1 flex-col min-w-0">
         {showSidebar && (
-          <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-4 border-b border-border bg-background/95 px-4 backdrop-blur-md sm:px-6">
+          <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 bg-background/95 px-4 backdrop-blur-md sm:px-6">
             <div className="flex items-center gap-2 lg:hidden">
               <OrganizerMobileNav />
               {/* Sidebar (and its logo) is hidden below lg: keep the mark in the bar. */}
@@ -137,26 +138,27 @@ export default function OrganizerLayout({
               tool pages are never auto-redirected) can pin the desktop view
               for this device; the layout's redirect effect re-checks the flag
               on every navigation. Hidden ≥ lg where the layout is desktop. */}
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => window.localStorage.setItem('organizer_desktop_view', '1')}
-                className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground lg:hidden"
+                className="lg:hidden"
                 aria-label="View desktop"
               >
-                <Monitor className="size-4" strokeWidth={2} />
+                <Monitor />
                 <span className="hidden sm:inline">View desktop</span>
-              </button>
+              </Button>
               {/* Notifications inbox: same data source as the runner bell
               (notifications table, user-scoped RLS); links to the organizer
               inbox page instead of dead-spanning. */}
               <NotificationBell href="/organizer/notifications" />
-              <Link
-                href="/organizer/events/new"
-                className="ml-2 flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[14px] font-medium text-primary-foreground transition-[opacity,transform] hover:opacity-90 active:scale-[0.98]"
-              >
-                <Plus className="size-4" strokeWidth={2} />
-                <span>Create event</span>
-              </Link>
+              {/* Icon only on a phone, where the words push the bar off screen. */}
+              <Button asChild className="ml-1 max-sm:size-11 max-sm:px-0 max-sm:has-[>svg]:px-0 sm:ml-2">
+                <Link href="/organizer/events/new" aria-label="Create event">
+                  <Plus />
+                  <span className="max-sm:hidden">Create event</span>
+                </Link>
+              </Button>
             </div>
           </header>
         )}

@@ -42,27 +42,27 @@ function PhotoCapture({
   }, [url])
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 rounded-2xl has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/50">
       <Label htmlFor={id}>{label} *</Label>
       {photo ? (
         <div className="flex items-center gap-3">
           {url ? (
             // eslint-disable-next-line @next/next/no-img-element -- local blob preview, never uploaded from here
-            <img src={url} alt={`${label} preview`} className="h-24 w-24 rounded-md border border-border object-cover" />
+            <img src={url} alt={`${label} preview`} className="size-24 rounded-2xl object-cover" />
           ) : (
             <span className="text-sm text-muted-foreground">Photo taken</span>
           )}
           <Button type="button" variant="outline" size="sm" onClick={() => onPhoto(null)} disabled={disabled}>
-            <RotateCcw className="mr-2 h-4 w-4" />
+            <RotateCcw />
             Retake
           </Button>
         </div>
       ) : (
         <label
           htmlFor={id}
-          className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground hover:bg-muted/40"
+          className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-input bg-card p-4 text-[15px] transition-colors hover:bg-accent"
         >
-          <Camera className="h-4 w-4" />
+          <Camera className="size-5" aria-hidden="true" />
           {hint}
         </label>
       )}
@@ -104,10 +104,10 @@ export function RepresentativeForm({ preview, busy = false, error, onSubmit, onC
   const shownError = localError ?? error ?? null
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-lg border border-border bg-card p-4" aria-label="Representative details">
+    <form onSubmit={submit} className="space-y-4 rounded-3xl bg-muted p-4 sm:p-5" aria-label="Representative details">
       <div>
-        <p className="font-medium">Collecting for {preview.runnerName}</p>
-        <p className="text-sm text-muted-foreground">BIB #{preview.bibNumber} · forwarded QR, no consent code</p>
+        <p className="text-[22px] leading-snug font-semibold">Collecting for {preview.runnerName}</p>
+        <p className="text-[15px] text-muted-foreground">BIB #{preview.bibNumber} · forwarded QR, no consent code</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -168,22 +168,22 @@ export function RepresentativeForm({ preview, busy = false, error, onSubmit, onC
         />
       </div>
 
-      <p className="flex items-start gap-2 text-xs text-muted-foreground">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+      <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         Photos and the IC number are encrypted and deleted automatically 30 days after the event.
       </p>
 
       {shownError && (
-        <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive" role="alert">
+        <p className="rounded-2xl bg-destructive/10 p-3 text-[15px] text-destructive" role="alert">
           {shownError}
         </p>
       )}
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" size="lg" className="min-h-14" disabled={busy}>
           {busy ? 'Saving…' : 'Check in with representative'}
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+        <Button type="button" size="lg" variant="outline" className="min-h-14" onClick={onCancel} disabled={busy}>
           Back
         </Button>
       </div>

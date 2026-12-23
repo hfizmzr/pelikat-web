@@ -1,8 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
+import { malaysiaToday } from '@/lib/event-dates'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
 import { ExportCsvButton } from '@/components/organizer/export-csv-button'
-import { RunnerDirectoryTable, type RunnerDirectoryRow } from '@/components/organizer/runner-directory-table'
+import { RunnerDirectoryTable, type Pill, type RunnerDirectoryRow } from '@/components/organizer/runner-directory-table'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
@@ -21,13 +22,13 @@ type DirectoryRegistration = {
   created_at: string
   runner_id: string | null
   guest_name: string | null
-  events: { name: string | null } | null
+  events: { name: string | null; event_date: string | null; event_type: string | null } | null
   race_categories: { name: string | null; bib_prefix: string | null } | null
 }
 
 // Export completeness: page through ALL of the organizer's registrations
 // (PostgREST range pagination) so the CSV includes every row, not just the
-// first page. The UI table stays capped at its display limit (below).
+// first page. The UI table gets every row too, and caps what it draws.
 async function fetchAllRegistrations(
   supabase: Awaited<ReturnType<typeof createClient>>,
   organizerId: string | undefined,
@@ -39,7 +40,7 @@ async function fetchAllRegistrations(
       .from('registrations')
       .select(`
         id, bib_number, payment_status, checked_in, created_at, runner_id, guest_name,
-        events(id, name, event_date),
+        events(id, name, event_date, event_type),
         race_categories(id, name, bib_prefix)
       `)
       .eq('organizer_id', organizerId)
@@ -52,14 +53,23 @@ async function fetchAllRegistrations(
   return all
 }
 
-export default async function OrganizerRunnersPage() {
+// ?filter= from the Overview's "Needs your attention" rows.
+const FILTER_PILL: Record<string, Pill> = { pending: 'Pending', 'no-bib': 'No BIB' }
+
+export default async function OrganizerRunnersPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ filter?: string | string[] }>
+}) {
+  const filter = (await searchParams)?.filter
+  const initialPill = typeof filter === 'string' ? FILTER_PILL[filter] : undefined
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   const organizerId = user?.app_metadata?.organizer_id
 
-  // One paginated fetch serves BOTH consumers: the UI table keeps its
-  // 100-row display cap (slice below), while the CSV export covers the
-  // complete set — a 101st registration must still export.
+  // One paginated fetch serves BOTH consumers. The table filters the complete
+  // set before its display cap: the oldest unpaid entries are the ones a
+  // newest-100 cut would lose.
   const allRegistrations = await fetchAllRegistrations(supabase, organizerId)
 
   // Runner names resolve for BOTH the table and the full export set.
@@ -69,7 +79,8 @@ export default async function OrganizerRunnersPage() {
     allRegistrations.map(reg => reg.runner_id)
   )
 
-  const rows: RunnerDirectoryRow[] = allRegistrations.slice(0, 100).map((r) => {
+  const today = malaysiaToday()
+  const rows: RunnerDirectoryRow[] = allRegistrations.map((r) => {
     const profile = profileById.get(r.runner_id ?? '')
     return {
       id: r.id,
@@ -79,6 +90,8 @@ export default async function OrganizerRunnersPage() {
       eventName: r.events?.name ?? null,
       categoryName: r.race_categories?.name ?? null,
       bibPrefix: r.race_categories?.bib_prefix ?? null,
+      isVirtual: r.events?.event_type === 'virtual',
+      isUpcoming: (r.events?.event_date ?? '') >= today,
     }
   })
 
@@ -131,7 +144,7 @@ export default async function OrganizerRunnersPage() {
           ))}
         </div>
 
-        <RunnerDirectoryTable rows={rows} />
+        <RunnerDirectoryTable rows={rows} initialPill={initialPill} upcomingOnly={!!initialPill} />
       </div>
     </div>
   )

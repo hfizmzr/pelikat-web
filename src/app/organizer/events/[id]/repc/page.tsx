@@ -1,12 +1,13 @@
-import { statusLabel } from '@/components/ui/status-tag'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { StatusTag } from '@/components/ui/status-tag'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, ClipboardCheck, QrCode, Shirt, Users } from 'lucide-react'
+import { ArrowLeft, QrCode, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { RepcInventoryForm } from '@/components/events/repc-inventory-form'
 import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
 import { MERCH_SIZE_PRESETS } from '@/lib/merch'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -153,82 +154,53 @@ export default async function OrganizerEventRepcPage({
   )
 
   return (
-    <div className="space-y-6 px-4 sm:px-6 py-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <Link href={`/organizer/events/${event.id}`}>
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <div className="flex items-start gap-2">
+        <Button asChild variant="ghost" size="icon" className="-ml-2 shrink-0">
+          <Link href={`/organizer/events/${event.id}`} aria-label={`Back to ${event.name}`}>
+            <ArrowLeft />
           </Link>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-medium tracking-tight">REPC inventory</h1>
-              <Badge variant="outline">{statusLabel(event.status)}</Badge>
-            </div>
-            <p className="text-muted-foreground">{event.name}</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <ScannerLinksDialog eventId={event.id} eventName={event.name} />
-          <Link href={`/organizer/events/${event.id}/registrations`}>
-            <Button variant="outline">
-              <Users className="mr-2 h-4 w-4" />
-              Registrations
-            </Button>
-          </Link>
-          <Link href={`/organizer/events/${event.id}/checkin`}>
-            <Button>
-              <QrCode className="mr-2 h-4 w-4" />
-              Scanner
-            </Button>
-          </Link>
-        </div>
+        </Button>
+        <PageHeader
+          className="flex-1"
+          title="REPC inventory"
+          description={
+            <span className="flex flex-wrap items-center gap-2">
+              {event.name}
+              <StatusTag status={event.status} />
+            </span>
+          }
+          actions={
+            <>
+              <ScannerLinksDialog eventId={event.id} eventName={event.name} />
+              <Button asChild variant="outline">
+                <Link href={`/organizer/events/${event.id}/registrations`}>
+                  <Users />
+                  Registrations
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link href={`/organizer/events/${event.id}/checkin`}>
+                  <QrCode />
+                  Scanner
+                </Link>
+              </Button>
+            </>
+          }
+        />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Registered</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{totalRegistered}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Prepared shirts</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{totalPrepared}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Claimed shirts</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{totalClaimed}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Remaining</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{totalRemaining}</div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <StatTile label="Registered" value={totalRegistered.toLocaleString()} />
+        <StatTile label="Prepared shirts" value={totalPrepared.toLocaleString()} />
+        <StatTile label="Claimed shirts" value={totalClaimed.toLocaleString()} />
+        <StatTile label="Remaining" value={totalRemaining.toLocaleString()} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <Card className="border-border">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Shirt className="h-5 w-5" />
-              Shirt inventory
-            </CardTitle>
+            <CardTitle className="text-lg"><h2>Shirt inventory</h2></CardTitle>
             <CardDescription>Quantities are checked against shirts already claimed.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -236,13 +208,10 @@ export default async function OrganizerEventRepcPage({
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
-          <Card className="border-border">
+        <div className="space-y-5">
+          <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ClipboardCheck className="h-5 w-5" />
-                REPC status
-              </CardTitle>
+              <CardTitle className="text-lg"><h2>REPC status</h2></CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between">
@@ -264,9 +233,9 @@ export default async function OrganizerEventRepcPage({
             </CardContent>
           </Card>
 
-          <Card className="border-border">
+          <Card>
             <CardHeader>
-              <CardTitle>Size demand</CardTitle>
+              <CardTitle className="text-lg"><h2>Size demand</h2></CardTitle>
               <CardDescription>Runner profile shirt sizes for this event.</CardDescription>
             </CardHeader>
             <CardContent>
@@ -291,9 +260,9 @@ export default async function OrganizerEventRepcPage({
         </div>
       </div>
 
-      <Card className="border-border">
+      <Card>
         <CardHeader>
-          <CardTitle>Collection log</CardTitle>
+          <CardTitle className="text-lg"><h2>Collection log</h2></CardTitle>
           <CardDescription>
             Who collected each race kit, and which staff member or scanner link handed it over. Latest 200.
           </CardDescription>
