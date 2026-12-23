@@ -2,7 +2,7 @@
 
 import { Loader2, RotateCcw } from 'lucide-react'
 import { restoreRejectedPhoto } from '@/components/events/actions'
-import { PhotoSubmitButton, usePhotoAction } from '@/components/events/photo-action'
+import { PhotoActionMessage, PhotoSubmitButton, usePhotoAction } from '@/components/events/photo-action'
 
 interface PhotoRestoreActionsProps {
   eventId: string
@@ -16,27 +16,18 @@ export function PhotoRestoreActions({
   const [state, action] = usePhotoAction(restoreRejectedPhoto)
 
   return (
-    <form action={action} className="flex flex-wrap items-center justify-between gap-2">
+    <form action={action} className="space-y-2">
       <input type="hidden" name="eventId" value={eventId} />
       <input type="hidden" name="storagePath" value={storagePath} />
-      {state.message && (
-        <p
-          className={
-            state.status === 'error'
-              ? 'text-xs text-destructive'
-              : 'text-xs text-success'
-          }
-        >
-          {state.message}
-        </p>
-      )}
       <PhotoSubmitButton
-        variant="outline"
-        pendingLabel={<><Loader2 className="h-4 w-4 animate-spin" />Restore to review</>}
+        variant="secondary"
+        className="w-full"
+        pendingLabel={<><Loader2 aria-hidden="true" className="animate-spin" />Restore to review</>}
       >
-        <RotateCcw className="h-4 w-4" />
+        <RotateCcw aria-hidden="true" />
         Restore to review
       </PhotoSubmitButton>
+      <PhotoActionMessage state={state} />
     </form>
   )
 }

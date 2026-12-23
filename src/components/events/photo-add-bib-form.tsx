@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { addManualPhotoTag } from '@/components/events/actions'
-import { PhotoSubmitButton, usePhotoAction } from '@/components/events/photo-action'
+import { PhotoActionMessage, PhotoSubmitButton, usePhotoAction } from '@/components/events/photo-action'
 
 interface PhotoAddBibFormProps {
   eventId: string
@@ -18,7 +18,7 @@ export function PhotoAddBibForm({ eventId, storagePath }: PhotoAddBibFormProps) 
   const [open, setOpen] = useState(false)
   const [state, formAction] = usePhotoAction(addManualPhotoTag)
   const formRef = useRef<HTMLFormElement>(null)
-  const inputId = `add-bib-${storagePath}`
+  const inputId = useId()
 
   useEffect(() => {
     if (state.status === 'success') formRef.current?.reset()
@@ -27,61 +27,48 @@ export function PhotoAddBibForm({ eventId, storagePath }: PhotoAddBibFormProps) 
   if (!open) {
     return (
       <div className="space-y-1">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="w-full border-dashed"
-          onClick={() => setOpen(true)}
-        >
-          <Plus className="h-4 w-4" />
+        <Button type="button" size="sm" variant="ghost" className="w-full" onClick={() => setOpen(true)}>
+          <Plus aria-hidden="true" />
           Add another BIB
         </Button>
-        {state.status === 'success' && state.message && (
-          <p className="text-xs text-success">{state.message}</p>
-        )}
+        {state.status === 'success' && <PhotoActionMessage state={state} />}
       </div>
     )
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-dashed border-border p-3">
+    <div className="space-y-2 rounded-2xl bg-muted p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={inputId} className="text-xs font-medium text-muted-foreground">
-          Add a BIB the detector missed
-        </Label>
+        <Label htmlFor={inputId}>Add a BIB the detector missed</Label>
         <Button
           type="button"
-          size="icon"
+          size="icon-sm"
           variant="ghost"
-          className="h-6 w-6"
+          className="-my-2 -mr-2"
           aria-label="Cancel adding BIB"
           onClick={() => setOpen(false)}
         >
-          <X className="h-3.5 w-3.5" />
+          <X aria-hidden="true" />
         </Button>
       </div>
-      <form ref={formRef} action={formAction} className="grid gap-2 md:grid-cols-[1fr_auto]">
+      <form ref={formRef} action={formAction} className="flex gap-2">
         <input type="hidden" name="eventId" value={eventId} />
         <input type="hidden" name="storagePath" value={storagePath} />
         <Input
           id={inputId}
           name="bibNumber"
           placeholder="Enter BIB"
-          className="h-9"
+          autoComplete="off"
+          className="min-w-0 flex-1 bg-card font-mono"
           autoFocus
           required
         />
-        <PhotoSubmitButton>
-          <Plus className="h-4 w-4" />
+        <PhotoSubmitButton className="h-11">
+          <Plus aria-hidden="true" />
           Add
         </PhotoSubmitButton>
       </form>
-      {state.message && (
-        <p className={state.status === 'error' ? 'text-xs text-destructive' : 'text-xs text-success'}>
-          {state.message}
-        </p>
-      )}
+      <PhotoActionMessage state={state} />
     </div>
   )
 }

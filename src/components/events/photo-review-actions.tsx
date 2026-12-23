@@ -1,6 +1,7 @@
 'use client'
 
-import { CheckCircle, Trash2 } from 'lucide-react'
+import { useId } from 'react'
+import { Check, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -8,7 +9,7 @@ import {
   discardReviewPhoto,
   type ReviewPhotoActionState,
 } from '@/components/events/actions'
-import { PhotoSubmitButton, usePhotoAction } from '@/components/events/photo-action'
+import { PhotoActionMessage, PhotoSubmitButton, usePhotoAction } from '@/components/events/photo-action'
 
 interface PhotoReviewActionsProps {
   eventId: string
@@ -23,32 +24,35 @@ export function PhotoReviewActions({
   storagePath,
   detectedBib,
 }: PhotoReviewActionsProps) {
+  // Shown twice per photo (card and large view), so the tag id alone is not unique.
+  const inputId = useId()
   const [confirmState, confirmAction] = usePhotoAction(confirmReviewPhoto)
   const [discardState, discardAction] = usePhotoAction(discardReviewPhoto)
   const latestState: ReviewPhotoActionState =
     confirmState.status !== 'idle' ? confirmState : discardState
 
   return (
-    <div className="space-y-3">
-      <div className="grid gap-2 md:grid-cols-[1fr_auto]">
-        <form action={confirmAction} className="grid gap-2 md:grid-cols-[1fr_auto]">
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <form action={confirmAction} className="contents">
           <input type="hidden" name="eventId" value={eventId} />
           <input type="hidden" name="photoTagId" value={photoTagId} />
           <input type="hidden" name="storagePath" value={storagePath} />
-          <div className="space-y-1.5">
-            <Label htmlFor={`bib-${photoTagId}`} className="sr-only">
+          <div className="col-span-2">
+            <Label htmlFor={inputId} className="sr-only">
               Confirm or correct BIB
             </Label>
             <Input
-              id={`bib-${photoTagId}`}
+              id={inputId}
               name="bibNumber"
               defaultValue={detectedBib ?? ''}
               placeholder="Enter BIB"
-              className="h-9"
+              autoComplete="off"
+              className="bg-card font-mono"
             />
           </div>
-          <PhotoSubmitButton>
-            <CheckCircle className="h-4 w-4" />
+          <PhotoSubmitButton className="w-full">
+            <Check aria-hidden="true" />
             Confirm
           </PhotoSubmitButton>
         </form>
@@ -57,24 +61,14 @@ export function PhotoReviewActions({
           <input type="hidden" name="eventId" value={eventId} />
           <input type="hidden" name="photoTagId" value={photoTagId} />
           <input type="hidden" name="storagePath" value={storagePath} />
-          <PhotoSubmitButton variant="outline">
-            <Trash2 className="h-4 w-4" />
+          <PhotoSubmitButton variant="outline" className="w-full">
+            <X aria-hidden="true" />
             Reject
           </PhotoSubmitButton>
         </form>
       </div>
 
-      {latestState.message && (
-        <p
-          className={
-            latestState.status === 'error'
-              ? 'text-xs text-destructive'
-              : 'text-xs text-success'
-          }
-        >
-          {latestState.message}
-        </p>
-      )}
+      <PhotoActionMessage state={latestState} />
     </div>
   )
 }

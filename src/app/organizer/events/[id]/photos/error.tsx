@@ -17,11 +17,11 @@ export default function OrganizerEventPhotosError({
   const eventHref = params?.id ? `/organizer/events/${params.id}` : '/organizer/events'
 
   return (
-    <div className="px-4 sm:px-6 py-6">
-      <Card className="border-destructive/40 bg-destructive/5">
+    <div className="px-4 pt-2 pb-8 sm:px-6">
+      <Card className="mx-auto max-w-2xl">
         <CardHeader>
           <div className="flex items-center gap-2 text-destructive">
-            <AlertCircle className="h-5 w-5" />
+            <AlertCircle aria-hidden="true" className="size-5" />
             <CardTitle>Could not load photo management</CardTitle>
           </div>
           <CardDescription>
@@ -30,7 +30,7 @@ export default function OrganizerEventPhotosError({
         </CardHeader>
         <CardContent className="space-y-4">
           {error.digest && (
-            <p className="text-xs text-muted-foreground">Reference: {error.digest}</p>
+            <p className="text-[13px] text-muted-foreground">Reference: {error.digest}</p>
           )}
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => reset()}>
