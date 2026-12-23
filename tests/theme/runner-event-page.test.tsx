@@ -185,6 +185,28 @@ describe('RunnerEventDetailPage labels (P3 Task 4)', () => {
   })
 })
 
+describe('RunnerEventDetailPage buttons per payment status', () => {
+  it('refunded → no bib, run or payment button, even though the bib number is kept', async () => {
+    useTables(baseEvent())
+    h.tables.registrations = { ...REGISTRATION, payment_status: 'refunded' }
+    const html = await renderPage()
+    expect(html).toContain('Your entry was refunded')
+    expect(html).not.toContain('/runner/events/evt-1/bib"')
+    expect(html).not.toContain('/runner/events/evt-1/payment"')
+
+    h.tables.events = baseEvent({ event_type: 'virtual', target_distance_km: 42 })
+    expect(await renderPage()).not.toContain('/runner/run-log')
+  })
+
+  it('pending → payment button', async () => {
+    useTables(baseEvent())
+    h.tables.registrations = { ...REGISTRATION, payment_status: 'pending' }
+    const html = await renderPage()
+    expect(html).toContain('/runner/events/evt-1/payment"')
+    expect(html).not.toContain('See you at the start line')
+  })
+})
+
 describe('RunnerEventDetailPage service-role ORDER guard (P3 Task 4)', () => {
   it('unfound/draft event → notFound BEFORE the service-role name fetch', async () => {
     useTables(undefined) // RLS hides the draft → events single → null
