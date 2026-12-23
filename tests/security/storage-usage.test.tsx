@@ -46,4 +46,13 @@ describe('StorageUsage', () => {
     expect(screen.getByText('1 KB total')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+
+  it('does not flash "0 B" while loading (UAT #35)', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+
+    render(<StorageUsage />)
+
+    expect(screen.queryByText(/0 B/)).not.toBeInTheDocument()
+    expect(screen.getByText('—')).toBeInTheDocument()
+  })
 })

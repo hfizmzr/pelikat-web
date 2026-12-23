@@ -2,15 +2,17 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-const { createClient, supabaseAdmin, logAudit } = vi.hoisted(() => ({
+const { createClient, supabaseAdmin, logAudit, fetchDjangoApi } = vi.hoisted(() => ({
   createClient: vi.fn(),
   supabaseAdmin: { from: vi.fn(), rpc: vi.fn() },
   logAudit: vi.fn(async () => ({ error: null })),
+  fetchDjangoApi: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/server', () => ({ createClient }))
 vi.mock('@/lib/supabase/service-role', () => ({ supabaseAdmin }))
 vi.mock('@/lib/audit', () => ({ logAudit }))
+vi.mock('@/lib/django', () => ({ fetchDjangoApi }))
 
 const ADMIN_USER = { id: '11111111-1111-1111-1111-111111111111', app_metadata: { role: 'admin' } }
 const RUNNER_USER = { id: '22222222-2222-2222-2222-222222222222', app_metadata: { role: 'runner' } }
@@ -491,9 +493,208 @@ describe('Security & Behavior: /api/admin/payouts & /disburse', () => {
     const res = await payoutsGET(new Request('http://localhost/api/admin/payouts?format=csv'))
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Type')).toContain('text/csv')
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
     const csv = await res.text()
+    expect(csv).toContain('"Bank Account Number"')
     expect(csv).toContain("\"'=EVIL()\"")
     expect(csv).toContain('"95"')
+    expect(fetchDjangoApi).not.toHaveBeenCalled()
+    expect(logAudit).toHaveBeenCalledWith(mockSsrSupabase, 'payout_csv_exported', undefined, {
+      status: 'ready',
+      export_source: 'get_csv',
+      batch_count: 1,
+      batch_ids: [BATCH_ID],
+      decrypted_count: 0,
+    })
+  })
+
+  it('batch-decrypts bank account numbers only for CSV export, preserves leading zeros, audits, and omits from JSON list', async () => {
+    const encrypted = '{"ver":2,"iv":"aa","ct":"bb","tag":"cc"}'
+    const rows = [
+      {
+        id: BATCH_ID,
+        organizer_id: ORG_ID,
+        scope_type: 'event_registration',
+        event_id: EVENT_ID,
+        period_closed_at: '2026-12-01T00:00:00Z',
+        gross_total: 100,
+        fee_total: 5,
+        net_payout: 95,
+        status: 'ready',
+        disbursed_at: null,
+        disbursed_by: null,
+        transfer_reference: null,
+        notes: null,
+        created_at: '2026-12-02T00:00:00Z',
+        organizers: {
+          name: 'Klub Lari',
+          contact_email: 'org@test.com',
+          bank_name: 'Maybank',
+          bank_account_holder: 'Klub Lari Sdn Bhd',
+          bank_account_no_encrypted: encrypted,
+        },
+        events: { id: EVENT_ID, name: 'KL Run' },
+        payout_items: [{ id: 'i1' }],
+      },
+      {
+        id: '77777777-7777-7777-7777-777777777777',
+        organizer_id: ORG_ID,
+        scope_type: 'merch_deadline',
+        event_id: EVENT_ID,
+        period_closed_at: '2026-12-03T00:00:00Z',
+        gross_total: 50,
+        fee_total: 3,
+        net_payout: 47,
+        status: 'ready',
+        disbursed_at: null,
+        disbursed_by: null,
+        transfer_reference: null,
+        notes: null,
+        created_at: '2026-12-04T00:00:00Z',
+        organizers: {
+          name: 'Klub Lari',
+          contact_email: 'org@test.com',
+          bank_name: 'Maybank',
+          bank_account_holder: 'Klub Lari Sdn Bhd',
+          bank_account_no_encrypted: encrypted,
+        },
+        events: { id: EVENT_ID, name: 'KL Run' },
+        payout_items: [{ id: 'i2' }],
+      },
+    ]
+    supabaseAdmin.from.mockReturnValue(chain({ data: rows, error: null }))
+    fetchDjangoApi.mockResolvedValue({
+      status: 'ok',
+      results: [{ organizer_id: ORG_ID, account_number: '0012345678901234', error: null }],
+    })
+
+    // 1. JSON list endpoint must NEVER call decrypt or expose account numbers
+    const jsonRes = await payoutsGET(new Request('http://localhost/api/admin/payouts?status=ready'))
+    expect(jsonRes.status).toBe(200)
+    const jsonText = await jsonRes.text()
+    expect(jsonText).not.toContain('0012345678901234')
+    expect(jsonText).not.toContain(encrypted)
+    expect(jsonText).not.toContain('bankAccountNo')
+    expect(jsonText).not.toContain('bankAccountNumber')
+    expect(fetchDjangoApi).not.toHaveBeenCalled()
+
+    // 2. POST export_csv calls decrypt once (deduped by organizer_id), prefixes apostrophe, and audits
+    const csvRes = await payoutsPOST(
+      new Request('http://localhost/api/admin/payouts', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'export_csv', status: 'ready' }),
+      })
+    )
+    expect(csvRes.status).toBe(200)
+    expect(csvRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(fetchDjangoApi).toHaveBeenCalledTimes(1)
+    expect(fetchDjangoApi).toHaveBeenCalledWith('/ai/documents/decrypt-bank', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: [{ organizer_id: ORG_ID, bank_account_no_encrypted: encrypted }],
+      }),
+    })
+    const csv = await csvRes.text()
+    expect(csv).toContain('"\'0012345678901234"')
+    expect(csv).not.toContain(encrypted)
+    expect(logAudit).toHaveBeenCalledWith(mockSsrSupabase, 'payout_csv_exported', undefined, {
+      status: 'ready',
+      export_source: 'post_export_csv',
+      batch_count: 2,
+      batch_ids: [BATCH_ID, '77777777-7777-7777-7777-777777777777'],
+      decrypted_count: 1,
+    })
+    expect(JSON.stringify(logAudit.mock.calls)).not.toContain('0012345678901234')
+    expect(JSON.stringify(logAudit.mock.calls)).not.toContain(encrypted)
+  })
+
+  it('fails closed with 502 on decrypt error and 500 on audit log failure', async () => {
+    const encrypted = '{"ver":2,"iv":"aa","ct":"bb","tag":"cc"}'
+    supabaseAdmin.from.mockReturnValue(
+      chain({
+        data: [
+          {
+            id: BATCH_ID,
+            organizer_id: ORG_ID,
+            scope_type: 'event_registration',
+            event_id: EVENT_ID,
+            period_closed_at: '2026-12-01T00:00:00Z',
+            gross_total: 100,
+            fee_total: 5,
+            net_payout: 95,
+            status: 'ready',
+            disbursed_at: null,
+            disbursed_by: null,
+            transfer_reference: null,
+            notes: null,
+            created_at: '2026-12-02T00:00:00Z',
+            organizers: { name: 'Klub Lari', bank_account_no_encrypted: encrypted },
+            events: { id: EVENT_ID, name: 'KL Run' },
+            payout_items: [{ id: 'i1' }],
+          },
+        ],
+        error: null,
+      })
+    )
+
+    fetchDjangoApi.mockRejectedValueOnce(new Error('Django down'))
+    const decryptFailRes = await payoutsGET(new Request('http://localhost/api/admin/payouts?format=csv'))
+    expect(decryptFailRes.status).toBe(502)
+    expect(logAudit).not.toHaveBeenCalled()
+
+    fetchDjangoApi.mockResolvedValueOnce({
+      status: 'ok',
+      results: [{ organizer_id: ORG_ID, account_number: '001234567890', error: null }],
+    })
+    logAudit.mockResolvedValueOnce({ error: { message: 'audit down' } })
+    const auditFailRes = await payoutsGET(new Request('http://localhost/api/admin/payouts?format=csv'))
+    expect(auditFailRes.status).toBe(500)
+  })
+
+  it('chunks decrypt-bank requests at 1000 unique organizers for CSV export', async () => {
+    const encrypted = '{"ver":2,"iv":"aa","ct":"bb","tag":"cc"}'
+    const makeRow = (n: number) => ({
+      id: `batch-${n}`,
+      organizer_id: `org-${n}`,
+      scope_type: 'event_registration' as const,
+      event_id: EVENT_ID,
+      period_closed_at: '2026-12-01T00:00:00Z',
+      gross_total: 100,
+      fee_total: 5,
+      net_payout: 95,
+      status: 'ready' as const,
+      disbursed_at: null,
+      disbursed_by: null,
+      transfer_reference: null,
+      notes: null,
+      created_at: '2026-12-02T00:00:00Z',
+      organizers: { name: `Org ${n}`, bank_account_no_encrypted: encrypted },
+      events: { id: EVENT_ID, name: 'KL Run' },
+      payout_items: [{ id: `i-${n}` }],
+    })
+    const firstPage = Array.from({ length: 1000 }, (_, i) => makeRow(i))
+    const secondPage = [makeRow(1000)]
+
+    supabaseAdmin.from
+      .mockReturnValueOnce(chain({ data: firstPage, error: null }))
+      .mockReturnValueOnce(chain({ data: secondPage, error: null }))
+
+    fetchDjangoApi
+      .mockResolvedValueOnce({
+        results: [{ organizer_id: 'org-0', account_number: '0000000001', error: null }],
+      })
+      .mockResolvedValueOnce({
+        results: [{ organizer_id: 'org-1000', account_number: '0000001001', error: null }],
+      })
+
+    const res = await payoutsGET(new Request('http://localhost/api/admin/payouts?format=csv'))
+    expect(res.status).toBe(200)
+    expect(fetchDjangoApi).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(fetchDjangoApi.mock.calls[0][1].body).items).toHaveLength(1000)
+    expect(JSON.parse(fetchDjangoApi.mock.calls[1][1].body).items).toHaveLength(1)
+    const csv = await res.text()
+    expect(csv).toContain('"\'0000000001"')
+    expect(csv).toContain('"\'0000001001"')
   })
 
   it('generates ready payout batches via RPC on POST', async () => {

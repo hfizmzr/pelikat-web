@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase/service-role'
 import { rowsToCsv } from '@/lib/utils'
 import { isValidUuid, requireAdmin } from '@/lib/admin/commissions'
+import { fetchDjangoApi } from '@/lib/django'
+import { logAudit } from '@/lib/audit'
 
 const VALID_STATUSES = new Set(['ready', 'processing', 'disbursed', 'failed'])
 
@@ -114,13 +117,86 @@ async function fetchBatches(options: { status?: string | null; batchIds?: string
   return { data: allRows, error: null }
 }
 
-function buildPayoutCsvResponse(rows: BatchRow[]) {
+async function decryptBankAccountsForExport(rows: BatchRow[]): Promise<Map<string, string>> {
+  const uniqueItems = new Map<string, string>()
+  for (const row of rows) {
+    const org = firstRel(row.organizers)
+    const encrypted = org?.bank_account_no_encrypted
+    if (typeof encrypted === 'string' && encrypted.trim() && !uniqueItems.has(row.organizer_id)) {
+      uniqueItems.set(row.organizer_id, encrypted)
+    }
+  }
+
+  const decrypted = new Map<string, string>()
+  if (uniqueItems.size === 0) return decrypted
+
+  const items = Array.from(uniqueItems, ([organizer_id, bank_account_no_encrypted]) => ({
+    organizer_id,
+    bank_account_no_encrypted,
+  }))
+  const DECRYPT_BATCH_SIZE = 1000
+  for (let i = 0; i < items.length; i += DECRYPT_BATCH_SIZE) {
+    const res = (await fetchDjangoApi('/ai/documents/decrypt-bank', {
+      method: 'POST',
+      body: JSON.stringify({ items: items.slice(i, i + DECRYPT_BATCH_SIZE) }),
+    })) as { results?: Array<{ organizer_id?: unknown; account_number?: unknown; error?: unknown }> }
+
+    for (const item of res?.results ?? []) {
+      if (
+        typeof item?.organizer_id === 'string' &&
+        typeof item?.account_number === 'string' &&
+        !item.error
+      ) {
+        decrypted.set(item.organizer_id, item.account_number)
+      }
+    }
+  }
+  return decrypted
+}
+
+function formatCsvBankAccount(accountNumber: string | undefined): string {
+  if (!accountNumber || !/^[0-9]{6,25}$/.test(accountNumber)) return ''
+  // Leading apostrophe keeps leading zeros and long digit strings as text in Excel
+  // without triggering rowsToCsv's formula-prefix escaping.
+  return `'${accountNumber}`
+}
+
+async function buildPayoutCsvResponse(
+  rows: BatchRow[],
+  supabase: SupabaseClient,
+  auditMeta: { status: string; exportSource: 'get_csv' | 'post_export_csv' }
+) {
+  let accountMap: Map<string, string>
+  try {
+    accountMap = await decryptBankAccountsForExport(rows)
+  } catch {
+    return NextResponse.json(
+      { success: false, error: 'Failed to decrypt bank account numbers for CSV export' },
+      { status: 502 }
+    )
+  }
+
+  const { error: auditError } = await logAudit(supabase, 'payout_csv_exported', undefined, {
+    status: auditMeta.status,
+    export_source: auditMeta.exportSource,
+    batch_count: rows.length,
+    batch_ids: rows.map((row) => row.id),
+    decrypted_count: accountMap.size,
+  })
+  if (auditError) {
+    return NextResponse.json(
+      { success: false, error: 'Failed to record payout export audit log' },
+      { status: 500 }
+    )
+  }
+
   const headers = [
     'Batch ID',
     'Organizer',
     'Contact Email',
     'Bank Name',
     'Bank Account Holder',
+    'Bank Account Number',
     'Scope',
     'Event',
     'Period Closed At',
@@ -138,6 +214,7 @@ function buildPayoutCsvResponse(rows: BatchRow[]) {
       batch.organizerEmail ?? '',
       batch.bankName ?? '',
       batch.bankAccountHolder ?? '',
+      formatCsvBankAccount(accountMap.get(batch.organizerId)),
       batch.scopeType,
       batch.eventName ?? batch.eventId ?? '',
       batch.periodClosedAt,
@@ -155,6 +232,7 @@ function buildPayoutCsvResponse(rows: BatchRow[]) {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="pelikat-payouts-${dateTag}.csv"`,
+      'Cache-Control': 'no-store',
     },
   })
 }
@@ -179,7 +257,7 @@ export async function GET(request: Request) {
 
   const rows = (data ?? []) as unknown as BatchRow[]
   if (format === 'csv') {
-    return buildPayoutCsvResponse(rows)
+    return buildPayoutCsvResponse(rows, gate.supabase, { status, exportSource: 'get_csv' })
   }
 
   return NextResponse.json({
@@ -208,7 +286,10 @@ export async function POST(request: Request) {
     if (error) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 })
     }
-    return buildPayoutCsvResponse((data ?? []) as unknown as BatchRow[])
+    return buildPayoutCsvResponse((data ?? []) as unknown as BatchRow[], gate.supabase, {
+      status,
+      exportSource: 'post_export_csv',
+    })
   }
 
   if (action !== 'generate') {

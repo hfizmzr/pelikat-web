@@ -306,6 +306,9 @@ export default function AdminBillingPage() {
     }
   }
 
+  const readyBatchCount = summary?.readyBatchCount ?? 0
+  const pendingCount = summary?.pendingCount ?? 0
+
   const metricCards = [
     {
       label: 'Gross volume',
@@ -320,7 +323,7 @@ export default function AdminBillingPage() {
     {
       label: 'Pending payouts payable',
       value: summary?.pendingPayoutsPayable || 'RM 0.00',
-      sub: `${summary?.readyBatchCount ?? 0} ready batches · ${summary?.pendingCount ?? 0} pending orders`,
+      sub: `${readyBatchCount} ready batch${readyBatchCount === 1 ? '' : 'es'} · ${pendingCount} pending order${pendingCount === 1 ? '' : 's'}`,
     },
     {
       label: 'Disbursed payouts',
@@ -421,7 +424,7 @@ export default function AdminBillingPage() {
                       'Settlement',
                       'Date',
                     ].map((h) => (
-                      <th key={h} className="py-3 px-4 text-[11px] font-medium text-muted-foreground">
+                      <th key={h} className="py-3 px-3 text-[11px] font-medium text-muted-foreground whitespace-nowrap">
                         {h}
                       </th>
                     ))}
@@ -444,36 +447,36 @@ export default function AdminBillingPage() {
                   ) : (
                     ledger.map((row) => (
                       <tr key={row.id} className="hover:bg-card/50 transition-colors">
-                        <td className="py-3.5 px-4 font-medium text-foreground">
+                        <td className="py-3 px-3 font-medium text-foreground max-w-[160px] truncate" title={row.organizerName}>
                           {row.organizerName}
                         </td>
-                        <td className="py-3.5 px-4 text-muted-foreground max-w-xs truncate">
+                        <td className="py-3 px-3 text-muted-foreground max-w-[190px] truncate" title={row.description}>
                           {row.description}
                         </td>
-                        <td className="py-3.5 px-4">
-                          <span className="inline-block max-w-36 truncate px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">
+                        <td className="py-3 px-3">
+                          <span className="inline-block max-w-32 truncate px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">
                             {statusLabel(row.orderType)}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums text-foreground">
+                        <td className="py-3 px-3 font-mono tabular-nums text-foreground whitespace-nowrap">
                           {formatRM(row.grossAmount)}
                         </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums text-muted-foreground">
+                        <td className="py-3 px-3 font-mono tabular-nums text-muted-foreground whitespace-nowrap">
                           {Number(row.feePctApplied).toFixed(2)}%
                         </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums text-foreground">
+                        <td className="py-3 px-3 font-mono tabular-nums text-foreground whitespace-nowrap">
                           {formatRM(row.platformFeeAmount)}
                         </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums font-medium text-foreground">
+                        <td className="py-3 px-3 font-mono tabular-nums font-medium text-foreground whitespace-nowrap">
                           {formatRM(row.netOrganizerAmount)}
                         </td>
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-3 whitespace-nowrap">
                           <StatusTag
                             tone={settlementTone(row.settlementStatus)}
                             status={row.settlementStatus}
                           />
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-[12px] text-muted-foreground whitespace-nowrap">
+                        <td className="py-3 px-3 font-mono text-[12px] text-muted-foreground whitespace-nowrap">
                           {row.createdAt.slice(0, 10)}
                         </td>
                       </tr>

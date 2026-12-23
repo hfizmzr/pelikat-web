@@ -78,7 +78,7 @@ export function StorageUsage() {
         </div>
         {!error && (
           <span className="text-[11px] text-muted-foreground font-mono">
-            {formatBytes(totalSize)} total
+            {loading ? '—' : `${formatBytes(totalSize)} total`}
           </span>
         )}
       </div>

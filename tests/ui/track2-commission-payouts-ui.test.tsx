@@ -204,6 +204,7 @@ describe('Track 2 UI: Admin Billing & Settlements Blast Payout', () => {
     expect(screen.getByText('RM 625.00')).toBeInTheDocument()
     expect(screen.getByText('RM 4,750.00')).toBeInTheDocument()
     expect(screen.getByText('RM 7,125.00')).toBeInTheDocument()
+    expect(screen.getByText('1 ready batch · 3 pending orders')).toBeInTheDocument()
     expect(screen.queryByText(/monthly recurring revenue/i)).not.toBeInTheDocument()
 
     // Switch to Settlements & Blast Payout tab
@@ -457,6 +458,110 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
         }),
       )
     })
+  })
+
+  it('resets category Reg % independently from event Photo % (UAT #4)', async () => {
+    const fixture = {
+      success: true,
+      defaults: { registration: 5, merch: 6, photo: 5 },
+      events: [
+        {
+          id: 'evt-1',
+          name: 'Kuala Lumpur Run',
+          eventType: 'physical',
+          organizerId: 'org-1',
+          organizerName: 'Pelikat Run Club',
+          platformFeePct: null,
+          photoFeePct: 12,
+          effectiveRegistrationPct: 5,
+          effectivePhotoPct: 12,
+        },
+      ],
+      categories: [
+        {
+          id: 'cat-1',
+          eventId: 'evt-1',
+          eventName: 'Kuala Lumpur Run',
+          eventType: 'physical',
+          name: '5K Fun Run',
+          price: 50,
+          platformFeePct: 3,
+          effectiveFeePct: 3,
+          photoFeePct: 12,
+          effectivePhotoPct: 12,
+        },
+        {
+          id: 'cat-2',
+          eventId: 'evt-1',
+          eventName: 'Kuala Lumpur Run',
+          eventType: 'physical',
+          name: '10K Open',
+          price: 80,
+          platformFeePct: null,
+          effectiveFeePct: 5,
+          photoFeePct: 12,
+          effectivePhotoPct: 12,
+        },
+      ],
+      merchProducts: [],
+    }
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === '/api/admin/settings') {
+        return new Response(JSON.stringify(settingsFixture), { status: 200 })
+      }
+      if (url === '/api/admin/commissions' && (!init || init.method !== 'PATCH')) {
+        return new Response(JSON.stringify(fixture), { status: 200 })
+      }
+      if (url === '/api/admin/commissions' && init?.method === 'PATCH') {
+        return new Response(JSON.stringify({ success: true, updated: {} }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ success: false }), { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<AdminSettingsPage />)
+    await screen.findByText('5K Fun Run')
+
+    // Only cat-1 (has platformFeePct) gets a category reset button; cat-2 does not.
+    const catResetBtn = screen.getByRole('button', { name: 'Reset override for 5K Fun Run' })
+    expect(screen.queryByRole('button', { name: 'Reset override for 10K Open' })).not.toBeInTheDocument()
+
+    // Resetting 5K Fun Run must ONLY clear category platformFeePct, never event photoFeePct.
+    fireEvent.click(catResetBtn)
+    await waitFor(() => {
+      const patchCalls = fetchMock.mock.calls.filter(
+        ([url, init]) => url === '/api/admin/commissions' && init?.method === 'PATCH',
+      )
+      expect(patchCalls).toHaveLength(1)
+      expect(JSON.parse(String(patchCalls[0][1]?.body))).toEqual({
+        targetType: 'category',
+        targetId: 'cat-1',
+        platformFeePct: null,
+      })
+    })
+
+    // Wait until runPatches finishes reloading commissions and re-enables row controls.
+    const photoResetBtns = screen.getAllByRole('button', {
+      name: 'Reset photo override for Kuala Lumpur Run',
+    })
+    await waitFor(() => expect(photoResetBtns[0]).toBeEnabled())
+
+    // Dedicated photo reset clears only event photoFeePct.
+    fetchMock.mockClear()
+    fireEvent.click(photoResetBtns[0])
+    await waitFor(() => {
+      const patchCalls = fetchMock.mock.calls.filter(
+        ([url, init]) => url === '/api/admin/commissions' && init?.method === 'PATCH',
+      )
+      expect(patchCalls).toHaveLength(1)
+      expect(JSON.parse(String(patchCalls[0][1]?.body))).toEqual({
+        targetType: 'event',
+        targetId: 'evt-1',
+        photoFeePct: null,
+      })
+    })
+    await waitFor(() => expect(photoResetBtns[0]).toBeEnabled())
   })
 })
 
