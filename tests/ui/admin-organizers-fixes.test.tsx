@@ -176,6 +176,36 @@ describe('UAT #1, #2, #33: OrganizerFormDialog & ApplyForm', () => {
     expect(await screen.findByText('This slug is already taken')).toBeInTheDocument()
     expect(screen.getByLabelText('URL slug')).toHaveAttribute('aria-invalid', 'true')
     expect(alertSpy).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('URL slug'), { target: { value: 'kl-run-2' } })
+    expect(screen.queryByText('This slug is already taken')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('URL slug')).toHaveAttribute('aria-invalid', 'false')
+  })
+
+  it('shows and clears duplicate contact-email error on the email field without hiding form errors', async () => {
+    mocks.selectSingle.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: '23505',
+        message: 'duplicate key value violates unique constraint "organizers_contact_email_key"',
+      },
+    })
+
+    render(
+      <OrganizerFormDialog open={true} onOpenChange={vi.fn()} onSuccess={vi.fn()} />
+    )
+
+    fireEvent.change(screen.getByLabelText('Organizer name'), { target: { value: 'KL Run' } })
+    fireEvent.change(screen.getByLabelText('URL slug'), { target: { value: 'kl-run' } })
+    fireEvent.change(screen.getByLabelText('Contact email'), { target: { value: 'dup@klrun.my' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create organizer' }))
+
+    expect(await screen.findByText('This contact email is already registered')).toBeInTheDocument()
+    expect(screen.getByLabelText('Contact email')).toHaveAttribute('aria-invalid', 'true')
+
+    fireEvent.change(screen.getByLabelText('Contact email'), { target: { value: 'new@klrun.my' } })
+    expect(screen.queryByText('This contact email is already registered')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Contact email')).toHaveAttribute('aria-invalid', 'false')
   })
 
   it('sets approved_at when admin creates an organizer (#2)', async () => {

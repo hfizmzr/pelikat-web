@@ -312,7 +312,7 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                                 setCategoryDrafts((p) => ({ ...p, [cat.id]: e.target.value }))
                               }
                               className="w-24 h-8 text-[12px]"
-                              disabled={busy}
+                              disabled={busy || photoBusy}
                             />
                           </div>
                           {isPhysical && (

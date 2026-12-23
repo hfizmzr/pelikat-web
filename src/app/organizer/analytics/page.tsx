@@ -27,21 +27,43 @@ export default async function OrganizerAnalyticsPage() {
     )
   }
 
-  const [{ data: events }, { data: registrations }, { data: ageGroupRows, error: ageGroupError }] = await Promise.all([
+  const PAGE_SIZE = 1000
+  const fetchAllRegistrations = async () => {
+    const all: Array<{
+      id: string
+      event_id: string
+      runner_id: string | null
+      payment_status: string | null
+      checked_in: boolean | null
+      events: { name: string } | null
+      race_categories: { name: string; price: number | string | null } | null
+    }> = []
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: page, error } = await supabase
+        .from('registrations')
+        .select(`
+          *,
+          events(name),
+          race_categories(name, price),
+          runner_id
+        `)
+        .eq('organizer_id', organizerId)
+        .order('id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1)
+      if (error || !page || page.length === 0) break
+      all.push(...page)
+      if (page.length < PAGE_SIZE) break
+    }
+    return all
+  }
+
+  const [{ data: events }, registrations, { data: ageGroupRows, error: ageGroupError }] = await Promise.all([
     supabase
       .from('events')
       .select('id, name, event_date, status')
       .eq('organizer_id', organizerId)
       .order('event_date', { ascending: false }),
-    supabase
-      .from('registrations')
-      .select(`
-        *,
-        events(name),
-        race_categories(name, price),
-        runner_id
-      `)
-      .eq('organizer_id', organizerId),
+    fetchAllRegistrations(),
     supabase.rpc('get_organizer_age_group_counts'),
   ])
 

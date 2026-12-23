@@ -133,7 +133,7 @@ export function RunnerRegistrationActions({
               .eq('user_id', user.id)
           : { error: new Error('Not signed in') }
         if (profileError) {
-          toast.warning('Registration confirmed, but your saved t-shirt size could not be updated.')
+          toast.warning('Registration saved, but your saved t-shirt size could not be updated.')
         }
       }
 
@@ -276,7 +276,7 @@ export function RunnerRegistrationActions({
       </button>
 
       <Dialog open={reviewOpen} onOpenChange={(open) => !isPending && setReviewOpen(open)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Review registration</DialogTitle>
             <DialogDescription>

@@ -447,7 +447,7 @@ export default function AdminBillingPage() {
                   ) : (
                     ledger.map((row) => (
                       <tr key={row.id} className="hover:bg-card/50 transition-colors">
-                        <td className="py-3 px-3 font-medium text-foreground max-w-[160px] truncate" title={row.organizerName}>
+                        <td className="py-3 px-3 font-medium text-foreground max-w-[160px] whitespace-normal break-words">
                           {row.organizerName}
                         </td>
                         <td className="py-3 px-3 text-muted-foreground max-w-[190px] truncate" title={row.description}>

@@ -229,7 +229,53 @@ begin
       and has_function_privilege('authenticated', 'public.register_for_event(uuid, uuid)', 'execute')
       and not has_function_privilege('anon', 'public.confirm_free_registration(uuid)', 'execute')
       and has_function_privilege('authenticated', 'public.confirm_free_registration(uuid)', 'execute')
+      and not has_function_privilege('anon', 'public.allocate_bib(uuid)', 'execute')
+      and not has_function_privilege('authenticated', 'public.allocate_bib(uuid)', 'execute')
     then 'ok  ' else 'FAIL' end);
+
+  -- ── 12 allocate_bib reuses cancelled lower BIB slot ────────────────────────
+  declare
+    v_cat_gap uuid;
+    v_u_a uuid := gen_random_uuid();
+    v_u_b uuid := gen_random_uuid();
+    v_u_c uuid := gen_random_uuid();
+    v_reg_a public.registrations;
+    v_reg_b public.registrations;
+    v_reg_c public.registrations;
+  begin
+    insert into auth.users (id, email, raw_app_meta_data) values
+      (v_u_a, 'ra-107@test.local', '{}'),
+      (v_u_b, 'rb-107@test.local', '{}'),
+      (v_u_c, 'rc-107@test.local', '{}');
+    insert into public.runner_profiles (user_id, full_name, pdpa_agreed) values (v_u_a, 'Runner A', true);
+    insert into public.runner_profiles (user_id, full_name, pdpa_agreed) values (v_u_b, 'Runner B', true);
+    insert into public.runner_profiles (user_id, full_name, pdpa_agreed) values (v_u_c, 'Runner C', true);
+
+    insert into public.race_categories (event_id, name, price, max_slots, bib_prefix, bib_start)
+    values (v_ev_phys, 'Free Gap Test', 0, 2, 'G', 1)
+    returning id into v_cat_gap;
+
+    perform set_config('request.jwt.claims', json_build_object('sub', v_u_a, 'role', 'authenticated', 'email', 'ra-107@test.local')::text, true);
+    set local role authenticated;
+    select * into v_reg_a from public.register_for_event(v_ev_phys, v_cat_gap);
+    reset role;
+
+    perform set_config('request.jwt.claims', json_build_object('sub', v_u_b, 'role', 'authenticated', 'email', 'rb-107@test.local')::text, true);
+    set local role authenticated;
+    select * into v_reg_b from public.register_for_event(v_ev_phys, v_cat_gap);
+    reset role;
+
+    delete from public.registrations where id = v_reg_a.id;
+
+    perform set_config('request.jwt.claims', json_build_object('sub', v_u_c, 'role', 'authenticated', 'email', 'rc-107@test.local')::text, true);
+    set local role authenticated;
+    select * into v_reg_c from public.register_for_event(v_ev_phys, v_cat_gap);
+    reset role;
+
+    v_log := v_log || format(E'\n%s 12 allocate_bib reuses cancelled lower BIB: a=%s b=%s c=%s',
+      case when v_reg_a.bib_number = 'G1' and v_reg_b.bib_number = 'G2' and v_reg_c.bib_number = 'G1' then 'ok  ' else 'FAIL' end,
+      v_reg_a.bib_number, v_reg_b.bib_number, v_reg_c.bib_number);
+  end;
 
   raise exception 'TEST REPORT 107 (all changes rolled back):%', v_log;
 end

@@ -99,6 +99,24 @@ describe('BadgeCertificateButton share affordance (FR-65)', () => {
     expect(clickSpy).not.toHaveBeenCalled()
   })
 
+  it('downloads the certificate PNG when navigator.share rejects with NotAllowedError', async () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const createObjectURL = vi.fn().mockReturnValue('blob:mock-cert')
+    const revokeObjectURL = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true })
+    const notAllowed = Object.assign(new Error('Activation expired'), { name: 'NotAllowedError' })
+    const share = vi.fn().mockRejectedValue(notAllowed)
+    const canShare = vi.fn().mockReturnValue(true)
+    stubNavigatorApis({ share, canShare, clipboard: undefined })
+
+    render(<BadgeCertificateButton badge={BADGE} />)
+    fireEvent.click(screen.getByRole('button', { name: /share/i }))
+
+    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('button', { name: /image saved to share/i })).toBeTruthy()
+  })
+
   it('downloads the certificate PNG when Web Share files is unsupported', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {

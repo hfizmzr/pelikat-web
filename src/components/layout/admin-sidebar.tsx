@@ -33,16 +33,18 @@ function useAdminNavData() {
 
   useEffect(() => {
     let active = true
+    let latestSeq = 0
     supabase.auth.getUser().then(({ data }) => {
       if (active) setUser(data.user)
     })
     const refreshActiveOrgCount = () => {
+      const seq = ++latestSeq
       supabase
         .from('organizers')
         .select('id', { count: 'exact', head: true })
         .eq('is_active', true)
         .then(({ count }) => {
-          if (active) setActiveOrgCount(count ?? 0)
+          if (active && seq === latestSeq) setActiveOrgCount(count ?? 0)
         })
     }
     refreshActiveOrgCount()

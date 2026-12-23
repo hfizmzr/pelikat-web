@@ -329,7 +329,9 @@ describe('RunnerRegistrationActions review step & free display (UAT #9, #28)', (
     fireEvent.change(await screen.findByLabelText('T-shirt size'), { target: { value: 'L' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm free registration' }))
 
-    await waitFor(() => expect(h.toastWarning).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.toastWarning).toHaveBeenCalledWith(
+      'Registration saved, but your saved t-shirt size could not be updated.'
+    ))
     expect(h.refresh).toHaveBeenCalled()
   })
 })

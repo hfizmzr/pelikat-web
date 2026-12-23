@@ -16,6 +16,103 @@
 --
 -- Note: PL/pgSQL bodies use -- comments only.
 
+create or replace function public.allocate_bib(p_registration_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_reg record;
+  v_cat record;
+  v_event_type text;
+  v_last_number int;
+  v_next_number int;
+  v_width int;
+  v_bib text;
+  v_attempt int;
+begin
+  select * into v_reg
+  from public.registrations
+  where id = p_registration_id
+    and bib_number is null
+  for update;
+
+  if not found then
+    return null;
+  end if;
+
+  select event_type into v_event_type
+  from public.events
+  where id = v_reg.event_id;
+
+  if v_event_type = 'virtual' then
+    return null;
+  end if;
+
+  select bib_prefix, bib_start, max_slots
+  into v_cat
+  from public.race_categories
+  where id = v_reg.category_id;
+
+  v_cat.bib_start := coalesce(v_cat.bib_start, 1);
+  v_cat.max_slots := coalesce(v_cat.max_slots, 9999);
+  v_last_number := v_cat.bib_start + v_cat.max_slots - 1;
+  v_width := length(v_last_number::text);
+
+  for v_attempt in 1..3 loop
+    -- Strip the category's bib_prefix before parsing digits: a numeric
+    -- prefix (bib_prefix is free text) would otherwise inflate v_next_number.
+    select coalesce(max(
+      nullif(regexp_replace(substr(bib_number, length(coalesce(v_cat.bib_prefix, '')) + 1), '\D', '', 'g'), '')::int
+    ), v_cat.bib_start - 1) + 1
+    into v_next_number
+    from public.registrations
+    where event_id = v_reg.event_id
+      and category_id = v_reg.category_id;
+
+    -- Cancelled registrations delete their row, leaving a gap below max().
+    -- Reuse the lowest unused number within the category range before failing.
+    if v_next_number > v_last_number then
+      select s into v_next_number
+      from generate_series(v_cat.bib_start, v_last_number) as s
+      where not exists (
+        select 1
+        from public.registrations r
+        where r.event_id = v_reg.event_id
+          and r.category_id = v_reg.category_id
+          and r.bib_number = coalesce(v_cat.bib_prefix, '') || lpad(s::text, v_width, '0')
+      )
+      order by s
+      limit 1;
+    end if;
+
+    if v_next_number is null or v_next_number > v_last_number then
+      raise exception 'Category is full';
+    end if;
+
+    v_bib := coalesce(v_cat.bib_prefix, '') || lpad(v_next_number::text, v_width, '0');
+
+    begin
+      update public.registrations
+      set bib_number = v_bib
+      where id = p_registration_id;
+      exit;
+    exception
+      when unique_violation then
+        if v_attempt = 3 then
+          raise exception 'Could not assign BIB, please try again';
+        end if;
+    end;
+  end loop;
+
+  return v_bib;
+end;
+$$;
+
+revoke execute on function public.allocate_bib(uuid) from public, anon, authenticated;
+grant execute on function public.allocate_bib(uuid) to service_role;
+
 create or replace function public.register_for_event(
   p_event_id uuid,
   p_category_id uuid

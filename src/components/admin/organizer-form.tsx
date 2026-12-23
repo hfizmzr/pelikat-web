@@ -37,7 +37,7 @@ function getOrganizerFormError(error: { code?: string; message: string; details?
       return { field: 'slug' as const, message: 'This slug is already taken' }
     }
     if (text.includes('contact_email') || text.includes('email')) {
-      return { field: 'form' as const, message: 'This contact email is already registered' }
+      return { field: 'email' as const, message: 'This contact email is already registered' }
     }
     return { field: 'form' as const, message: 'An organizer with this slug or email already exists' }
   }
@@ -50,6 +50,7 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
   const [slug, setSlug] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [slugError, setSlugError] = useState('')
+  const [emailError, setEmailError] = useState('')
   const [formError, setFormError] = useState('')
 
   const isEdit = !!organizer
@@ -59,6 +60,7 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
     setSlug(organizer?.slug || '')
     setContactEmail(organizer?.contact_email || '')
     setSlugError('')
+    setEmailError('')
     setFormError('')
   }
 
@@ -75,6 +77,7 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
     e.preventDefault()
     setSubmitting(true)
     setSlugError('')
+    setEmailError('')
     setFormError('')
     // Normalize once on submit — regenerating on every keystroke fights
     // manual slug entry (dashes get eaten mid-typing).
@@ -96,6 +99,7 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
       if (error) {
         const mapped = getOrganizerFormError(error)
         if (mapped.field === 'slug') setSlugError(mapped.message)
+        else if (mapped.field === 'email') setEmailError(mapped.message)
         else setFormError(mapped.message)
       } else if (data) {
         onSuccess(data)
@@ -117,6 +121,7 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
       if (error) {
         const mapped = getOrganizerFormError(error)
         if (mapped.field === 'slug') setSlugError(mapped.message)
+        else if (mapped.field === 'email') setEmailError(mapped.message)
         else setFormError(mapped.message)
       } else {
         const { data: created } = await supabase
@@ -197,7 +202,10 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
               id={isEdit ? 'edit-slug' : 'slug'}
               placeholder="kuala-lumpur-city-run"
               value={slug}
-              onChange={(e) => setSlug(e.target.value)}
+              onChange={(e) => {
+                setSlug(e.target.value)
+                if (slugError) setSlugError('')
+              }}
               aria-invalid={Boolean(slugError)}
               required
               className="bg-background border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
@@ -214,9 +222,16 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
               type="email"
               placeholder="organizer@example.com"
               value={contactEmail}
-              onChange={(e) => setContactEmail(e.target.value)}
+              onChange={(e) => {
+                setContactEmail(e.target.value)
+                if (emailError) setEmailError('')
+              }}
+              aria-invalid={Boolean(emailError)}
               className="bg-background border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
             />
+            {emailError && (
+              <p role="alert" className="text-[12px] text-destructive font-inter">{emailError}</p>
+            )}
             <p className="text-[11px] text-muted-foreground font-inter">Used for login and notifications</p>
           </div>
           {formError && (

@@ -62,14 +62,22 @@ export function BadgeCertificateButton({ badge }: { badge: BadgeCertificate }) {
             text: `I earned the ${badge.badgeName} badge on Pelikat`,
             files: [file],
           })
+          setSharing(false)
+          return
         } catch (err) {
           // User cancelling the share sheet is not an error — skip fallback download.
-          if (!(err instanceof Error && err.name === 'AbortError')) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            setSharing(false)
+            return
+          }
+          // Expired user activation (NotAllowedError) or share failure: fall
+          // through to download the already-fetched PNG instead of failing.
+          if (!(err instanceof Error && err.name === 'NotAllowedError')) {
             flashLabel('Could not share')
+            setSharing(false)
+            return
           }
         }
-        setSharing(false)
-        return
       }
 
       const objectUrl = URL.createObjectURL(blob)
