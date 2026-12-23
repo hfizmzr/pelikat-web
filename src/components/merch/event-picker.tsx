@@ -19,7 +19,7 @@ export function MerchEventPicker({ events, value }: { events: MerchEventOption[]
       value={value}
       onValueChange={(id) => router.push(id === MERCH_SCOPE_ALL ? pathname : `${pathname}?event=${id}`)}
     >
-      <SelectTrigger className="w-full sm:w-72" aria-label="Show merch for">
+      <SelectTrigger className="min-w-0 flex-1 bg-card sm:w-72 sm:flex-none" aria-label="Show merch for">
         <SelectValue placeholder="All merch" />
       </SelectTrigger>
       <SelectContent>
@@ -28,7 +28,7 @@ export function MerchEventPicker({ events, value }: { events: MerchEventOption[]
         {events.map((event) => (
           <SelectItem key={event.id} value={event.id}>
             {event.name}
-            <span className="ml-2 text-muted-foreground text-[12px]">
+            <span className="ml-2 text-[13px] text-muted-foreground">
               {new Date(event.event_date).toLocaleDateString('en-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' })}
             </span>
           </SelectItem>

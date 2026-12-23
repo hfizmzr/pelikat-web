@@ -1,6 +1,9 @@
 import { MapPin, ReceiptText, Truck } from "lucide-react"
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import { EmptyState } from '@/components/app/empty-state'
+import { TopBar } from '@/components/app/top-bar'
+import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/server'
 import {
   RUNNER_MERCH_ORDER_SELECT,
@@ -8,7 +11,7 @@ import {
   orderItemCount,
   type RunnerMerchOrder,
 } from '@/lib/merch'
-import { OrderStatusChip, StoreHeader, formatOrderDate } from '@/components/merch/store/store-ui'
+import { OrderStatusChip, formatOrderDate } from '@/components/merch/store/store-ui'
 
 export const metadata: Metadata = {
   title: 'My merch orders - Pelikat',
@@ -41,21 +44,22 @@ export default async function RunnerMerchOrdersPage() {
   const pastOrders = orders.filter((o) => !ACTIVE.includes(o.status))
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      <StoreHeader title="My merch orders" backHref="/runner/merch" />
+    <div className="flex w-full flex-col pb-6">
+      <TopBar title="My merch orders" href="/runner/merch" backLabel="Back to the store" />
 
-      <div className="flex flex-col px-5 py-5 gap-3">
+      <div className="flex flex-col gap-3 px-5 pt-3">
         {orders.length === 0 ? (
-          <div className="bg-card rounded-2xl border border-border/60 p-8 flex flex-col items-center text-center">
-            <div className="w-14 h-14 bg-muted rounded-full flex items-center justify-center mb-3">
-              <ReceiptText className="size-[28px] text-muted-foreground" />
-            </div>
-            <p className="text-[14px] font-medium text-foreground mb-1">No orders yet</p>
-            <p className="text-[12px] text-muted-foreground mb-4">Orders you place will show up here with their status.</p>
-            <Link href="/runner/merch" className="px-6 py-3 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium">
-              Browse merch
-            </Link>
-          </div>
+          <EmptyState
+            icon={ReceiptText}
+            title="No orders yet"
+            action={
+              <Button asChild>
+                <Link href="/runner/merch">Browse merch</Link>
+              </Button>
+            }
+          >
+            Orders you place will show up here with their status.
+          </EmptyState>
         ) : (
           <>
             {activeOrders.map((order) => (
@@ -63,7 +67,7 @@ export default async function RunnerMerchOrdersPage() {
             ))}
             {pastOrders.length > 0 && (
               <>
-                <h2 className="text-[11px] font-medium text-muted-foreground mt-2">Past orders</h2>
+                <h2 className="mt-3 text-lg leading-snug font-semibold">Past orders</h2>
                 {pastOrders.map((order) => (
                   <OrderCard key={order.id} order={order} />
                 ))}
@@ -83,27 +87,27 @@ function OrderCard({ order }: { order: RunnerMerchOrder }) {
   return (
     <Link
       href={`/runner/merch/orders/${order.id}`}
-      className="flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border/60 active:scale-[0.98] transition-transform"
+      className="flex flex-col gap-3 rounded-3xl bg-card p-5 outline-none transition-transform focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col min-w-0">
-          <span className="font-mono text-[14px] font-medium text-foreground">{order.order_number}</span>
-          <span className="flex items-center gap-1 text-[11px] text-muted-foreground min-w-0">
-            <Method className="size-[12px] shrink-0" />
-            <span className="truncate">
-              {order.fulfillment_method === 'delivery' ? 'Delivery' : order.events?.name ?? 'Pickup'} ·{' '}
-              {formatOrderDate(order.created_at)}
-            </span>
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <span className="font-mono font-semibold">{order.order_number}</span>
         <OrderStatusChip status={order.status} />
       </div>
       <div className="flex items-end justify-between gap-3">
-        <span className="text-[12px] text-muted-foreground line-clamp-1 min-w-0">
-          {count} {count === 1 ? 'item' : 'items'}
-          {names.length > 0 ? ` · ${names.join(', ')}` : ''}
-        </span>
-        <span className="font-mono text-[15px] font-medium tabular-nums text-foreground whitespace-nowrap">
+        <div className="min-w-0">
+          <p className="line-clamp-2 text-[15px] wrap-break-word">
+            {count} {count === 1 ? 'item' : 'items'}
+            {names.length > 0 ? ` · ${names.join(', ')}` : ''}
+          </p>
+          <p className="mt-0.5 flex items-start gap-1.5 text-[13px] text-muted-foreground">
+            <Method aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
+            <span className="min-w-0 wrap-break-word">
+              {order.fulfillment_method === 'delivery' ? 'Delivery' : order.events?.name ?? 'Pickup'} ·{' '}
+              {formatOrderDate(order.created_at)}
+            </span>
+          </p>
+        </div>
+        <span className="text-[17px] font-semibold whitespace-nowrap tabular-nums">
           {formatRM(Number(order.total_amount))}
         </span>
       </div>

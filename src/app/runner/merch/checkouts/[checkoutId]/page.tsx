@@ -2,6 +2,9 @@ import { ChevronRight, CircleCheck, CircleX, MapPin, Truck } from "lucide-react"
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { HeroCard } from '@/components/app/hero-card'
+import { TopBar } from '@/components/app/top-bar'
+import { Card } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/server'
 import {
   MERCH_CANCEL_REASON_LABEL,
@@ -13,7 +16,7 @@ import {
   type RunnerMerchCheckout,
   type RunnerMerchOrder,
 } from '@/lib/merch'
-import { Notice, OrderStatusChip, StoreHeader, formatOrderDate } from '@/components/merch/store/store-ui'
+import { DetailRow, Notice, OrderStatusChip, formatOrderDate } from '@/components/merch/store/store-ui'
 import { PendingOrderActions } from '@/components/merch/store/pending-order-actions'
 
 export const metadata: Metadata = {
@@ -50,46 +53,53 @@ export default async function RunnerMerchCheckoutStatusPage({
   )
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      <StoreHeader title="Checkout" subtitle={checkout.checkout_number} backHref="/runner/merch/orders" />
+    <div className="flex w-full flex-col pb-6">
+      <TopBar
+        title="Checkout"
+        description={checkout.checkout_number}
+        href="/runner/merch/orders"
+        backLabel="Back to my orders"
+      />
 
-      <div className="flex flex-col px-5 py-5 gap-5">
+      <div className="flex flex-col gap-4 px-5 pt-3">
         {checkout.status === 'paid' ? (
-          <section className="bg-success/10 border border-success/30 rounded-2xl p-5 flex flex-col items-center text-center gap-2">
-            <CircleCheck className="size-[44px] text-success" />
-            <h2 className="text-[18px] font-medium text-success">Payment successful</h2>
-            <p className="text-[12px] text-success/80">
+          <HeroCard aria-labelledby="payment-successful" className="text-center">
+            <CircleCheck aria-hidden="true" className="mx-auto size-11" />
+            <h2 id="payment-successful" className="mt-2 text-[22px] leading-tight font-semibold">Payment successful</h2>
+            <p className="mt-1 text-[15px] text-pretty">
               {orders.length > 1
                 ? `Your ${orders.length} orders are confirmed. Each seller fulfils their own order.`
                 : 'Your order is confirmed.'}
             </p>
-          </section>
+          </HeroCard>
         ) : checkout.status === 'cancelled' ? (
-          <section className="bg-card rounded-2xl border border-border/60 p-4 flex items-start gap-3">
-            <CircleX className="size-[22px] text-destructive shrink-0" />
-            <div className="flex flex-col">
-              <span className="text-[14px] font-medium text-foreground">Checkout cancelled</span>
-              <span className="text-[12px] text-muted-foreground leading-[18px]">
+          <Card className="flex-row items-start gap-3.5 p-5">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-destructive/10 text-destructive">
+              <CircleX aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-semibold">Checkout cancelled</h2>
+              <p className="text-sm text-pretty text-muted-foreground">
                 {(checkout.cancel_reason && MERCH_CANCEL_REASON_LABEL[checkout.cancel_reason]) ??
                   'This checkout was cancelled.'}
-              </span>
+              </p>
             </div>
-          </section>
+          </Card>
         ) : (
-          <section className="bg-card rounded-2xl border border-border/60 p-4 flex flex-col gap-4">
-            <div className="flex flex-col">
-              <span className="text-[14px] font-medium text-foreground">Awaiting payment</span>
-              <span className="text-[12px] text-muted-foreground">
+          <Card className="gap-4 p-5">
+            <div>
+              <h2 className="font-semibold">Awaiting payment</h2>
+              <p className="text-sm text-muted-foreground">
                 One payment of {formatRM(Number(checkout.total_amount))} covers{' '}
                 {orders.length === 1 ? 'this order' : `all ${orders.length} orders`}.
-              </span>
+              </p>
             </div>
             <PendingOrderActions kind="checkout" id={checkout.id} expiresAt={checkout.expires_at} />
-          </section>
+          </Card>
         )}
 
         <section className="flex flex-col gap-3">
-          <h2 className="text-[11px] font-medium text-muted-foreground px-1">
+          <h2 className="mt-1 text-lg leading-snug font-semibold">
             {orders.length === 1 ? 'Order' : `${orders.length} orders`}
           </h2>
           {orders.map((order) => {
@@ -99,30 +109,30 @@ export default async function RunnerMerchCheckoutStatusPage({
               <Link
                 key={order.id}
                 href={`/runner/merch/orders/${order.id}`}
-                className="flex flex-col gap-2 p-4 rounded-2xl bg-card border border-border/60 active:scale-[0.98] transition-transform"
+                className="flex flex-col gap-3 rounded-3xl bg-card p-5 outline-none transition-transform focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-[13px] font-medium text-foreground truncate">
+                  <div className="min-w-0">
+                    <p className="font-semibold wrap-break-word">
                       {(order.organizer_id && sellerNames.get(order.organizer_id)) || 'Organizer'}
-                    </span>
-                    <span className="font-mono text-[12px] text-muted-foreground">{order.order_number}</span>
+                    </p>
+                    <p className="font-mono text-sm text-muted-foreground">{order.order_number}</p>
                   </div>
                   <OrderStatusChip status={order.status} />
                 </div>
-                <div className="flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
-                  <span className="flex items-center gap-1 min-w-0">
-                    <Method className="size-[13px] shrink-0" />
-                    <span className="truncate">
+                <div className="flex items-end justify-between gap-3">
+                  <p className="flex min-w-0 items-start gap-1.5 text-[13px] text-muted-foreground">
+                    <Method aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
+                    <span className="min-w-0 wrap-break-word">
                       {order.fulfillment_method === 'delivery'
                         ? 'Delivered by the organizer'
                         : `Pickup at REPC${order.events ? ` · ${order.events.name}` : ''}`}{' '}
                       · {count} {count === 1 ? 'item' : 'items'}
                     </span>
-                  </span>
-                  <span className="flex items-center gap-1 font-mono text-[13px] font-medium text-foreground whitespace-nowrap">
+                  </p>
+                  <span className="flex items-center gap-1 text-[17px] font-semibold whitespace-nowrap tabular-nums">
                     {formatRM(Number(order.total_amount))}
-                    <ChevronRight className="size-[16px] text-muted-foreground" />
+                    <ChevronRight aria-hidden="true" className="size-[18px] text-muted-foreground" />
                   </span>
                 </div>
               </Link>
@@ -130,35 +140,24 @@ export default async function RunnerMerchCheckoutStatusPage({
           })}
         </section>
 
-        <section className="bg-card rounded-2xl border border-border/60 p-4 flex flex-col gap-2 text-[12px]">
-          <span className="text-[14px] font-medium text-foreground mb-1">Payment</span>
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Total</span>
-            <span className="font-mono text-foreground">{formatRM(Number(checkout.total_amount))}</span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Method</span>
-            <span className="text-foreground">
+        <Card className="gap-3 p-5 text-sm">
+          <h2 className="text-base font-semibold">Payment</h2>
+          <dl className="flex flex-col gap-2">
+            <DetailRow label="Total">
+              <span className="font-semibold tabular-nums">{formatRM(Number(checkout.total_amount))}</span>
+            </DetailRow>
+            <DetailRow label="Method">
               {checkout.payment_method ? MERCH_PAYMENT_METHOD_LABEL[checkout.payment_method] : '—'}
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Placed</span>
-            <span className="text-foreground">{formatOrderDate(checkout.created_at)}</span>
-          </div>
-          {checkout.paid_at && (
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Paid</span>
-              <span className="text-foreground">{formatOrderDate(checkout.paid_at)}</span>
-            </div>
-          )}
-          {checkout.payment_ref && (
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Reference</span>
-              <span className="font-mono text-foreground truncate">{checkout.payment_ref}</span>
-            </div>
-          )}
-        </section>
+            </DetailRow>
+            <DetailRow label="Placed">{formatOrderDate(checkout.created_at)}</DetailRow>
+            {checkout.paid_at && <DetailRow label="Paid">{formatOrderDate(checkout.paid_at)}</DetailRow>}
+            {checkout.payment_ref && (
+              <DetailRow label="Reference">
+                <span className="font-mono select-all">{checkout.payment_ref}</span>
+              </DetailRow>
+            )}
+          </dl>
+        </Card>
 
         {orders.some((o) => o.fulfillment_method === 'delivery') && checkout.status !== 'cancelled' && (
           <Notice tone="info" icon={Truck}>

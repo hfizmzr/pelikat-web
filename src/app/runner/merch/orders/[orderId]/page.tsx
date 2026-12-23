@@ -2,6 +2,10 @@ import { Check, CircleCheck, QrCode, Truck } from "lucide-react"
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { HeroCard } from '@/components/app/hero-card'
+import { TopBar } from '@/components/app/top-bar'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/server'
 import {
   MERCH_CANCEL_REASON_LABEL,
@@ -12,7 +16,8 @@ import {
   formatShippingAddress,
   type RunnerMerchOrder,
 } from '@/lib/merch'
-import { Notice, OrderStatusChip, StoreHeader, formatOrderDate } from '@/components/merch/store/store-ui'
+import { DetailRow, Notice, OrderStatusChip, formatOrderDate } from '@/components/merch/store/store-ui'
+import { cn } from '@/lib/utils'
 import { PendingOrderActions } from '@/components/merch/store/pending-order-actions'
 
 export const metadata: Metadata = {
@@ -77,46 +82,48 @@ export default async function RunnerMerchOrderPage({
       : { data: null }
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      <StoreHeader
+    <div className="flex w-full flex-col pb-6">
+      <TopBar
         title="Order details"
-        subtitle={isDelivery ? 'Delivery' : order.events?.name}
-        backHref={backHref}
+        description={isDelivery ? 'Delivery' : order.events?.name}
+        href={backHref}
       />
 
-      <div className="flex flex-col px-5 py-5 gap-5">
+      <div className="flex flex-col gap-4 px-5 pt-3">
         {/* FR-72: confirmation with the order number */}
         {justPaid ? (
-          <section className="bg-success/10 border border-success/30 rounded-2xl p-5 flex flex-col items-center text-center gap-2">
-            <CircleCheck className="size-[44px] text-success" />
-            <h2 className="text-[18px] font-medium text-success">Payment successful</h2>
-            <p className="text-[12px] text-success/80">Your order is confirmed. Keep this order number:</p>
-            <span className="mt-1 px-4 py-2 rounded-xl bg-background/60 font-mono text-[22px] font-medium text-foreground">
+          <HeroCard aria-labelledby="payment-successful" className="text-center">
+            <CircleCheck aria-hidden="true" className="mx-auto size-11" />
+            <h2 id="payment-successful" className="mt-2 text-[22px] leading-tight font-semibold">Payment successful</h2>
+            <p className="mt-1 text-[15px]">Your order is confirmed. Keep this order number:</p>
+            <p className="mt-3 inline-block rounded-2xl bg-card px-4 py-2 font-mono text-[22px] font-semibold text-card-foreground select-all">
               {order.order_number}
-            </span>
-          </section>
+            </p>
+          </HeroCard>
         ) : (
-          <section className="bg-card rounded-2xl border border-border/60 p-4 flex items-center justify-between gap-3">
-            <div className="flex flex-col">
-              <span className="text-[11px] font-medium text-muted-foreground">Order number</span>
-              <span className="font-mono text-[18px] font-medium text-foreground">{order.order_number}</span>
-              <span className="text-[11px] text-muted-foreground">Placed {formatOrderDate(order.created_at)}</span>
+          <Card className="gap-1 p-5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[13px] text-muted-foreground">Order number</p>
+              <OrderStatusChip status={order.status} />
             </div>
-            <OrderStatusChip status={order.status} />
-          </section>
+            <p className="font-mono text-xl font-semibold select-all">{order.order_number}</p>
+            <p className="text-[13px] text-muted-foreground">Placed {formatOrderDate(order.created_at)}</p>
+          </Card>
         )}
 
         {/* FR-73: status */}
-        <section className="bg-card rounded-2xl border border-border/60 p-4 flex flex-col gap-4">
-          <div className="flex items-start gap-3">
-            <meta.icon className="size-[22px] text-primary" />
-            <div className="flex flex-col">
-              <span className="text-[14px] font-medium text-foreground">{meta.label}</span>
-              <span className="text-[12px] text-muted-foreground leading-[18px]">
+        <Card className="gap-5 p-5">
+          <div className="flex items-start gap-3.5">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-secondary text-secondary-foreground">
+              <meta.icon aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-semibold">{meta.label}</h2>
+              <p className="text-sm text-pretty text-muted-foreground">
                 {order.status === 'cancelled' && order.cancel_reason
                   ? MERCH_CANCEL_REASON_LABEL[order.cancel_reason] ?? meta.description
                   : meta.description}
-              </span>
+              </p>
             </div>
           </div>
 
@@ -126,24 +133,26 @@ export default async function RunnerMerchOrderPage({
                 const done = i <= reached
                 const at = step.at(order)
                 return (
-                  <li key={step.status} className="flex gap-3">
-                    <div className="flex flex-col items-center">
+                  <li key={step.status} className="group flex gap-3.5">
+                    <div className="flex w-11 flex-col items-center">
                       <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center border-2 ${
-                          done ? 'bg-success border-success' : 'border-border'
-                        }`}
+                        className={cn(
+                          'flex size-6 items-center justify-center rounded-full border-2',
+                          done ? 'border-primary bg-primary text-primary-foreground' : 'border-input'
+                        )}
                       >
-                        {done && <Check className="size-[14px] text-white dark:text-background" />}
+                        {done && <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />}
                       </span>
                       {i < timeline.length - 1 && (
-                        <span className={`w-0.5 flex-1 min-h-5 ${i < reached ? 'bg-success' : 'bg-accent'}`} />
+                        <span className={cn('min-h-5 w-0.5 flex-1', i < reached ? 'bg-primary' : 'bg-border')} />
                       )}
                     </div>
-                    <div className="flex flex-col pb-4">
-                      <span className={`text-[13px] font-medium ${done ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    <div className="pb-4 group-last:pb-0">
+                      <p className={done ? 'font-medium' : 'text-muted-foreground'}>
                         {step.label}
-                      </span>
-                      {done && at && <span className="text-[11px] text-muted-foreground">{formatOrderDate(at)}</span>}
+                        <span className="sr-only">{done ? ' (done)' : ' (not yet)'}</span>
+                      </p>
+                      {done && at && <p className="text-[13px] text-muted-foreground">{formatOrderDate(at)}</p>}
                     </div>
                   </li>
                 )
@@ -153,12 +162,9 @@ export default async function RunnerMerchOrderPage({
 
           {order.status === 'pending' &&
             (order.checkout_id ? (
-              <Link
-                href={`/runner/merch/checkouts/${order.checkout_id}`}
-                className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium text-center"
-              >
-                Go to checkout to pay
-              </Link>
+              <Button asChild size="lg" className="w-full">
+                <Link href={`/runner/merch/checkouts/${order.checkout_id}`}>Go to checkout to pay</Link>
+              </Button>
             ) : (
               <PendingOrderActions kind="order" id={order.id} expiresAt={order.expires_at} />
             ))}
@@ -188,100 +194,87 @@ export default async function RunnerMerchOrderPage({
               ships.
             </Notice>
           )}
-        </section>
+        </Card>
 
         {/* Delivery */}
         {isDelivery && (
-          <section className="bg-card rounded-2xl border border-border/60 p-4 flex flex-col gap-3 text-[12px]">
-            <span className="text-[14px] font-medium text-foreground">Delivery</span>
+          <Card className="gap-3 p-5 text-sm">
+            <h2 className="text-base font-semibold">Delivery</h2>
             {order.shipping_address && (
-              <div className="flex flex-col gap-0.5">
-                <span className="text-foreground font-medium">{order.shipping_address.recipient_name}</span>
-                <span className="text-muted-foreground">{order.shipping_address.phone}</span>
+              <address className="flex flex-col not-italic wrap-break-word text-muted-foreground">
+                <span className="font-medium text-foreground">{order.shipping_address.recipient_name}</span>
+                <span>{order.shipping_address.phone}</span>
                 {formatShippingAddress(order.shipping_address).map((line) => (
-                  <span key={line} className="text-muted-foreground">
-                    {line}
-                  </span>
+                  <span key={line}>{line}</span>
                 ))}
-              </div>
+              </address>
             )}
             {order.courier_name && (
-              <div className="flex flex-col gap-1 border-t border-border/50 pt-3">
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Courier</span>
-                  <span className="text-foreground">{order.courier_name}</span>
-                </div>
+              <dl className="flex flex-col gap-2 border-t border-border pt-3">
+                <DetailRow label="Courier">{order.courier_name}</DetailRow>
                 {order.tracking_number && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-muted-foreground">Tracking number</span>
-                    <span className="font-mono text-foreground select-all">{order.tracking_number}</span>
-                  </div>
+                  <DetailRow label="Tracking number">
+                    <span className="font-mono select-all">{order.tracking_number}</span>
+                  </DetailRow>
                 )}
-              </div>
+              </dl>
             )}
-          </section>
+          </Card>
         )}
 
         {/* Items */}
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-          <div className="px-4 py-3 border-b border-border/60 text-[14px] font-medium text-foreground">Items</div>
-          <ul className="divide-y divide-border/50">
+        <Card className="gap-0 p-5">
+          <h2 className="font-semibold">Items</h2>
+          <ul className="divide-y divide-border">
             {order.merch_order_items.map((item) => (
-              <li key={item.id} className="px-4 py-3 flex items-center justify-between gap-3">
+              <li key={item.id} className="flex items-start justify-between gap-3 py-3">
                 <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-foreground truncate">{item.product_name ?? 'Item'}</p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="font-medium wrap-break-word">{item.product_name ?? 'Item'}</p>
+                  <p className="text-sm text-muted-foreground">
                     {item.variant_label ?? 'One size'} · {item.quantity} × {formatRM(Number(item.unit_price))}
                   </p>
                 </div>
-                <span className="text-[13px] font-mono font-medium text-foreground whitespace-nowrap">
+                <span className="font-medium whitespace-nowrap tabular-nums">
                   {formatRM(Number(item.unit_price) * item.quantity)}
                 </span>
               </li>
             ))}
           </ul>
-          {isDelivery && (
-            <div className="px-4 py-2 border-t border-border/40 flex items-center justify-between text-[12px]">
-              <span className="text-muted-foreground">Delivery</span>
-              <span className="font-mono text-foreground">{deliveryFee > 0 ? formatRM(deliveryFee) : 'Free'}</span>
+          <dl className="flex flex-col gap-2 border-t border-border pt-3">
+            {isDelivery && (
+              <DetailRow label="Delivery">
+                <span className="tabular-nums">{deliveryFee > 0 ? formatRM(deliveryFee) : 'Free'}</span>
+              </DetailRow>
+            )}
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="font-semibold">Total</dt>
+              <dd className="text-xl font-semibold tracking-tight tabular-nums">{formatRM(Number(order.total_amount))}</dd>
             </div>
-          )}
-          <div className="px-4 py-3 bg-muted/50 border-t border-border/40 flex items-center justify-between">
-            <span className="text-[12px] font-medium text-muted-foreground">Total</span>
-            <span className="text-[18px] font-mono font-medium tabular-nums text-foreground">{formatRM(Number(order.total_amount))}</span>
-          </div>
-        </section>
+          </dl>
+        </Card>
 
         {/* Payment */}
         {order.paid_at && (
-          <section className="bg-card rounded-2xl border border-border/60 p-4 flex flex-col gap-2 text-[12px]">
-            <span className="text-[14px] font-medium text-foreground mb-1">Payment</span>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Method</span>
-              <span className="text-foreground">
+          <Card className="gap-3 p-5 text-sm">
+            <h2 className="text-base font-semibold">Payment</h2>
+            <dl className="flex flex-col gap-2">
+              <DetailRow label="Method">
                 {order.payment_method ? MERCH_PAYMENT_METHOD_LABEL[order.payment_method] : '—'}
-              </span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Paid</span>
-              <span className="text-foreground">{formatOrderDate(order.paid_at)}</span>
-            </div>
-            {order.payment_ref && (
-              <div className="flex justify-between gap-3">
-                <span className="text-muted-foreground">Reference</span>
-                <span className="font-mono text-foreground truncate">{order.payment_ref}</span>
-              </div>
-            )}
-          </section>
+              </DetailRow>
+              <DetailRow label="Paid">{formatOrderDate(order.paid_at)}</DetailRow>
+              {order.payment_ref && (
+                <DetailRow label="Reference">
+                  <span className="font-mono select-all">{order.payment_ref}</span>
+                </DetailRow>
+              )}
+            </dl>
+          </Card>
         )}
 
         {justPaid && (
-          <Link
-            href="/runner/merch/orders"
-            className="w-full py-3.5 rounded-xl bg-accent text-foreground text-[14px] font-medium text-center"
-          >
-            View all my orders
-          </Link>
+          <Button asChild size="lg" variant="secondary" className="w-full">
+            <Link href="/runner/merch/orders">View all my orders</Link>
+          </Button>
         )}
       </div>
     </div>

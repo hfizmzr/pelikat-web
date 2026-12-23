@@ -1,10 +1,12 @@
-import { ChevronRight, ReceiptText } from "lucide-react"
+import { ReceiptText } from "lucide-react"
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import { ListRow } from '@/components/app/list-row'
+import { TopBar } from '@/components/app/top-bar'
+import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/server'
 import { getMarketplaceData, type MarketplaceFilters } from '@/components/merch/store/queries'
 import { Storefront } from '@/components/merch/store/storefront'
-import { StoreHeader } from '@/components/merch/store/store-ui'
 
 export const metadata: Metadata = {
   title: 'Merch store - Pelikat',
@@ -50,34 +52,29 @@ export default async function RunnerMerchPage({
   ])
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background pb-6">
-      <StoreHeader
+    <div className="flex w-full flex-col pb-6">
+      <TopBar
+        href="/runner"
+        backLabel="Back to home"
         title="Merch store"
-        subtitle="From every Pelikat organizer"
-        backHref="/runner"
+        description="From every Pelikat organizer"
         action={
-          <Link
-            href="/runner/merch/orders"
-            aria-label="My merch orders"
-            className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card"
-          >
-            <ReceiptText className="size-[22px]" />
-          </Link>
+          <Button asChild variant="ghost" size="icon">
+            <Link href="/runner/merch/orders" aria-label="My merch orders">
+              <ReceiptText aria-hidden="true" className="size-5" />
+            </Link>
+          </Button>
         }
       />
 
       {(activeOrders ?? 0) > 0 && (
-        <div className="px-5 pt-5">
-          <Link
+        <div className="mx-5 mt-3 rounded-3xl bg-card p-2">
+          <ListRow
+            icon={ReceiptText}
+            title={`${activeOrders} active ${activeOrders === 1 ? 'order' : 'orders'}`}
+            description="See status and details"
             href="/runner/merch/orders"
-            className="flex items-center gap-3 p-4 rounded-2xl bg-card border border-border/60 active:scale-[0.98] transition-transform"
-          >
-            <ReceiptText className="size-[22px] text-primary" />
-            <span className="flex-1 text-[13px] font-medium text-foreground">
-              {activeOrders} active {activeOrders === 1 ? 'order' : 'orders'}
-            </span>
-            <ChevronRight className="size-[20px] text-muted-foreground" />
-          </Link>
+          />
         </div>
       )}
 

@@ -5,6 +5,10 @@ import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { EmptyState } from '@/components/app/empty-state'
+import { SegmentedControl } from '@/components/app/segmented-control'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   MALAYSIA_STATES,
@@ -23,9 +27,10 @@ import {
   type MerchPaymentMethod,
   type MerchShippingAddress,
 } from '@/lib/merch'
+import { cn } from '@/lib/utils'
 import { startMerchCheckout } from '@/components/merch/store-actions'
 import { useMerchCart } from './use-merch-cart'
-import { Notice, ProductThumb } from './store-ui'
+import { DetailRow, Notice, ProductThumb } from './store-ui'
 import { QuantityStepper } from './storefront'
 import { getCartProducts, type CheckoutData, type StoreProduct } from './queries'
 
@@ -40,6 +45,11 @@ const PAYMENT_OPTIONS: { method: MerchPaymentMethod; icon: LucideIcon; hint: str
   { method: 'card', icon: CreditCard, hint: 'Visa / Mastercard' },
 ]
 
+const FULFILLMENT_OPTIONS = [
+  { value: 'pickup', label: 'Pickup', icon: MapPin },
+  { value: 'delivery', label: 'Delivery', icon: Truck },
+] as const
+
 const EMPTY_ADDRESS: MerchShippingAddress = {
   recipient_name: '',
   phone: '',
@@ -49,6 +59,8 @@ const EMPTY_ADDRESS: MerchShippingAddress = {
   city: '',
   state: '',
 }
+
+const SECTION = 'flex flex-col rounded-3xl bg-card'
 
 // Re-check the saved cart against the products as they are now: prices,
 // deadlines and fulfilment options may have changed, and items may have been
@@ -172,17 +184,16 @@ export function Checkout({ data }: { data: CheckoutData }) {
 
   if (cart.lines.length === 0) {
     return (
-      <div className="px-5 py-10 flex flex-col items-center text-center gap-3">
-        <div className="w-16 h-16 bg-card rounded-full flex items-center justify-center border border-border/60">
-          <ShoppingCart className="size-[32px] text-muted-foreground" />
-        </div>
-        <p className="text-[15px] font-medium text-foreground">Your cart is empty</p>
-        <Link
-          href="/runner/merch"
-          className="mt-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium"
-        >
-          Browse merch
-        </Link>
+      <div className="px-5 pt-3">
+        <EmptyState
+          icon={ShoppingCart}
+          title="Your cart is empty"
+          action={
+            <Button asChild>
+              <Link href="/runner/merch">Browse merch</Link>
+            </Button>
+          }
+        />
       </div>
     )
   }
@@ -191,34 +202,28 @@ export function Checkout({ data }: { data: CheckoutData }) {
   const unchosenSet = new Set(unchosen.map((l) => l.variantId))
 
   return (
-    <div className="flex flex-col px-5 py-5 gap-5">
+    <div className="flex flex-col gap-4 px-5 pt-3">
       {loading && (
-        <div className="flex items-center justify-center gap-2 py-6 text-[13px] text-muted-foreground">
-          <LoaderCircle className="size-[18px] animate-spin" />
+        <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+          <LoaderCircle aria-hidden="true" className="size-[18px] animate-spin" />
           Checking your cart…
         </div>
       )}
 
       {loadError && (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive flex items-center justify-between gap-3">
-          <span>Could not check cart availability: {loadError}</span>
-          <button
-            type="button"
-            onClick={() => setRetryNonce((n) => n + 1)}
-            className="shrink-0 rounded-lg border border-destructive/40 px-3 py-1.5 text-[12px] font-medium hover:bg-destructive/10"
-          >
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-destructive/10 py-3 pr-3 pl-4 text-sm text-destructive">
+          <span className="min-w-0 wrap-break-word">Could not check cart availability: {loadError}</span>
+          <Button type="button" variant="outline" size="sm" className="border-current" onClick={() => setRetryNonce((n) => n + 1)}>
             Retry
-          </button>
+          </Button>
         </div>
       )}
 
       {/* Items that need attention */}
       {problemLines.length > 0 && (
-        <section className="bg-card rounded-2xl border border-destructive/30 overflow-hidden">
-          <div className="px-4 py-3 border-b border-border/60 text-[14px] font-medium text-foreground">
-            Needs your attention
-          </div>
-          <ul className="divide-y divide-border/50">
+        <section aria-labelledby="cart-problems" className={SECTION}>
+          <h2 id="cart-problems" className="px-5 pt-5 font-semibold text-destructive">Needs your attention</h2>
+          <ul className="divide-y divide-border px-5">
             {problemLines.map((line) => (
               <CartLineRow key={line.variantId} line={line} cart={cart} disabled={isPending} />
             ))}
@@ -228,12 +233,12 @@ export function Checkout({ data }: { data: CheckoutData }) {
 
       {/* Items waiting for a pickup / delivery choice */}
       {unchosen.length > 0 && (
-        <section className="bg-card rounded-2xl border border-warning/30 overflow-hidden">
-          <div className="px-4 py-3 border-b border-border/60 flex flex-col">
-            <span className="text-[14px] font-medium text-foreground">Choose pickup or delivery</span>
-            <span className="text-[12px] text-muted-foreground">These items can be collected at REPC or delivered.</span>
+        <section aria-labelledby="cart-unchosen" className={SECTION}>
+          <div className="px-5 pt-5">
+            <h2 id="cart-unchosen" className="font-semibold">Choose pickup or delivery</h2>
+            <p className="text-sm text-muted-foreground">These items can be collected at REPC or delivered.</p>
           </div>
-          <ul className="divide-y divide-border/50">
+          <ul className="divide-y divide-border px-5">
             {unchosen.map((line) => (
               <CartLineRow key={line.variantId} line={line} cart={cart} disabled={isPending} />
             ))}
@@ -246,29 +251,29 @@ export function Checkout({ data }: { data: CheckoutData }) {
         const first = group.lines[0] as CheckoutLine
         const seller = sellerNames[group.organizerId] ?? 'Organizer'
         return (
-          <section key={group.key} className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-            <div className="px-4 py-3 border-b border-border/60 flex items-start justify-between gap-3">
-              <div className="flex flex-col min-w-0">
-                <span className="text-[14px] font-medium text-foreground truncate">{seller}</span>
-                <span className="flex items-center gap-1 text-[12px] text-muted-foreground">
+          <section key={group.key} aria-labelledby={`order-${group.key}`} className={SECTION}>
+            <div className="flex items-start justify-between gap-3 pt-3 pr-3 pl-5">
+              <div className="min-w-0 pt-2">
+                <h2 id={`order-${group.key}`} className="font-semibold wrap-break-word">{seller}</h2>
+                <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
                   {group.fulfillment === 'pickup' ? (
                     <>
-                      <MapPin className="size-[13px] shrink-0" />
-                      <span className="truncate">Pickup at REPC{first.eventName ? ` · ${first.eventName}` : ''}</span>
+                      <MapPin aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
+                      <span className="min-w-0">Pickup at REPC{first.eventName ? ` · ${first.eventName}` : ''}</span>
                     </>
                   ) : (
                     <>
-                      <Truck className="size-[13px] shrink-0" />
+                      <Truck aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
                       Delivered by the organizer
                     </>
                   )}
-                </span>
+                </p>
               </div>
-              <Link href="/runner/merch" className="text-[12px] font-medium text-primary whitespace-nowrap">
-                Add more
-              </Link>
+              <Button asChild variant="ghost" size="sm" className="text-primary">
+                <Link href="/runner/merch">Add more</Link>
+              </Button>
             </div>
-            <ul className="divide-y divide-border/50">
+            <ul className="divide-y divide-border px-5">
               {group.lines.map((line) => (
                 <CartLineRow
                   key={line.variantId}
@@ -279,32 +284,28 @@ export function Checkout({ data }: { data: CheckoutData }) {
                 />
               ))}
             </ul>
-            <div className="px-4 py-3 bg-muted/40 border-t border-border/40 flex flex-col gap-1 text-[12px]">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Items</span>
-                <span className="font-mono tabular-nums text-foreground">{formatRM(group.subtotal)}</span>
-              </div>
+            <dl className="mx-5 flex flex-col gap-1 border-t border-border pt-3 pb-5 text-sm">
+              <DetailRow label="Items">
+                <span className="tabular-nums">{formatRM(group.subtotal)}</span>
+              </DetailRow>
               {group.fulfillment === 'delivery' && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Delivery</span>
-                  <span className="font-mono tabular-nums text-foreground">
-                    {group.deliveryFee > 0 ? formatRM(group.deliveryFee) : 'Free'}
-                  </span>
-                </div>
+                <DetailRow label="Delivery">
+                  <span className="tabular-nums">{group.deliveryFee > 0 ? formatRM(group.deliveryFee) : 'Free'}</span>
+                </DetailRow>
               )}
-            </div>
+            </dl>
           </section>
         )
       })}
 
       {/* Delivery address */}
       {needsAddress && (
-        <section className="bg-card rounded-2xl border border-border/60 p-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[14px] font-medium text-foreground">Delivery address</span>
-            <span className="text-[12px] text-muted-foreground">
+        <section aria-labelledby="delivery-address" className={cn(SECTION, 'gap-4 p-5')}>
+          <div>
+            <h2 id="delivery-address" className="font-semibold">Delivery address</h2>
+            <p className="mt-0.5 text-sm text-pretty text-muted-foreground">
               Delivery is handled directly by the organizer. They use this address and phone number to send your order.
-            </span>
+            </p>
           </div>
           <AddressField label="Recipient name" value={address.recipient_name} autoComplete="name"
             onChange={(v) => setAddress({ ...address, recipient_name: v })} maxLength={100} />
@@ -314,18 +315,18 @@ export function Checkout({ data }: { data: CheckoutData }) {
             onChange={(v) => setAddress({ ...address, line1: v })} maxLength={200} />
           <AddressField label="Address line 2 (optional)" value={address.line2 ?? ''} autoComplete="address-line2"
             onChange={(v) => setAddress({ ...address, line2: v })} maxLength={200} />
-          <div className="grid grid-cols-[110px_1fr] gap-2">
+          <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2.5">
             <AddressField label="Postcode" value={address.postcode} autoComplete="postal-code" inputMode="numeric"
               onChange={(v) => setAddress({ ...address, postcode: v })} maxLength={5} />
             <AddressField label="City" value={address.city} autoComplete="address-level2"
               onChange={(v) => setAddress({ ...address, city: v })} maxLength={100} />
           </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="merch-address-state" className="text-[11px] font-medium text-muted-foreground">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="merch-address-state" className="text-sm font-medium">
               State
             </label>
             <Select value={address.state || undefined} onValueChange={(state) => setAddress({ ...address, state })}>
-              <SelectTrigger id="merch-address-state" className="w-full h-11 rounded-xl bg-background text-[14px]">
+              <SelectTrigger id="merch-address-state" className="w-full text-base">
                 <SelectValue placeholder="Choose a state" />
               </SelectTrigger>
               <SelectContent>
@@ -337,13 +338,13 @@ export function Checkout({ data }: { data: CheckoutData }) {
               </SelectContent>
             </Select>
           </div>
-          {addressError && <p className="text-[12px] text-muted-foreground">{addressError}</p>}
+          {addressError && <p className="text-sm text-muted-foreground">{addressError}</p>}
         </section>
       )}
 
       {/* Payment method */}
-      <section className="flex flex-col gap-2">
-        <span className="text-[11px] font-medium text-muted-foreground px-1">Pay with</span>
+      <section aria-labelledby="pay-with" className={cn(SECTION, 'gap-3 p-5')}>
+        <h2 id="pay-with" className="font-semibold">Pay with</h2>
         <div role="radiogroup" aria-label="Payment method" className="flex flex-col gap-2">
           {PAYMENT_OPTIONS.map((option) => {
             const active = method === option.method
@@ -354,21 +355,24 @@ export function Checkout({ data }: { data: CheckoutData }) {
                 role="radio"
                 aria-checked={active}
                 onClick={() => setMethod(option.method)}
-                className={`flex items-center gap-3 p-4 rounded-2xl border text-left transition-colors ${
-                  active ? 'bg-primary/10 border-primary' : 'bg-card border-border/60'
-                }`}
+                className={cn(
+                  'flex min-h-[68px] cursor-pointer items-center gap-3.5 rounded-2xl px-4 py-3 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 forced-colors:border',
+                  active ? 'bg-secondary text-secondary-foreground' : 'bg-muted hover:bg-accent'
+                )}
               >
-                <option.icon className={`size-[22px] ${active ? 'text-primary' : 'text-muted-foreground'}`} />
-                <span className="flex-1 flex flex-col">
-                  <span className="text-[14px] font-medium text-foreground">{MERCH_PAYMENT_METHOD_LABEL[option.method]}</span>
-                  <span className="text-[11px] text-muted-foreground">{option.hint}</span>
+                <option.icon aria-hidden="true" className="size-[22px] shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{MERCH_PAYMENT_METHOD_LABEL[option.method]}</span>
+                  <span className={cn('block text-[13px]', !active && 'text-muted-foreground')}>{option.hint}</span>
                 </span>
                 <span
-                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                    active ? 'border-primary' : 'border-border'
-                  }`}
+                  aria-hidden="true"
+                  className={cn(
+                    'flex size-5 shrink-0 items-center justify-center rounded-full border-2',
+                    active ? 'border-current' : 'border-input'
+                  )}
                 >
-                  {active && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
+                  {active && <span className="size-2.5 rounded-full bg-current" />}
                 </span>
               </button>
             )
@@ -377,17 +381,17 @@ export function Checkout({ data }: { data: CheckoutData }) {
       </section>
 
       {/* Total + pay */}
-      <section className="bg-card rounded-2xl border border-border/60 p-4 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col">
-            <span className="text-[14px] font-medium text-foreground">Total</span>
+      <section aria-label="Total" className={cn(SECTION, 'gap-4 p-5')}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-semibold">Total</p>
             {groups.length > 1 && (
-              <span className="text-[11px] text-muted-foreground">
+              <p className="text-[13px] text-muted-foreground">
                 One payment · {groups.length} orders, one per seller
-              </span>
+              </p>
             )}
           </div>
-          <span className="text-[20px] font-mono font-medium text-primary">{formatRM(total)}</span>
+          <span className="text-2xl font-semibold tracking-tight whitespace-nowrap tabular-nums">{formatRM(total)}</span>
         </div>
 
         {hasProblems ? (
@@ -406,25 +410,20 @@ export function Checkout({ data }: { data: CheckoutData }) {
           </Notice>
         )}
 
-        <button
-          type="button"
-          onClick={placeOrder}
-          disabled={!canPay}
-          className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-40 disabled:active:scale-100"
-        >
+        <Button type="button" size="lg" onClick={placeOrder} disabled={!canPay} className="w-full">
           {isPending ? (
             <>
-              <LoaderCircle className="size-[18px] animate-spin" />
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
               Reserving your items…
             </>
           ) : (
             <>
-              <Lock className="size-[18px]" />
+              <Lock aria-hidden="true" />
               Proceed to payment
             </>
           )}
-        </button>
-        <p className="text-[11px] text-muted-foreground text-center -mt-1">
+        </Button>
+        <p className="-mt-1 text-center text-[13px] text-muted-foreground">
           Items are held for {MERCH_RESERVATION_MINUTES} minutes while you pay.
         </p>
       </section>
@@ -445,40 +444,28 @@ function CartLineRow({
 }) {
   const choice = resolveFulfillment(line)
   return (
-    <li className="p-4 flex gap-3">
-      <ProductThumb imagePath={line.imagePath} name={line.name} className="w-14 h-14 rounded-xl shrink-0" />
-      <div className="flex-1 min-w-0 flex flex-col gap-2">
-        <div className="flex items-start justify-between gap-2">
+    <li className="flex gap-3.5 py-4">
+      <ProductThumb imagePath={line.imagePath} name={line.name} className="size-12 shrink-0 rounded-2xl min-[380px]:size-16" />
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-foreground leading-tight truncate">{line.name}</p>
-            <p className="text-[11px] text-muted-foreground">{line.variantLabel}</p>
+            <p className="line-clamp-2 leading-snug font-semibold wrap-break-word">{line.name}</p>
+            <p className="text-sm text-muted-foreground">{line.variantLabel}</p>
           </div>
-          <span className="text-[13px] font-mono font-medium text-foreground whitespace-nowrap">
+          <span className="leading-snug font-semibold whitespace-nowrap tabular-nums">
             {formatRM(line.price * line.quantity)}
           </span>
         </div>
 
         {line.fulfillmentMode === 'both' && !line.problem && showChoice && (
-          <div role="radiogroup" aria-label={`How to get ${line.name}`} className="grid grid-cols-2 gap-2">
-            {(['pickup', 'delivery'] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                role="radio"
-                aria-checked={choice === option}
-                disabled={disabled}
-                onClick={() => cart.setFulfillment(line.variantId, option)}
-                className={`flex items-center justify-center gap-1.5 h-9 rounded-xl border text-[12px] font-medium transition-colors ${
-                  choice === option
-                    ? 'bg-primary/10 border-primary text-primary'
-                    : 'border-border text-muted-foreground'
-                }`}
-              >
-                {option === 'pickup' ? <MapPin className="size-[14px]" /> : <Truck className="size-[14px]" />}
-                {option === 'pickup' ? 'Pickup' : 'Delivery'}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label={`How to get ${line.name}`}
+            options={FULFILLMENT_OPTIONS}
+            value={choice ?? undefined}
+            onChange={(option) => cart.setFulfillment(line.variantId, option)}
+            disabled={disabled}
+            className="max-[379px]:[&_label]:px-1 max-[379px]:[&_svg]:hidden"
+          />
         )}
 
         <div className="flex items-center justify-between gap-2">
@@ -492,23 +479,26 @@ function CartLineRow({
           ) : (
             <span />
           )}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
+            className="-mr-3 text-muted-foreground"
             onClick={() => cart.remove(line.variantId)}
             disabled={disabled}
-            className="text-[12px] font-medium text-muted-foreground flex items-center gap-1 py-1"
           >
-            <Trash2 className="size-[16px]" />
-            Remove
-          </button>
+            <Trash2 aria-hidden="true" />
+            {/* Only the icon on the narrowest phones, next to the quantity. */}
+            <span className="max-[359px]:sr-only">Remove</span>
+          </Button>
         </div>
         {line.problem && (
-          <p className="text-[12px] font-medium text-destructive">
+          <p className="text-sm font-medium text-destructive">
             {line.problem}
             {line.stock > 0 && line.quantity > line.stock && (
               <button
                 type="button"
-                className="ml-2 underline underline-offset-2"
+                className="ml-1 min-h-11 cursor-pointer px-2 underline underline-offset-2"
                 onClick={() => cart.setQuantity(line.variantId, line.stock)}
               >
                 Use {line.stock}
@@ -532,14 +522,9 @@ function AddressField({
   onChange: (value: string) => void
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
-      <input
-        {...input}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-11 rounded-xl border border-border bg-background px-3 text-[14px] text-foreground placeholder:text-muted-foreground/60"
-      />
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      <Input {...input} value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   )
 }
