@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { BrandLink } from '@/components/brand-mark'
+import { clearSavedPages } from '@/lib/bib-cache'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -103,6 +104,7 @@ function SidebarContent({ pathname, headerClassName }: { pathname: string; heade
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
+    await clearSavedPages()
     router.push('/login?switchAccount=1')
   }
 

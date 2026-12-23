@@ -38,6 +38,14 @@ const withSerwist = withSerwistInit({
   swDest: "public/sw.js",
   disable: process.env.NODE_ENV === "development",
   webpackCompilationPlugins: [themeStorageOriginDefinePlugin],
+  // The offline page (shown by src/app/sw.ts) names this build's files, so every
+  // build needs its own copy: the revision must change each time.
+  manifestTransforms: [
+    async (entries) => ({
+      manifest: [...entries, { url: "/offline", revision: String(Date.now()), size: 0 }],
+      warnings: [],
+    }),
+  ],
 });
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL

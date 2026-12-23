@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { startTransition } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const h = vi.hoisted(() => ({
   push: vi.fn(),
+  prefetch: vi.fn(),
+  refresh: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: h.push, refresh: vi.fn(), back: vi.fn() }),
+  // One object, as in Next: a new one per render would restart effects.
+  useRouter: () => h,
 }))
 
 import {
@@ -15,12 +19,19 @@ import {
   createSignedPhotoUrlMap,
   getEventPhotoSummary,
 } from '@/lib/photo-signed-urls'
+import { PhotoBatchFilter } from '@/components/events/photo-batch-filter'
+import { PhotoManagerNavigation } from '@/components/events/photo-manager-navigation'
+import type { PhotoTab } from '@/components/events/photo-manager-shared'
 import { PhotoManagerTabs } from '@/components/events/photo-manager-tabs'
 import { PhotoPreviewDialog } from '@/components/events/photo-preview-dialog'
+import { ReviewPhotosButton } from '@/components/events/review-photos-button'
+import type { PhotoManagerPosition } from '@/lib/photo-manager'
 
 beforeEach(() => {
   cleanup()
   h.push.mockReset()
+  h.prefetch.mockReset()
+  h.refresh.mockReset()
 })
 
 afterEach(() => {
@@ -168,22 +179,22 @@ describe('getEventPhotoSummary', () => {
   })
 })
 
+const manager = (position: Partial<PhotoManagerPosition> = {}, activeTab: PhotoTab = 'review') => (
+  <PhotoManagerNavigation
+    activeTab={activeTab}
+    position={{ eventId: 'evt-1', reviewPage: 1, galleryPage: 1, rejectedPage: 1, batchId: null, ...position }}
+  >
+    <PhotoBatchFilter batches={[{ id: 'b1', label: 'Batch 1', count: 2 }]} />
+    <PhotoManagerTabs reviewCount={4} galleryCount={8} rejectedCount={0}>
+      <div>Active panel</div>
+    </PhotoManagerTabs>
+  </PhotoManagerNavigation>
+)
+
 describe('PhotoManagerTabs', () => {
   it('navigates via URL searchParams when switching tabs while preserving batchId and pages', () => {
     render(
-      <PhotoManagerTabs
-        eventId="evt-1"
-        activeTab="review"
-        reviewPage={2}
-        galleryPage={3}
-        rejectedPage={1}
-        batchId="batch-9"
-        reviewCount={12}
-        galleryCount={40}
-        rejectedCount={3}
-      >
-        <div>Active panel</div>
-      </PhotoManagerTabs>
+      manager({ reviewPage: 2, galleryPage: 3, batchId: 'batch-9' })
     )
 
     const galleryTab = screen.getByRole('tab', { name: /Photo gallery/i })
@@ -194,6 +205,96 @@ describe('PhotoManagerTabs', () => {
       '/organizer/events/evt-1/photos?tab=gallery&batchId=batch-9&reviewPage=2&galleryPage=3',
       { scroll: false }
     )
+  })
+
+  it('loads the other tabs ahead in full, and again once their photos change', () => {
+    const { unmount } = render(manager())
+    const loaded = () => h.prefetch.mock.calls.map(([href, options]) => `${href.split('?')[1]} ${options.kind}`)
+    expect(loaded()).toEqual(['tab=gallery full', 'tab=rejected full'])
+    act(() => h.prefetch.mock.calls[0][1].onInvalidate())
+    expect(loaded()).toHaveLength(3)
+    unmount()
+    h.prefetch.mock.calls[2][1].onInvalidate()
+    expect(loaded()).toHaveLength(3)
+  })
+
+  it('shows the tapped tab right away while its photos load', async () => {
+    let arrive = () => {}
+    h.push.mockImplementation(() => startTransition(async () => new Promise<void>((done) => { arrive = done })))
+    render(manager())
+    await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: /Photo gallery/ })) })
+    expect(screen.getByRole('tab', { name: /Photo gallery/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('status', { name: 'Loading photos' })).toBeInTheDocument()
+    expect(screen.queryByText('Active panel')).toBeNull()
+    await act(async () => arrive())
+  })
+
+  it('gets newer photos after a switch, unless they were loaded moments ago', () => {
+    vi.useFakeTimers()
+    try {
+      const { rerender } = render(manager())
+      const open = (name: RegExp, tab: PhotoTab) => {
+        fireEvent.mouseDown(screen.getByRole('tab', { name }))
+        rerender(manager({}, tab))
+      }
+      open(/Photo gallery/, 'gallery')
+      expect(h.refresh).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(11_000)
+      open(/Rejected/, 'rejected')
+      expect(h.refresh).toHaveBeenCalledTimes(1)
+      open(/Review queue/, 'review')
+      expect(h.refresh).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a batch that is still loading when a tab is tapped, and the other way round', async () => {
+    // jsdom has none, and the open batch list calls it.
+    Element.prototype.scrollIntoView ??= () => {}
+    const arrive: (() => void)[] = []
+    h.push.mockImplementation(() => startTransition(async () => new Promise<void>((done) => { arrive.push(done) })))
+    const pickBatch = async () => {
+      await act(async () => { fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' }) })
+      await act(async () => { fireEvent.keyDown(screen.getByRole('option', { name: /Batch 1/ }), { key: 'Enter' }) })
+    }
+    const tapGallery = () =>
+      act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: /Photo gallery/, hidden: true })) })
+
+    const { unmount } = render(manager({ reviewPage: 3 }))
+    await pickBatch()
+    expect(h.push).toHaveBeenLastCalledWith('?batchId=b1', { scroll: false })
+    await tapGallery()
+    expect(h.push).toHaveBeenLastCalledWith('/organizer/events/evt-1/photos?tab=gallery&batchId=b1', { scroll: false })
+    await act(async () => arrive.forEach((done) => done()))
+    unmount()
+
+    render(manager())
+    await tapGallery()
+    await pickBatch()
+    expect(h.push).toHaveBeenLastCalledWith('?tab=gallery&batchId=b1', { scroll: false })
+    await act(async () => arrive.forEach((done) => done()))
+  })
+})
+
+describe('ReviewPhotosButton', () => {
+  it('scrolls on every tap while the review queue is open, and is a plain link otherwise', () => {
+    const scroll = vi.fn()
+    const button = (isOpen: boolean) => (
+      <>
+        <ReviewPhotosButton isOpen={isOpen} href="/photos?tab=review#photos">Review 4 bibs</ReviewPhotosButton>
+        <section id="photos" ref={(node) => { if (node) node.scrollIntoView = scroll }} />
+      </>
+    )
+    const { rerender } = render(button(true))
+    const link = screen.getByRole('link', { name: 'Review 4 bibs' })
+    expect(fireEvent.click(link)).toBe(false)
+    expect(fireEvent.click(link)).toBe(false)
+    expect(scroll).toHaveBeenCalledTimes(2)
+    rerender(button(false))
+    link.addEventListener('click', (event) => event.preventDefault())
+    fireEvent.click(link)
+    expect(scroll).toHaveBeenCalledTimes(2)
   })
 })
 

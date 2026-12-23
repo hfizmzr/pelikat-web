@@ -13,6 +13,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
     auth: {
+      getSession: async () => ({ data: { session: null } }),
       getUser: async () => {
         return {
           data: { user: { id: 'u-1', app_metadata: { role: window.__orgTestRole } } },

@@ -5,7 +5,7 @@ import type { PhotoOwnerType } from '@/lib/photos'
 import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
 
 export const REVIEW_PAGE_SIZE = 24
-export const GALLERY_PAGE_SIZE = 48
+export const GALLERY_PAGE_SIZE = 24
 export const REJECTED_PAGE_SIZE = 24
 const PHOTO_TAG_COLUMNS =
   'id, storage_path, bib_number, confidence, status, registration_id, runner_id, created_at'

@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button'
 import { buildPhotoManagerHref, type PhotoTab } from '@/components/events/photo-manager-shared'
 import type { PhotoManagerPosition } from '@/lib/photo-manager'
 
-/** Link to one page of a tab. The other tabs keep the page they are on. */
+/** Link to one page of a tab, at its first photo. The other tabs keep the page they are on. */
 export function photoPageHref(position: PhotoManagerPosition, tab: PhotoTab, page: number) {
-  return buildPhotoManagerHref(
+  const href = buildPhotoManagerHref(
     position.eventId,
     tab,
     tab === 'review' ? page : position.reviewPage,
@@ -15,6 +15,7 @@ export function photoPageHref(position: PhotoManagerPosition, tab: PhotoTab, pag
     tab === 'rejected' ? page : position.rejectedPage,
     position.batchId
   )
+  return `${href}#photos`
 }
 
 function PageLink({ href, children }: { href: string | null; children: ReactNode }) {

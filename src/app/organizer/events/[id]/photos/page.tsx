@@ -8,11 +8,13 @@ import { PhotoBatchFilter } from '@/components/events/photo-batch-filter'
 import { PhotoBatchList } from '@/components/events/photo-batch-list'
 import { PhotoGallerySection } from '@/components/events/photo-gallery-section'
 import { photoPageHref } from '@/components/events/photo-manager-parts'
+import { PhotoManagerNavigation } from '@/components/events/photo-manager-navigation'
 import { PhotoManagerTabs } from '@/components/events/photo-manager-tabs'
 import { PhotoPricingPanel } from '@/components/events/photo-pricing-panel'
 import { PhotoRejectedSection } from '@/components/events/photo-rejected-section'
 import { PhotoReviewSection } from '@/components/events/photo-review-section'
 import { PhotoUploader } from '@/components/events/photo-uploader'
+import { ReviewPhotosButton } from '@/components/events/review-photos-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { TabsContent } from '@/components/ui/tabs'
@@ -72,11 +74,13 @@ export default async function OrganizerEventPhotosPage({
           actions={
             stats.review > 0 && (
               // Counts bibs: one photo can have several. On wide screens the photos are already beside the upload column.
-              <Button asChild variant="secondary" className="xl:hidden">
-                <Link href={`${photoPageHref(position, 'review', position.reviewPage)}#photos`}>
-                  Review {stats.review.toLocaleString()} {stats.review === 1 ? 'bib' : 'bibs'}
-                </Link>
-              </Button>
+              <ReviewPhotosButton
+                isOpen={activeTab === 'review'}
+                href={photoPageHref(position, 'review', position.reviewPage)}
+                className="xl:hidden"
+              >
+                Review {stats.review.toLocaleString()} {stats.review === 1 ? 'bib' : 'bibs'}
+              </ReviewPhotosButton>
             )
           }
         />
@@ -148,33 +152,29 @@ export default async function OrganizerEventPhotosPage({
         </div>
 
         <section id="photos" aria-labelledby="photos-title" className="flex min-w-0 scroll-mt-20 flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="photos-title" className="text-lg leading-snug font-semibold">Photos</h2>
-            <PhotoBatchFilter batches={photos.batchOptions} selectedBatchId={position.batchId} />
-          </div>
-          <PhotoManagerTabs
-            eventId={id}
-            activeTab={activeTab}
-            reviewPage={position.reviewPage}
-            galleryPage={position.galleryPage}
-            rejectedPage={position.rejectedPage}
-            batchId={position.batchId}
-            reviewCount={stats.review}
-            galleryCount={galleryCount}
-            rejectedCount={rejectedCount}
-          >
-            <TabsContent value={activeTab}>
-              {activeTab === 'review' && (
-                <PhotoReviewSection photos={photos.reviewPhotoGroups} total={stats.review} position={position} />
-              )}
-              {activeTab === 'gallery' && (
-                <PhotoGallerySection photos={photos.galleryPhotos} total={galleryCount} position={position} />
-              )}
-              {activeTab === 'rejected' && (
-                <PhotoRejectedSection photos={photos.rejectedPhotoGroups} total={rejectedCount} position={position} />
-              )}
-            </TabsContent>
-          </PhotoManagerTabs>
+          <PhotoManagerNavigation activeTab={activeTab} position={position}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="photos-title" className="text-lg leading-snug font-semibold">Photos</h2>
+              <PhotoBatchFilter batches={photos.batchOptions} />
+            </div>
+            <PhotoManagerTabs
+              reviewCount={stats.review}
+              galleryCount={galleryCount}
+              rejectedCount={rejectedCount}
+            >
+              <TabsContent value={activeTab}>
+                {activeTab === 'review' && (
+                  <PhotoReviewSection photos={photos.reviewPhotoGroups} total={stats.review} position={position} />
+                )}
+                {activeTab === 'gallery' && (
+                  <PhotoGallerySection photos={photos.galleryPhotos} total={galleryCount} position={position} />
+                )}
+                {activeTab === 'rejected' && (
+                  <PhotoRejectedSection photos={photos.rejectedPhotoGroups} total={rejectedCount} position={position} />
+                )}
+              </TabsContent>
+            </PhotoManagerTabs>
+          </PhotoManagerNavigation>
         </section>
       </div>
     </div>

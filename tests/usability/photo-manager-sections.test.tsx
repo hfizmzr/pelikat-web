@@ -55,8 +55,8 @@ describe('PhotoPagination', () => {
     render(<PhotoPagination position={position} tab="review" page={2} total={60} pageSize={24} />)
     expect(screen.getByText('Showing 25 to 48 of 60')).toBeInTheDocument()
     expect(links()).toEqual([
-      '/organizer/events/evt-1/photos?tab=review&batchId=b9&galleryPage=3',
-      '/organizer/events/evt-1/photos?tab=review&batchId=b9&reviewPage=3&galleryPage=3',
+      '/organizer/events/evt-1/photos?tab=review&batchId=b9&galleryPage=3#photos',
+      '/organizer/events/evt-1/photos?tab=review&batchId=b9&reviewPage=3&galleryPage=3#photos',
     ])
   })
 

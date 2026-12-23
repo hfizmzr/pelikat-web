@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { getUserRole } from '@/lib/auth/requireRole'
 import { AdminSidebar, AdminMobileNav } from '@/components/layout/admin-sidebar'
+import { KeepOwnPages } from '@/components/pwa/keep-own-pages'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { BrandLink } from '@/components/brand-mark'
@@ -67,6 +68,7 @@ export default function AdminLayout({
         </main>
       </div>
 
+      <KeepOwnPages />
       <Toaster richColors position="bottom-right" />
     </div>
   )

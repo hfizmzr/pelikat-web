@@ -3,6 +3,7 @@
 import { LoaderCircle, LogOut } from "lucide-react"
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { clearSavedPages } from '@/lib/bib-cache'
 import { createClient } from '@/lib/supabase/client'
 import {
   AlertDialog,
@@ -40,6 +41,7 @@ export function MobileLogoutButton() {
       setLoggingOut(false)
       return
     }
+    await clearSavedPages()
     router.push('/login?switchAccount=1')
   }
 
