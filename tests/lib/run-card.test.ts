@@ -124,7 +124,6 @@ describe('drawRunCard', () => {
     distanceKm: 5.02,
     durationSec: 1595,
     paceMinKm: 5.3,
-    primaryColor: '#199a9d',
   }
 
   it('clears the canvas and draws the three stat labels/values', () => {
@@ -150,9 +149,9 @@ describe('drawRunCard', () => {
     expect(ctx.stroke).not.toHaveBeenCalled()
   })
 
-  it('strokes the route in the primary color with round cap/join', () => {
+  it('strokes the route in the bright teal, whatever the app theme, with round cap/join', () => {
     drawRunCard(canvas, { ...statsInput, gpsPoints: [point(0), point(1), point(2)] })
-    expect(ctx.strokeStyle).toBe('#199a9d')
+    expect(ctx.strokeStyle).toBe('#5adacf')
     expect(ctx.lineWidth).toBe(20)
     expect(ctx.lineCap).toBe('round')
     expect(ctx.lineJoin).toBe('round')

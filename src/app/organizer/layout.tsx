@@ -144,7 +144,7 @@ export default function OrganizerLayout({
                 aria-label="View desktop"
               >
                 <Monitor className="size-4" strokeWidth={2} />
-                <span>View desktop</span>
+                <span className="hidden sm:inline">View desktop</span>
               </button>
               {/* Notifications inbox: same data source as the runner bell
               (notifications table, user-scoped RLS); links to the organizer

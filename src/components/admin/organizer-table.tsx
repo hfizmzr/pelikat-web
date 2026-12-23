@@ -189,7 +189,7 @@ export function OrganizerTable({
           </button>
           <button
             onClick={onAdd}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground hover:text-white text-[13px] font-medium transition-[color,background-color,border-color,opacity] font-inter"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-[13px] font-medium transition-[color,background-color,border-color,opacity] font-inter"
           >
             <Store className="size-[18px]" />
             Add organizer

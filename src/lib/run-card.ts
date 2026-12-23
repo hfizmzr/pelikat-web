@@ -1,28 +1,20 @@
 // Run share card: geometry helpers + canvas rendering (plan 2026-11-21-run-share-card).
 // Pure client-side rendering — a 1080×1350 transparent PNG with Distance/Pace/Time
-// stats on top and the runner's GPS route in the primary color below.
+// stats on top and the runner's GPS route in bright teal below.
 
 import { createClient } from '@/lib/supabase/client'
 
 export type GpsPoint = { lat: number; lon: number; ts: number }
 
-const FALLBACK_PRIMARY = '#199a9d'
-
-/** Runtime primary color from the CSS var, with the teal fallback. */
-export function resolvePrimaryColor(): string {
-  if (typeof window === 'undefined') return FALLBACK_PRIMARY
-  return (
-    getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() ||
-    FALLBACK_PRIMARY
-  )
-}
+// The card is made for dark surfaces (white text), so the route keeps the
+// dark-mode brand teal whatever theme the runner's app is in.
+const ROUTE_COLOR = '#5adacf'
 
 export type RunCardInput = {
   distanceKm: number
   durationSec: number
   paceMinKm: number
   gpsPoints?: GpsPoint[]
-  primaryColor: string
 }
 
 const CANVAS_WIDTH = 1080
@@ -160,7 +152,7 @@ export function drawRunCard(canvas: HTMLCanvasElement, input: RunCardInput): voi
   const offsetX = routeLeft + (availW - (maxX - minX) * scale) / 2
   const offsetY = routeTop + (availH - (maxY - minY) * scale) / 2
 
-  ctx.strokeStyle = input.primaryColor
+  ctx.strokeStyle = ROUTE_COLOR
   ctx.lineWidth = ROUTE_LINE_WIDTH
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'

@@ -111,14 +111,14 @@ export function BibActionButtons({
     <div className="flex w-full gap-2 mt-4">
       <button 
         onClick={handleSave}
-        className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+        className="flex-1 py-3 rounded-xl bg-accent text-accent-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
       >
         <Download className="size-[18px]" />
         Save image
       </button>
       <button 
         onClick={handleShare}
-        className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+        className="flex-1 py-3 rounded-xl bg-accent text-accent-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
       >
         <Share2 className="size-[18px]" />
         Share

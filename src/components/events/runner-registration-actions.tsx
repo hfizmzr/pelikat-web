@@ -193,7 +193,7 @@ export function RunnerRegistrationActions({
         <div className={`p-4 rounded-xl border ${
           runner.tShirtSize
             ? 'bg-card border-border/60'
-            : 'bg-warning dark:bg-warning/5 border-warning dark:border-warning/30'
+            : 'bg-warning/5 border-warning/30'
         } flex flex-col gap-3`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -354,7 +354,7 @@ export function RunnerRegistrationActions({
               type="button"
               onClick={() => setReviewOpen(false)}
               disabled={isPending}
-              className="min-h-[44px] px-4 rounded-xl bg-accent text-foreground text-[14px] font-medium disabled:opacity-50"
+              className="min-h-[44px] px-4 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium disabled:opacity-50"
             >
               Back
             </button>

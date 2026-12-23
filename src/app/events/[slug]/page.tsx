@@ -19,7 +19,7 @@
  * empty/platform metadata with zero service-role reads, never a throw.
  */
 import { StatusTag, statusLabel } from '@/components/ui/status-tag'
-import { MapPin, Trophy, UserPlus } from 'lucide-react'
+import { MapPin, Smartphone, Trophy, UserPlus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -186,7 +186,7 @@ export default async function PublicEventPage({
             <div className="flex flex-wrap items-center gap-2">
               <StatusTag status={publicEvent.status}>{statusLabel(publicEvent.status)}</StatusTag>
               {isVirtual && publicEvent.target_distance_km != null && (
-                <StatusTag tone="primary">Virtual run · {Number(publicEvent.target_distance_km)} km</StatusTag>
+                <StatusTag tone="primary" icon={Smartphone}>Virtual run · {Number(publicEvent.target_distance_km)} km</StatusTag>
               )}
             </div>
             <h1 className="text-[26px] leading-8 font-medium text-foreground">
@@ -252,7 +252,7 @@ export default async function PublicEventPage({
               {registrationOpen && (
                 <Link
                   href={`/runner/events/${publicEvent.id}`}
-                  className="w-full py-3.5 rounded-xl bg-accent text-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                  className="w-full py-3.5 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
                 >
                   <UserPlus className="size-[18px]" />
                   Register for this event

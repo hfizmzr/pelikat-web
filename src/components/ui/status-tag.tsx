@@ -1,14 +1,15 @@
+import { Check, CircleAlert, Clock, Info, Minus, type LucideIcon } from 'lucide-react'
+
 import { cn } from '@/lib/utils'
 
-export type StatusTone = 'success' | 'warning' | 'destructive' | 'primary' | 'secondary' | 'neutral'
+export type StatusTone = 'success' | 'warning' | 'destructive' | 'primary' | 'neutral'
 
-const DOT: Record<StatusTone, string> = {
-  success: 'bg-success',
-  warning: 'bg-warning',
-  destructive: 'bg-destructive',
-  primary: 'bg-primary',
-  secondary: 'bg-secondary',
-  neutral: 'bg-muted-foreground',
+const LOOK: Record<StatusTone, { icon: LucideIcon; className: string }> = {
+  success: { icon: Check, className: 'bg-success/12 text-success' },
+  warning: { icon: Clock, className: 'bg-attention text-attention-foreground' },
+  destructive: { icon: CircleAlert, className: 'bg-destructive/10 text-destructive' },
+  primary: { icon: Info, className: 'bg-secondary text-secondary-foreground' },
+  neutral: { icon: Minus, className: 'bg-muted text-muted-foreground' },
 }
 
 // Common statuses across events, registrations, orders and organizers.
@@ -54,27 +55,32 @@ export function roleLabel(role: string | null | undefined): string {
   return (role ?? '').toLowerCase() === 'vip' ? 'VIP' : statusLabel(role)
 }
 
-/** Quiet status: a coloured dot and sentence-case text on a neutral surface. */
+/** Status as an icon and words on a tint, so it never relies on colour alone. */
 export function StatusTag({
   status,
   tone,
+  icon,
   children,
   className,
 }: {
   status?: string | null
   tone?: StatusTone
+  /** Replaces the tone's icon, for tags that name a kind rather than a state. */
+  icon?: LucideIcon
   children?: React.ReactNode
   className?: string
 }) {
-  const t = tone ?? toneFor(status)
+  const look = LOOK[tone ?? toneFor(status)]
+  const Icon = icon ?? look.icon
   return (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-muted px-2 text-[12px] text-foreground',
+        'inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm pr-2.5 pl-2 text-[12px] font-medium',
+        look.className,
         className,
       )}
     >
-      <span className={cn('size-1.5 rounded-full', DOT[t])} aria-hidden="true" />
+      <Icon className="size-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
       {children ?? statusLabel(status)}
     </span>
   )

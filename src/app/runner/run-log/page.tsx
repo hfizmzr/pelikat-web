@@ -10,7 +10,7 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { formatTotalTime } from '@/lib/format-duration'
 import { RunShareCard } from '@/components/gamification/run-share-card'
-import { drawRunCard, cardToBlob, uploadRunCard, resolvePrimaryColor } from '@/lib/run-card'
+import { drawRunCard, cardToBlob, uploadRunCard } from '@/lib/run-card'
 
 const RouteMap = dynamic(
   () => import('@/components/gamification/route-map'),
@@ -197,7 +197,6 @@ export default function RunnerRunLogPage() {
             durationSec: savedRun.duration_sec,
             paceMinKm: savedRun.pace_min_km,
             gpsPoints: savedRun.gps_data ?? [],
-            primaryColor: resolvePrimaryColor(),
           })
           const blob = await cardToBlob(canvas)
           await uploadRunCard(user.id, savedRun.id, blob)

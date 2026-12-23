@@ -166,7 +166,7 @@ export function LiveLeaderboard({
             return (
               <li
                 key={`${entry.runner_id}-${entry.event_id}`}
-                className={`relative flex min-h-14 items-center gap-3 px-4 py-2.5 ${isMe ? 'bg-accent' : ''}`}
+                className={`relative flex min-h-14 items-center gap-3 px-4 py-2.5 ${isMe ? 'bg-primary/10' : ''}`}
               >
                 {isMe && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-primary" aria-hidden="true" />}
                 <span className={`w-7 shrink-0 font-mono text-[13px] tabular-nums ${entry.rank <= 3 ? 'text-foreground' : 'text-muted-foreground'}`}>

@@ -1,5 +1,5 @@
 import { StatusTag, statusLabel } from '@/components/ui/status-tag'
-import { ArrowLeft, CircleCheck, CreditCard, Footprints, Images, MapPin, QrCode, ShoppingBag, Trophy } from "lucide-react"
+import { ArrowLeft, CircleCheck, CreditCard, Footprints, Images, MapPin, QrCode, ShoppingBag, Smartphone, Trophy } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import Link from 'next/link'
@@ -116,7 +116,7 @@ export default async function RunnerEventDetailPage({
         <div className="flex flex-col gap-3 px-5 pt-6">
           <div className="flex items-center gap-2">
             <StatusTag status={event.status}>{statusLabel(event.status)}</StatusTag>
-            {isVirtual && <StatusTag tone="primary">Virtual run</StatusTag>}
+            {isVirtual && <StatusTag tone="primary" icon={Smartphone}>Virtual run</StatusTag>}
           </div>
           <h2 className="text-[26px] leading-8 font-medium text-foreground">
             {event.name}
@@ -243,7 +243,7 @@ export default async function RunnerEventDetailPage({
                   )}
                   <Link
                     href={`/runner/merch?event=${event.id}`}
-                    className="w-full py-3.5 rounded-xl bg-accent text-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                    className="w-full py-3.5 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
                   >
                     <ShoppingBag className="size-[18px]" />
                     Event merch
@@ -266,7 +266,7 @@ export default async function RunnerEventDetailPage({
                   {!isVirtual && (
                     <Link
                       href={`/runner/events/${event.id}/gallery`}
-                      className="w-full py-3.5 rounded-xl bg-accent text-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                      className="w-full py-3.5 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
                     >
                       <Images className="size-[18px]" />
                       Event photos
@@ -275,7 +275,7 @@ export default async function RunnerEventDetailPage({
 
                   <Link
                     href={`/runner/leaderboard?event_id=${event.id}`}
-                    className="w-full py-3.5 rounded-xl bg-accent text-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                    className="w-full py-3.5 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
                   >
                     <Trophy className="size-[18px]" />
                     Event leaderboard
