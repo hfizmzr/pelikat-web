@@ -4,6 +4,7 @@ import { CircleAlert, Lock, Timer, TimerOff } from "lucide-react"
 import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 import {
   cancelMerchCheckout,
@@ -109,23 +110,13 @@ export function PendingOrderActions({
           {error}
         </Notice>
       )}
-      <button
-        type="button"
-        onClick={resume}
-        disabled={isPending}
-        className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 disabled:opacity-40"
-      >
-        <Lock className="size-[18px]" />
+      <Button type="button" size="lg" onClick={resume} disabled={isPending} className="w-full">
+        <Lock aria-hidden="true" />
         Continue to payment
-      </button>
-      <button
-        type="button"
-        onClick={cancel}
-        disabled={isPending}
-        className="text-[13px] font-medium text-muted-foreground py-2 disabled:opacity-50"
-      >
+      </Button>
+      <Button type="button" variant="ghost" onClick={cancel} disabled={isPending} className="w-full">
         {isPending ? 'Cancelling…' : kind === 'checkout' ? 'Cancel checkout' : 'Cancel order'}
-      </button>
+      </Button>
     </div>
   )
 }

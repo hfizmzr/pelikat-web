@@ -1,5 +1,6 @@
 import { CircleCheck } from 'lucide-react'
-import { PHOTO_CARD_GRID, PhotoPagination, PhotoTabEmpty } from '@/components/events/photo-manager-parts'
+import { EmptyState } from '@/components/app/empty-state'
+import { PHOTO_CARD_GRID, PhotoPagination } from '@/components/events/photo-manager-parts'
 import { PhotoPreviewDialog } from '@/components/events/photo-preview-dialog'
 import { PhotoRestoreActions } from '@/components/events/photo-restore-actions'
 import { REJECTED_PAGE_SIZE, type PhotoGroup, type PhotoManagerPosition } from '@/lib/photo-manager'
@@ -51,9 +52,9 @@ export function PhotoRejectedSection({
           </ul>
         </>
       ) : (
-        <PhotoTabEmpty icon={CircleCheck} title="No rejected tags">
+        <EmptyState icon={CircleCheck} title="No rejected tags">
           Rejected tags will appear here for recovery.
-        </PhotoTabEmpty>
+        </EmptyState>
       )}
       <PhotoPagination
         position={position}

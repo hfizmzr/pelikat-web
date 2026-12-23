@@ -1,6 +1,10 @@
-import { Plus, Store } from "lucide-react"
+import { CircleAlert, Plus, Shirt, Store } from "lucide-react"
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
+import { EmptyState } from '@/components/app/empty-state'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MerchEventPicker } from '@/components/merch/event-picker'
 import { ProductFormDialog } from '@/components/merch/product-form-dialog'
@@ -24,6 +28,9 @@ export const metadata: Metadata = {
 const TABS = ['products', 'inventory', 'orders', 'sales'] as const
 type Tab = (typeof TABS)[number]
 
+// All four fit on a phone without scrolling.
+const TAB_CLASS = 'max-sm:gap-1 max-sm:px-2.5'
+
 export default async function OrganizerMerchPage({
   searchParams,
 }: {
@@ -37,14 +44,10 @@ export default async function OrganizerMerchPage({
 
   if (!organizerId) {
     return (
-      <div className="w-full min-h-full px-6 py-8 bg-background">
-        <div className="bg-card rounded-xl border border-border p-16 flex flex-col items-center text-center">
-          <Store className="size-[48px] text-primary mb-4" />
-          <h1 className="text-[22px] font-medium text-foreground mb-2">Organizer account required</h1>
-          <p className="text-[14px] text-muted-foreground max-w-sm">
-            Sign in with an organizer account to list merchandise.
-          </p>
-        </div>
+      <div className="mx-auto w-full max-w-[1440px] px-4 pt-2 pb-8 sm:px-6">
+        <EmptyState icon={Store} title="Organizer account required">
+          Sign in with an organizer account to list merchandise.
+        </EmptyState>
       </div>
     )
   }
@@ -84,101 +87,90 @@ export default async function OrganizerMerchPage({
       defaultEventId={defaultEventId}
       organizerId={organizerId}
       trigger={
-        <button className="h-10 px-4 bg-primary text-primary-foreground text-[14px] font-medium rounded-lg flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap">
-          <Plus className="size-4" strokeWidth={2} />
+        <Button>
+          <Plus aria-hidden="true" />
           Add product
-        </button>
+        </Button>
       }
     />
   )
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-8">
-
-      <div className="flex flex-col gap-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-[28px] leading-9 font-medium text-foreground">Merch</h1>
-            <p className="text-[14px] text-muted-foreground">
-              Products, stock, orders and sales in the Pelikat marketplace. Pickup at REPC or delivery by you
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader
+        title="Merch"
+        description="Sell in the Pelikat store. Runners collect at REPC, or you deliver."
+        actions={
+          // The full width of a phone, so both fit on one row.
+          <div className="flex gap-2 max-sm:w-[calc(100vw-2rem)]">
             <MerchEventPicker events={events} value={merchScopeValue(scope)} />
             {addProductButton}
           </div>
-        </div>
+        }
+      />
 
-        {error && (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
-            Could not load all merch data: {error.message}
+      {error && (
+        <div role="alert" className="flex items-start gap-3 rounded-2xl bg-destructive/10 p-4 text-destructive">
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-semibold">Could not load all merch data</p>
+            <p className="text-sm wrap-break-word">{error.message}</p>
           </div>
-        )}
-
-        {/* Summary stats */}
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {[
-            { label: 'Products', value: products.length.toLocaleString(), warn: false },
-            { label: 'Low stock', value: stockAlerts.toLocaleString(), warn: stockAlerts > 0 },
-            { label: 'Orders to fulfil', value: toFulfil.toLocaleString(), warn: false },
-            { label: 'Revenue', value: formatRM(revenue), warn: false },
-          ].map((s) => (
-            <div key={s.label} className="rounded-xl border border-border bg-card p-5">
-              <p className="text-[13px] text-muted-foreground">{s.label}</p>
-              <p className={`mt-2 truncate text-[28px] leading-none font-medium tabular-nums ${s.warn ? 'text-warning' : 'text-foreground'}`}>{s.value}</p>
-            </div>
-          ))}
         </div>
+      )}
 
-        <Tabs defaultValue={initialTab} className="gap-4">
-          <TabsList className="w-full sm:w-fit overflow-x-auto justify-start">
-            <TabsTrigger value="products">Products</TabsTrigger>
-            <TabsTrigger value="inventory">
-              Inventory
-              {stockAlerts > 0 && (
-                <span className="ml-1 font-mono text-[12px] text-warning">{stockAlerts}</span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="orders">
-              Orders
-              {toFulfil > 0 && (
-                <span className="ml-1 font-mono text-[12px] text-muted-foreground">{toFulfil}</span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="sales">Sales</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="products">
-            {products.length > 0 ? (
-              <ProductGrid
-                products={products}
-                events={events}
-                organizerId={organizerId}
-                defaultMerchFeePct={defaultMerchFeePct}
-              />
-            ) : (
-              <div className="bg-card rounded-xl border border-border p-16 flex flex-col items-center justify-center text-center">
-                <h3 className="text-[18px] font-medium text-foreground mb-2">No merch yet</h3>
-                <p className="text-[14px] text-muted-foreground mb-6 max-w-sm">{emptyHint}</p>
-                {addProductButton}
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="inventory">
-            <InventoryTable products={products} />
-          </TabsContent>
-
-          <TabsContent value="orders">
-            <OrderTable orders={orders} />
-          </TabsContent>
-
-          <TabsContent value="sales">
-            <SalesSummary sales={sales} paidOrders={paidOrders} pendingOrders={pendingOrders} />
-          </TabsContent>
-        </Tabs>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Products" value={products.length.toLocaleString()} />
+        <StatTile
+          label="Low stock"
+          value={stockAlerts.toLocaleString()}
+          className={stockAlerts > 0 ? 'bg-attention text-attention-foreground [&_p]:text-inherit' : undefined}
+        />
+        <StatTile label="Orders to fulfil" value={toFulfil.toLocaleString()} />
+        <StatTile label="Revenue" value={formatRM(revenue)} compact />
       </div>
+
+      <Tabs defaultValue={initialTab} className="gap-4">
+        <TabsList>
+          <TabsTrigger value="products" className={TAB_CLASS}>Products</TabsTrigger>
+          <TabsTrigger value="inventory" className={TAB_CLASS}>
+            Inventory
+            {stockAlerts > 0 && <span className="tabular-nums opacity-80">{stockAlerts}</span>}
+          </TabsTrigger>
+          <TabsTrigger value="orders" className={TAB_CLASS}>
+            Orders
+            {toFulfil > 0 && <span className="tabular-nums opacity-80">{toFulfil}</span>}
+          </TabsTrigger>
+          <TabsTrigger value="sales" className={TAB_CLASS}>Sales</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="products">
+          {products.length > 0 ? (
+            <ProductGrid
+              products={products}
+              events={events}
+              organizerId={organizerId}
+              defaultMerchFeePct={defaultMerchFeePct}
+            />
+          ) : (
+            <EmptyState icon={Shirt} title="No merch yet" action={addProductButton}>
+              {emptyHint}
+            </EmptyState>
+          )}
+        </TabsContent>
+
+        <TabsContent value="inventory">
+          <InventoryTable products={products} />
+        </TabsContent>
+
+        <TabsContent value="orders">
+          <OrderTable orders={orders} />
+        </TabsContent>
+
+        <TabsContent value="sales">
+          <SalesSummary sales={sales} paidOrders={paidOrders} pendingOrders={pendingOrders} />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

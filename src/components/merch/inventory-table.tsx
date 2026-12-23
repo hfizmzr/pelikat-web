@@ -2,10 +2,12 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Loader2, Save } from 'lucide-react'
+import { AlertTriangle, Loader2, PackageOpen, Save, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { EmptyState } from '@/components/app/empty-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { StatusTag, type StatusTone } from '@/components/ui/status-tag'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import {
@@ -18,11 +20,17 @@ import {
 } from '@/components/ui/table'
 import { updateMerchVariantStock } from '@/components/merch/actions'
 import { stockLevel, variantLabel, type MerchProduct, type StockLevel } from '@/lib/merch'
+import { cn } from '@/lib/utils'
 
-const LEVEL_BADGE: Record<StockLevel, { label: string; className: string }> = {
-  out: { label: 'Sold out', className: 'text-destructive bg-destructive/10 border-destructive/30' },
-  low: { label: 'Low stock', className: 'text-warning bg-warning/10 border-warning/30' },
-  ok: { label: 'In stock', className: 'text-success bg-success/10 border-success/20' },
+const LEVEL_TAG: Record<StockLevel, { label: string; tone: StatusTone; icon?: LucideIcon }> = {
+  out: { label: 'Sold out', tone: 'destructive' },
+  low: { label: 'Low stock', tone: 'warning', icon: AlertTriangle },
+  ok: { label: 'In stock', tone: 'success' },
+}
+
+function LevelTag({ level }: { level: StockLevel }) {
+  const { label, tone, icon } = LEVEL_TAG[level]
+  return <StatusTag tone={tone} icon={icon}>{label}</StatusTag>
 }
 
 type InventoryRow = {
@@ -74,63 +82,75 @@ export function InventoryTable({ products }: { products: MerchProduct[] }) {
   }
 
   if (rows.length === 0) {
-    return <p className="text-[13px] text-muted-foreground py-8 text-center">Add a product to start tracking stock.</p>
+    return (
+      <EmptyState icon={PackageOpen} title="No stock yet">
+        Add a product to start tracking stock.
+      </EmptyState>
+    )
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         {alertCount > 0 ? (
-          <div className="flex items-center gap-2 text-[13px] text-warning">
-            <AlertTriangle className="h-4 w-4" />
+          <p className="flex items-center gap-2 text-sm font-medium text-warning">
+            <AlertTriangle aria-hidden="true" className="size-4" />
             {alertCount} variant{alertCount !== 1 ? 's' : ''} low or sold out
-          </div>
+          </p>
         ) : (
-          <span className="text-[13px] text-muted-foreground">All variants above their low-stock threshold.</span>
+          <p className="text-sm text-muted-foreground">All variants above their low-stock threshold.</p>
         )}
-        <div className="flex items-center gap-2">
+        <Label htmlFor="alerts-only" className="min-h-11 cursor-pointer gap-3">
+          Low stock only
           <Switch id="alerts-only" checked={alertsOnly} onCheckedChange={setAlertsOnly} />
-          <Label htmlFor="alerts-only" className="text-[13px]">Low stock only</Label>
-        </div>
+        </Label>
       </div>
 
-      <div className="rounded-xl border border-border overflow-x-auto">
+      <div className="rounded-3xl bg-card p-2">
         <Table>
           <TableHeader>
-            <TableRow>
+            <TableRow className="hover:bg-transparent">
               <TableHead>Product</TableHead>
-              <TableHead>Variant</TableHead>
-              <TableHead className="text-center">Alert at</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="w-36 text-right">Stock</TableHead>
+              <TableHead className="max-sm:hidden">Variant</TableHead>
+              <TableHead className="text-right max-sm:hidden">Alert at</TableHead>
+              <TableHead className="max-sm:hidden">Status</TableHead>
+              <TableHead className="w-28 text-right">Stock</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visibleRows.map((row) => {
               const draft = drafts[row.id]
               const effectiveStock = draft !== undefined && draft !== '' ? Number(draft) : row.stock
-              const level = LEVEL_BADGE[stockLevel(effectiveStock, row.threshold)]
+              const level = stockLevel(effectiveStock, row.threshold)
               const changed = draft !== undefined && draft !== '' && Number(draft) !== row.stock
 
               return (
                 <TableRow key={row.id}>
-                  <TableCell className="font-medium">{row.productName}</TableCell>
-                  <TableCell>{row.variant}</TableCell>
-                  <TableCell className="text-center text-muted-foreground">≤ {row.threshold}</TableCell>
-                  <TableCell>
-                    <span className={`text-[11px] px-2 py-0.5 rounded-full border font-medium ${level.className}`}>
-                      {level.label}
-                    </span>
+                  <TableCell className="whitespace-normal">
+                    <p className="font-medium wrap-break-word">{row.productName}</p>
+                    {/* The three columns a phone has no room for. */}
+                    <div className="mt-1 sm:hidden">
+                      <p className="mb-1.5 text-[13px] text-muted-foreground">
+                        {row.variant} · alert at {row.threshold}
+                      </p>
+                      <LevelTag level={level} />
+                    </div>
+                  </TableCell>
+                  <TableCell className="max-sm:hidden">{row.variant}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground max-sm:hidden">{row.threshold}</TableCell>
+                  <TableCell className="max-sm:hidden">
+                    <LevelTag level={level} />
                   </TableCell>
                   <TableCell>
                     <Input
                       aria-label={`${row.productName} ${row.variant} stock`}
                       type="number"
+                      inputMode="numeric"
                       min={0}
                       step={1}
                       value={draft ?? String(row.stock)}
                       onChange={(e) => setDrafts((d) => ({ ...d, [row.id]: e.target.value }))}
-                      className={`ml-auto w-24 text-right ${changed ? 'border-primary' : ''}`}
+                      className={cn('ml-auto w-24 text-right tabular-nums', changed && 'border-primary ring-1 ring-primary')}
                       disabled={isPending}
                     />
                   </TableCell>
@@ -148,7 +168,7 @@ export function InventoryTable({ products }: { products: MerchProduct[] }) {
           </Button>
         )}
         <Button onClick={handleSave} disabled={isPending || changes.length === 0}>
-          {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          {isPending ? <Loader2 className="animate-spin" /> : <Save aria-hidden="true" />}
           Save {changes.length > 0 ? `${changes.length} change${changes.length !== 1 ? 's' : ''}` : 'stock'}
         </Button>
       </div>

@@ -1,9 +1,10 @@
 'use client'
 
-import { StatusTag, type StatusTone } from '@/components/ui/status-tag'
+import { EmptyState } from '@/components/app/empty-state'
+import { StatusTag } from '@/components/ui/status-tag'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCheck, Loader2, MapPin, MoreHorizontal, PackageCheck, Search, Truck } from 'lucide-react'
+import { CheckCheck, Loader2, MapPin, MoreHorizontal, PackageCheck, ReceiptText, Search, Truck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -44,6 +45,7 @@ import { shipMerchOrder, updateMerchOrderStatus } from '@/components/merch/actio
 import {
   MERCH_ORDER_STATUSES,
   MERCH_ORDER_STATUS_META,
+  MERCH_RUNNER_STATUS_META,
   formatRM,
   formatShippingAddress,
   merchStatusTransitions,
@@ -51,6 +53,7 @@ import {
   type MerchOrderStatus,
   type MerchShippingAddress,
 } from '@/lib/merch'
+import { cn } from '@/lib/utils'
 
 export type OrderRow = {
   id: string
@@ -98,17 +101,21 @@ function transitionsFor(order: OrderRow) {
 type Filter = 'all' | MerchOrderStatus
 
 function StatusBadge({ status }: { status: MerchOrderStatus }) {
-  const meta = MERCH_ORDER_STATUS_META[status]
-  const tone: Record<MerchOrderStatus, StatusTone> = {
-    pending: 'neutral',
-    confirmed: 'primary',
-    ready: 'warning',
-    collected: 'success',
-    shipped: 'warning',
-    delivered: 'success',
-    cancelled: 'destructive',
-  }
-  return <StatusTag tone={tone[status]}>{meta.label}</StatusTag>
+  const { label, tone } = MERCH_ORDER_STATUS_META[status]
+  return (
+    <StatusTag tone={tone} icon={MERCH_RUNNER_STATUS_META[status].icon}>
+      {label}
+    </StatusTag>
+  )
+}
+
+/** The label around the box gives it a finger-sized tap area. */
+function SelectBox({ className, ...props }: Omit<React.ComponentProps<'input'>, 'type'>) {
+  return (
+    <label className={cn('flex size-11 shrink-0 cursor-pointer items-center justify-center', className)}>
+      <input type="checkbox" className="size-[18px] cursor-pointer accent-primary" {...props} />
+    </label>
+  )
 }
 
 function formatDate(value: string) {
@@ -218,29 +225,29 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
       <div className="flex items-center justify-end gap-1">
         {/* Quick button only for forward moves; undos stay in the menu */}
         {!isDelivery && order.status === 'confirmed' && (
-          <Button size="sm" variant="outline" onClick={() => requestStatus([order.id], 'ready')} disabled={isPending}>
+          <Button size="sm" variant="secondary" onClick={() => requestStatus([order.id], 'ready')} disabled={isPending}>
             Ready
           </Button>
         )}
         {!isDelivery && order.status === 'ready' && (
-          <Button size="sm" variant="outline" onClick={() => requestStatus([order.id], 'collected')} disabled={isPending}>
+          <Button size="sm" variant="secondary" onClick={() => requestStatus([order.id], 'collected')} disabled={isPending}>
             Collected
           </Button>
         )}
         {isDelivery && order.status === 'confirmed' && (
-          <Button size="sm" variant="outline" onClick={() => setShipTarget(order)} disabled={isPending}>
+          <Button size="sm" variant="secondary" onClick={() => setShipTarget(order)} disabled={isPending}>
             Ship
           </Button>
         )}
         {isDelivery && order.status === 'shipped' && (
-          <Button size="sm" variant="outline" onClick={() => requestStatus([order.id], 'delivered')} disabled={isPending}>
+          <Button size="sm" variant="secondary" onClick={() => requestStatus([order.id], 'delivered')} disabled={isPending}>
             Delivered
           </Button>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="icon-sm" variant="ghost" aria-label={`Actions for ${order.orderNumber}`} disabled={isPending}>
-              <MoreHorizontal className="h-4 w-4" />
+              <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -265,43 +272,46 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
       {/* Filters */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter orders by status">
-          {(['all', ...MERCH_ORDER_STATUSES] as Filter[]).map((key) => (
-            <button
-              key={key}
-              role="tab"
-              aria-selected={filter === key}
-              onClick={() => setFilter(key)}
-              className={`h-9 px-3 rounded-lg text-[13px] border transition-colors ${
-                filter === key
-                  ? 'bg-accent text-foreground border-border'
-                  : 'bg-card text-muted-foreground border-border hover:text-foreground'
-              }`}
-            >
-              {key === 'all' ? 'All' : MERCH_ORDER_STATUS_META[key].label}
-              <span className="ml-1.5 font-mono text-[12px] tabular-nums text-muted-foreground">{counts[key]}</span>
-            </button>
-          ))}
-        </div>
-        <div className="relative lg:w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="flex flex-col gap-3">
+        <div className="relative w-full sm:max-w-sm">
+          <Search aria-hidden="true" className="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Order #, runner or BIB"
-            className="pl-9"
+            className="rounded-full bg-card pl-11"
             aria-label="Search orders"
           />
+        </div>
+        {/* One scrolling row on phones. The padding keeps the focus ring from being cut off. */}
+        <div
+          className="scrollbar-none -mx-4 -my-1 flex gap-1.5 overflow-x-auto px-4 py-1 sm:-mx-1 sm:flex-wrap sm:px-1"
+          role="tablist"
+          aria-label="Filter orders by status"
+        >
+          {(['all', ...MERCH_ORDER_STATUSES] as Filter[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={filter === key}
+              onClick={() => setFilter(key)}
+              className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-card px-4 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-selected:bg-secondary aria-selected:text-secondary-foreground forced-colors:aria-selected:outline-2"
+            >
+              {key === 'all' ? 'All' : MERCH_ORDER_STATUS_META[key].label}
+              <span className="tabular-nums opacity-80">{counts[key]}</span>
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Bulk bar */}
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
-          <span className="text-[13px] text-foreground mr-auto">{selected.size} selected</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-3xl bg-secondary px-4 py-3 text-secondary-foreground">
+          <span className="mr-auto text-sm font-semibold">{selected.size} selected</span>
           {hasPickup && (
             <>
               <Button
@@ -309,7 +319,7 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
                 onClick={() => requestStatus(selectedReadyable, 'ready')}
                 disabled={isPending || selectedReadyable.length === 0}
               >
-                {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
+                {isPending ? <Loader2 className="animate-spin" /> : <PackageCheck aria-hidden="true" />}
                 Mark ready ({selectedReadyable.length})
               </Button>
               <Button
@@ -318,7 +328,7 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
                 onClick={() => requestStatus(selectedCollectable, 'collected')}
                 disabled={isPending || selectedCollectable.length === 0}
               >
-                <CheckCheck className="h-4 w-4" />
+                <CheckCheck aria-hidden="true" />
                 Mark collected ({selectedCollectable.length})
               </Button>
             </>
@@ -330,7 +340,7 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
               onClick={() => requestStatus(selectedDeliverable, 'delivered')}
               disabled={isPending || selectedDeliverable.length === 0}
             >
-              <Truck className="h-4 w-4" />
+              <Truck aria-hidden="true" />
               Mark delivered ({selectedDeliverable.length})
             </Button>
           )}
@@ -341,23 +351,21 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
       )}
 
       {visible.length === 0 ? (
-        <div className="rounded-xl border border-border py-12 text-center text-[13px] text-muted-foreground">
-          {orders.length === 0 ? 'No orders yet.' : 'No orders match this filter.'}
-        </div>
+        <EmptyState icon={ReceiptText} title={orders.length === 0 ? 'No orders yet' : 'No matching orders'}>
+          {orders.length === 0 ? 'Orders show up here when runners buy your merch.' : 'Try another status or search.'}
+        </EmptyState>
       ) : (
         <>
-          {/* Desktop table */}
-          <div className="hidden md:block rounded-xl border border-border overflow-x-auto">
+          {/* Table, when there is room for all its columns (the menu takes some of the screen) */}
+          <div className="hidden rounded-3xl bg-card p-2 @4xl:block">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <input
-                      type="checkbox"
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="w-11 p-0">
+                    <SelectBox
                       aria-label="Select all visible orders"
                       checked={allVisibleSelected}
                       onChange={toggleAllVisible}
-                      className="h-4 w-4 accent-primary"
                     />
                   </TableHead>
                   <TableHead>Order</TableHead>
@@ -372,37 +380,32 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
               <TableBody>
                 {visible.map((order) => (
                   <TableRow key={order.id} data-state={selected.has(order.id) ? 'selected' : undefined}>
-                    <TableCell>
-                      <input
-                        type="checkbox"
+                    <TableCell className="p-0">
+                      <SelectBox
                         aria-label={`Select ${order.orderNumber}`}
                         checked={selected.has(order.id)}
                         onChange={() => toggle(order.id)}
-                        className="h-4 w-4 accent-primary"
                       />
                     </TableCell>
                     <TableCell>
-                      <div className="font-mono text-[13px]">{order.orderNumber}</div>
-                      <div className="text-[11px] text-muted-foreground">{formatDate(order.createdAt)}</div>
+                      <div className="font-mono font-medium">{order.orderNumber}</div>
+                      <div className="text-[13px] text-muted-foreground">{formatDate(order.createdAt)}</div>
                     </TableCell>
-                    <TableCell>
-                      <div className="font-medium">{order.runnerName}</div>
-                      {order.bibNumber && <div className="text-[11px] text-muted-foreground">BIB {order.bibNumber}</div>}
+                    <TableCell className="whitespace-normal">
+                      <div className="font-medium wrap-break-word">{order.runnerName}</div>
+                      {order.bibNumber && <div className="text-[13px] text-muted-foreground">BIB {order.bibNumber}</div>}
                     </TableCell>
-                    <TableCell className="text-[12px] max-w-[240px]">
+                    <TableCell className="min-w-[180px] text-[13px] whitespace-normal">
                       <FulfilmentDetails order={order} />
-                      {order.eventName && (
-                        <div className="text-[11px] text-muted-foreground mt-0.5">{order.eventName}</div>
-                      )}
                     </TableCell>
-                    <TableCell className="text-[12px]">
+                    <TableCell className="min-w-[130px] text-[13px] whitespace-normal">
                       {order.items.map((item, i) => (
                         <div key={i}>
                           {item.quantity}× {item.label}
                         </div>
                       ))}
                     </TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{formatRM(order.total)}</TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">{formatRM(order.total)}</TableCell>
                     <TableCell>
                       <StatusBadge status={order.status} />
                     </TableCell>
@@ -415,56 +418,55 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
             </Table>
           </div>
 
-          {/* Mobile cards */}
-          <div className="md:hidden flex flex-col gap-3">
-            <label className="flex items-center gap-2 text-[12px] text-muted-foreground px-1">
+          {/* Cards, everywhere narrower */}
+          <div className="flex flex-col gap-3 @4xl:hidden">
+            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 pl-5 text-sm text-muted-foreground">
               <input
                 type="checkbox"
                 checked={allVisibleSelected}
                 onChange={toggleAllVisible}
-                className="h-4 w-4 accent-primary"
+                className="size-[18px] cursor-pointer accent-primary"
               />
               Select all shown
             </label>
-            {visible.map((order) => (
-              <div
-                key={order.id}
-                className={`rounded-xl border p-4 bg-card ${selected.has(order.id) ? 'border-primary/50' : 'border-border/60'}`}
-              >
-                <div className="flex items-start gap-3">
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${order.orderNumber}`}
-                    checked={selected.has(order.id)}
-                    onChange={() => toggle(order.id)}
-                    className="h-5 w-5 mt-0.5 accent-primary"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[13px] text-foreground">{order.orderNumber}</span>
-                      <StatusBadge status={order.status} />
+            <div className="grid items-start gap-3 @2xl:grid-cols-2">
+              {visible.map((order) => (
+                <article
+                  key={order.id}
+                  className={cn(
+                    'min-w-0 rounded-3xl bg-card pt-2 pr-4 pb-4 pl-2',
+                    selected.has(order.id) && 'ring-2 ring-primary'
+                  )}
+                >
+                  <div className="flex items-center gap-1">
+                    <SelectBox
+                      aria-label={`Select ${order.orderNumber}`}
+                      checked={selected.has(order.id)}
+                      onChange={() => toggle(order.id)}
+                    />
+                    <span className="min-w-0 flex-1 truncate font-mono font-medium">{order.orderNumber}</span>
+                    <StatusBadge status={order.status} />
+                  </div>
+                  <div className="flex flex-col gap-2 pl-3 text-sm">
+                    <div>
+                      <p className="font-semibold wrap-break-word">
+                        {order.runnerName}
+                        {order.bibNumber && <span className="font-normal text-muted-foreground"> · BIB {order.bibNumber}</span>}
+                      </p>
+                      <p className="text-[13px] text-muted-foreground">{formatDate(order.createdAt)}</p>
                     </div>
-                    <div className="text-[13px] font-medium text-foreground mt-1 truncate">
-                      {order.runnerName}
-                      {order.bibNumber && <span className="font-normal text-muted-foreground"> · BIB {order.bibNumber}</span>}
-                    </div>
-                    <div className="text-[12px] text-muted-foreground mt-1">
-                      {order.items.map((item) => `${item.quantity}× ${item.label}`).join(', ')}
-                    </div>
-                    <div className="text-[12px] mt-2">
+                    <p>{order.items.map((item) => `${item.quantity}× ${item.label}`).join(', ')}</p>
+                    <div className="text-[13px]">
                       <FulfilmentDetails order={order} />
-                      {order.eventName && (
-                        <div className="text-[11px] text-muted-foreground mt-0.5">{order.eventName}</div>
-                      )}
                     </div>
-                    <div className="flex items-center justify-between mt-3">
-                      <span className="text-[13px] font-medium text-foreground">{formatRM(order.total)}</span>
+                    <div className="flex min-h-10 items-center justify-between gap-3">
+                      <span className="text-[17px] font-semibold tabular-nums">{formatRM(order.total)}</span>
                       {renderRowActions(order)}
                     </div>
                   </div>
-                </div>
-              </div>
-            ))}
+                </article>
+              ))}
+            </div>
           </div>
         </>
       )}
@@ -488,9 +490,9 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
                 if (cancelTarget) applyStatus(cancelTarget, 'cancelled')
               }}
               disabled={isPending}
-              className="bg-destructive text-white dark:text-background hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isPending && <Loader2 className="animate-spin" />}
               Cancel order
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -501,34 +503,31 @@ export function OrderTable({ orders }: { orders: OrderRow[] }) {
 }
 
 function FulfilmentDetails({ order }: { order: OrderRow }) {
-  if (order.fulfillmentMethod === 'pickup') {
-    return (
-      <span className="flex items-center gap-1 text-muted-foreground">
-        <MapPin className="h-3.5 w-3.5 shrink-0" />
-        Pickup at REPC
-      </span>
-    )
-  }
-  const address = order.shippingAddress
+  const isPickup = order.fulfillmentMethod === 'pickup'
+  const Icon = isPickup ? MapPin : Truck
+  const address = isPickup ? null : order.shippingAddress
   return (
-    <div className="flex flex-col gap-0.5 min-w-0">
-      <span className="flex items-center gap-1 text-foreground">
-        <Truck className="h-3.5 w-3.5 shrink-0" />
-        Delivery{order.deliveryFee > 0 ? ` · ${formatRM(order.deliveryFee)}` : ''}
-      </span>
-      {address && (
-        <span className="text-muted-foreground break-words">
-          {address.recipient_name} · {address.phone}
-          <br />
-          {formatShippingAddress(address).join(', ')}
-        </span>
-      )}
-      {order.courierName && (
-        <span className="text-muted-foreground">
-          {order.courierName}
-          {order.trackingNumber ? ` · ${order.trackingNumber}` : ''}
-        </span>
-      )}
+    <div className="flex min-w-0 gap-1.5 text-muted-foreground">
+      <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      <div className="min-w-0 wrap-break-word">
+        <p className="text-foreground">
+          {isPickup ? 'Pickup at REPC' : `Delivery${order.deliveryFee > 0 ? ` · ${formatRM(order.deliveryFee)}` : ''}`}
+        </p>
+        {address && (
+          <p>
+            {address.recipient_name} · {address.phone}
+            <br />
+            {formatShippingAddress(address).join(', ')}
+          </p>
+        )}
+        {!isPickup && order.courierName && (
+          <p>
+            {order.courierName}
+            {order.trackingNumber ? ` · ${order.trackingNumber}` : ''}
+          </p>
+        )}
+        {order.eventName && <p>{order.eventName}</p>}
+      </div>
     </div>
   )
 }
@@ -576,7 +575,7 @@ function ShipOrderForm({ order, onClose }: { order: OrderRow; onClose: () => voi
         <DialogDescription>The runner sees the courier and tracking number on their order.</DialogDescription>
       </DialogHeader>
       {order.shippingAddress && (
-        <div className="rounded-lg border p-3 text-[12px] text-muted-foreground">
+        <div className="rounded-2xl bg-muted p-4 text-sm text-muted-foreground">
           <div className="font-medium text-foreground">{order.shippingAddress.recipient_name}</div>
           <div>{order.shippingAddress.phone}</div>
           {formatShippingAddress(order.shippingAddress).map((line) => (
@@ -606,13 +605,13 @@ function ShipOrderForm({ order, onClose }: { order: OrderRow; onClose: () => voi
           disabled={isPending}
         />
       </div>
-      {error && <p className="text-sm text-destructive rounded-md bg-destructive/10 px-3 py-2">{error}</p>}
+      {error && <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
           Cancel
         </Button>
         <Button type="submit" disabled={isPending}>
-          {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {isPending && <Loader2 className="animate-spin" />}
           {editing ? 'Save' : 'Mark shipped'}
         </Button>
       </DialogFooter>

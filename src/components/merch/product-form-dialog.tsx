@@ -275,21 +275,21 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isPending}
-                className="relative aspect-square w-full rounded-lg border border-dashed border-border bg-card overflow-hidden flex items-center justify-center text-muted-foreground hover:border-primary/50 transition-colors"
+                className="relative flex aspect-square w-full max-w-40 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-input text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {imagePreview ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={imagePreview} alt="Product preview" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="flex flex-col items-center gap-1 text-[12px]">
-                    <ImagePlus className="h-6 w-6" />
+                  <span className="flex flex-col items-center gap-1 text-sm font-medium">
+                    <ImagePlus aria-hidden="true" className="size-6" />
                     Upload
                   </span>
                 )}
               </button>
               {imagePreview && (
                 <Button type="button" variant="ghost" size="sm" onClick={clearImage} disabled={isPending}>
-                  <X className="h-4 w-4" /> Remove
+                  <X aria-hidden="true" /> Remove
                 </Button>
               )}
               <input
@@ -358,8 +358,8 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
           </div>
 
           {/* Selling: event, fulfilment, deadline */}
-          <div className="grid gap-4 rounded-lg border p-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 rounded-2xl bg-muted p-4">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="merch-event">Event</Label>
                 <Select value={selling.eventValue} onValueChange={changeEvent} disabled={isPending}>
@@ -376,7 +376,7 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
                   </SelectContent>
                 </Select>
                 {selectedEvent && selectedEvent.status !== 'published' && (
-                  <p className="text-[12px] text-warning">Runners see it once this event is published.</p>
+                  <p className="text-[13px] text-warning">Runners see it once this event is published.</p>
                 )}
               </div>
               <div className="grid gap-1.5">
@@ -398,7 +398,7 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
                   </SelectContent>
                 </Select>
                 {!eventId && (
-                  <p className="text-[12px] text-muted-foreground">Pickup needs an event (collected at its REPC).</p>
+                  <p className="text-[13px] text-muted-foreground">Pickup needs an event (collected at its REPC).</p>
                 )}
               </div>
             </div>
@@ -414,7 +414,7 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
                 disabled={isPending}
                 className="sm:w-64"
               />
-              <p className="text-[12px] text-muted-foreground">
+              <p className="text-[13px] text-muted-foreground">
                 {eventId
                   ? 'Leave empty to close orders at the end of the event day.'
                   : 'The product leaves the store after this time.'}
@@ -446,7 +446,7 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
                     disabled={isPending}
                   />
                 </div>
-                <p className="sm:col-span-2 text-[12px] text-muted-foreground -mt-2">
+                <p className="sm:col-span-2 text-[13px] text-muted-foreground -mt-2">
                   You ship delivery orders yourself. The runner pays one delivery fee per order (the highest among its
                   items), and it goes to you in full. Pelikat&apos;s fee applies to item prices only.
                 </p>
@@ -463,16 +463,16 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
                   Add XS–XXL
                 </Button>
                 <Button type="button" variant="outline" size="sm" onClick={() => addVariant()} disabled={isPending}>
-                  <Plus className="h-4 w-4" /> Variant
+                  <Plus aria-hidden="true" /> Variant
                 </Button>
               </div>
             </div>
-            <p className="text-[12px] text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
               Leave size and color empty for single-SKU items like tumblers.
             </p>
 
             <div className="space-y-2">
-              <div className="hidden sm:grid grid-cols-[1fr_1fr_100px_40px] gap-2 text-[11px] text-muted-foreground px-1">
+              <div className="hidden sm:grid grid-cols-[1fr_1fr_100px_40px] gap-2 px-1 text-[13px] text-muted-foreground">
                 <span>Size</span>
                 <span>Color</span>
                 <span>Stock</span>
@@ -515,7 +515,7 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
                     onClick={() => setVariants((rows) => rows.filter((r) => r.key !== row.key))}
                     disabled={isPending || variants.length === 1}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 />
                   </Button>
                 </div>
               ))}
@@ -528,16 +528,16 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
           </div>
 
           {/* Visibility */}
-          <div className="flex items-center justify-between rounded-lg border p-3">
-            <div>
-              <Label htmlFor="merch-active">Visible in store</Label>
-              <p className="text-[12px] text-muted-foreground">Inactive products are hidden from runners.</p>
-            </div>
+          <label htmlFor="merch-active" className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl bg-muted p-4">
+            <span>
+              <span className="block text-sm font-medium">Visible in store</span>
+              <span className="block text-[13px] text-muted-foreground">Inactive products are hidden from runners.</span>
+            </span>
             <Switch id="merch-active" checked={isActive} onCheckedChange={setIsActive} disabled={isPending} />
-          </div>
+          </label>
 
           {error && (
-            <p className="text-sm text-destructive rounded-md bg-destructive/10 px-3 py-2">{error}</p>
+            <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>
           )}
 
           <DialogFooter>
@@ -545,7 +545,7 @@ export function ProductFormDialog({ events, defaultEventId, organizerId, product
               Cancel
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isPending && <Loader2 className="animate-spin" />}
               {isEdit ? 'Save changes' : 'Create product'}
             </Button>
           </DialogFooter>

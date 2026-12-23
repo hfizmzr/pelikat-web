@@ -1,5 +1,6 @@
 'use client'
 
+import { Button } from '@/components/ui/button'
 import { StatusTag } from '@/components/ui/status-tag'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -28,12 +29,13 @@ import {
   type MerchProduct,
   type StockLevel,
 } from '@/lib/merch'
+import { cn } from '@/lib/utils'
 import type { MerchEventOption } from '@/components/merch/queries'
 
 const LEVEL_CHIP: Record<StockLevel, string> = {
-  out: 'border-destructive/40 text-destructive bg-destructive/10',
-  low: 'border-warning/40 text-warning bg-warning/10',
-  ok: 'border-border text-muted-foreground',
+  out: 'bg-destructive/10 text-destructive',
+  low: 'bg-attention text-attention-foreground',
+  ok: 'bg-muted text-muted-foreground',
 }
 
 type ProductGridProps = {
@@ -50,7 +52,7 @@ export function ProductGrid({
   defaultMerchFeePct = 5,
 }: ProductGridProps) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3">
       {products.map((product) => (
         <ProductCard
           key={product.id}
@@ -112,107 +114,110 @@ function ProductCard({
   }
 
   return (
-    <div className="bg-card rounded-xl border border-border overflow-hidden flex flex-col">
-      <div className="relative aspect-[16/9] bg-muted flex items-center justify-center">
+    <article className="flex flex-col overflow-hidden rounded-3xl bg-card">
+      <div className="relative flex aspect-[16/9] items-center justify-center bg-secondary text-secondary-foreground">
         {imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={imageUrl} alt={product.name} className="h-full w-full object-cover" loading="lazy" />
         ) : (
-          <Shirt className="size-8 text-muted-foreground" strokeWidth={1.5} />
+          <Shirt aria-hidden="true" className="size-9" strokeWidth={1.5} />
         )}
-        <StatusTag tone={product.is_active ? 'success' : 'neutral'} className="absolute top-3 right-3 bg-background/90">
+        {/* A solid tag, so it stays readable on any photo. */}
+        <StatusTag
+          tone={product.is_active ? 'success' : 'neutral'}
+          icon={product.is_active ? Eye : EyeOff}
+          className="absolute top-3 right-3 bg-card"
+        >
           {product.is_active ? 'In store' : 'Hidden'}
         </StatusTag>
       </div>
 
-      <div className="p-5 flex flex-col gap-4 flex-1">
-        <div className="flex flex-col gap-1 min-w-0">
-          <h3 className="text-[15px] leading-[20px] font-medium text-foreground truncate">{product.name}</h3>
+      <div className="flex flex-1 flex-col gap-4 p-5">
+        <div className="min-w-0">
+          <h3 className="line-clamp-2 text-[17px] leading-snug font-semibold wrap-break-word">{product.name}</h3>
           {product.description && (
-            <p className="text-[12px] leading-[16px] text-muted-foreground line-clamp-2">{product.description}</p>
+            <p className="mt-1 line-clamp-2 text-sm wrap-break-word text-muted-foreground">{product.description}</p>
           )}
         </div>
 
-        <div className="flex items-end justify-between">
-          <div className="flex flex-col">
-            <span className="text-[20px] leading-7 font-medium tabular-nums text-foreground">
-              {formatRM(product.price)}
-            </span>
-            <span className="text-[11px] text-muted-foreground">
-              {variants.length} variant{variants.length !== 1 ? 's' : ''} · Pelikat fee{' '}
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-2xl leading-7 font-semibold tracking-tight tabular-nums">{formatRM(product.price)}</p>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
+              Pelikat fee{' '}
               {product.platform_fee_pct != null
                 ? Number(product.platform_fee_pct)
                 : defaultMerchFeePct}
               %
-            </span>
+            </p>
           </div>
           <div className="text-right">
-            <span className="text-[20px] leading-7 font-medium tabular-nums text-foreground">{totalStock}</span>
-            <div className={`text-[11px] ${alertCount > 0 ? 'text-warning' : 'text-muted-foreground'}`}>
+            <p className="text-2xl leading-7 font-semibold tracking-tight tabular-nums">{totalStock}</p>
+            <p className={cn('mt-0.5 text-[13px]', alertCount > 0 ? 'text-warning' : 'text-muted-foreground')}>
               {alertCount > 0 ? `${alertCount} low / sold out` : 'in stock'}
-            </div>
+            </p>
           </div>
         </div>
 
-        <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
-          <span className="truncate">
+        <div className="text-[13px] text-muted-foreground">
+          <p className="wrap-break-word">
             {eventName ?? 'Store-wide'} · {MERCH_FULFILLMENT_MODE_LABEL[product.fulfillment_mode]}
             {product.fulfillment_mode !== 'pickup' &&
               ` · delivery ${product.delivery_fee > 0 ? formatRM(product.delivery_fee) : 'free'}`}
-          </span>
-          <span className={deadlinePassed ? 'text-warning' : undefined}>
+          </p>
+          <p className={deadlinePassed ? 'text-warning' : undefined}>
             {deadlinePassed ? 'Orders closed ' : 'Orders close '}
             {formatMerchDeadline(product.order_deadline)}
-          </span>
+          </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <ul aria-label="Variants and stock" className="flex flex-wrap gap-1.5">
           {variants.map((v) => (
-            <span
+            <li
               key={v.id}
-              className={`text-[11px] leading-[14px] px-2 py-1 rounded border ${LEVEL_CHIP[stockLevel(v.stock, product.low_stock_threshold)]}`}
+              className={cn(
+                'rounded-sm px-2 py-1 text-[12px] leading-4 font-medium',
+                LEVEL_CHIP[stockLevel(v.stock, product.low_stock_threshold)]
+              )}
             >
               {variantLabel(v)} · {v.stock}
-            </span>
+            </li>
           ))}
-        </div>
+        </ul>
 
-        <div className="mt-auto flex items-center gap-2 pt-3 border-t border-border">
+        <div className="mt-auto flex items-center gap-1 pt-1">
           <ProductFormDialog
             events={events}
             defaultEventId={product.event_id}
             organizerId={organizerId}
             product={product}
             trigger={
-              <button className="flex-1 h-10 bg-card hover:bg-accent text-foreground text-[12px] font-medium rounded-lg flex items-center justify-center gap-1.5 transition-colors border border-border">
-                <Pencil className="h-4 w-4" /> Edit
-              </button>
+              <Button variant="secondary" className="mr-1 flex-1">
+                <Pencil aria-hidden="true" /> Edit
+              </Button>
             }
           />
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={toggleActive}
             disabled={isPending}
             title={product.is_active ? 'Hide from store' : 'Show in store'}
             aria-label={product.is_active ? 'Hide from store' : 'Show in store'}
-            className="h-10 w-10 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition-colors disabled:opacity-50"
           >
-            {isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : product.is_active ? (
-              <EyeOff className="h-4 w-4" />
-            ) : (
-              <Eye className="h-4 w-4" />
-            )}
-          </button>
-          <button
+            {isPending ? <Loader2 className="animate-spin" /> : product.is_active ? <EyeOff /> : <Eye />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => setDeleteOpen(true)}
             disabled={isPending}
             title="Delete product"
             aria-label="Delete product"
-            className="h-10 w-10 flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors disabled:opacity-50"
+            className="hover:bg-destructive/10 hover:text-destructive"
           >
-            <Trash2 className="h-4 w-4" />
-          </button>
+            <Trash2 />
+          </Button>
         </div>
       </div>
 
@@ -233,14 +238,14 @@ function ProductCard({
                 handleDelete()
               }}
               disabled={isPending}
-              className="bg-destructive text-white dark:text-background hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isPending && <Loader2 className="animate-spin" />}
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </article>
   )
 }

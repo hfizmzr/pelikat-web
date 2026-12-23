@@ -1,11 +1,11 @@
 import { CircleCheck } from 'lucide-react'
+import { EmptyState } from '@/components/app/empty-state'
 import { Badge } from '@/components/ui/badge'
 import { StatusTag } from '@/components/ui/status-tag'
 import { PhotoAddBibForm } from '@/components/events/photo-add-bib-form'
 import {
   PHOTO_CARD_GRID,
   PhotoPagination,
-  PhotoTabEmpty,
   photoPageHref,
 } from '@/components/events/photo-manager-parts'
 import { PhotoPreviewDialog } from '@/components/events/photo-preview-dialog'
@@ -130,9 +130,9 @@ export function PhotoReviewSection({
           </ul>
         </>
       ) : (
-        <PhotoTabEmpty icon={CircleCheck} title="No photos need review">
+        <EmptyState icon={CircleCheck} title="No photos need review">
           Review items will appear here after auto tagging.
-        </PhotoTabEmpty>
+        </EmptyState>
       )}
       <PhotoPagination position={position} tab="review" page={reviewPage} total={total} pageSize={REVIEW_PAGE_SIZE} />
     </div>

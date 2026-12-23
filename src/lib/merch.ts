@@ -1,4 +1,6 @@
 import { CircleCheck, CircleCheckBig, CircleX, Hourglass, PackageCheck, Store, Truck, type LucideIcon } from "lucide-react"
+import type { StatusTone } from '@/components/ui/status-tag'
+
 export const MERCH_IMAGE_BUCKET = 'merch-images'
 
 export const MERCH_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'] as const
@@ -17,15 +19,15 @@ export type MerchOrderStatus = (typeof MERCH_ORDER_STATUSES)[number]
 
 export const MERCH_ORDER_STATUS_META: Record<
   MerchOrderStatus,
-  { label: string; className: string }
+  { label: string; tone: StatusTone }
 > = {
-  pending: { label: 'Pending', className: 'text-muted-foreground bg-accent border-border' },
-  confirmed: { label: 'Confirmed', className: 'text-primary bg-primary/10 border-primary/20' },
-  ready: { label: 'Ready', className: 'text-warning bg-warning/10 border-warning/20' },
-  collected: { label: 'Collected', className: 'text-success bg-success/15 border-success/20' },
-  shipped: { label: 'Shipped', className: 'text-warning bg-warning/10 border-warning/20' },
-  delivered: { label: 'Delivered', className: 'text-success bg-success/15 border-success/20' },
-  cancelled: { label: 'Cancelled', className: 'text-destructive bg-destructive/10 border-destructive/20' },
+  pending: { label: 'Pending', tone: 'neutral' },
+  confirmed: { label: 'Confirmed', tone: 'primary' },
+  ready: { label: 'Ready', tone: 'warning' },
+  collected: { label: 'Collected', tone: 'success' },
+  shipped: { label: 'Shipped', tone: 'warning' },
+  delivered: { label: 'Delivered', tone: 'success' },
+  cancelled: { label: 'Cancelled', tone: 'destructive' },
 }
 
 // Orders in these states count as sold (matches the merch_product_sales view)

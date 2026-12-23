@@ -1,57 +1,26 @@
-import { ArrowLeft, Shirt, type LucideIcon } from "lucide-react"
-import Link from 'next/link'
+import { Shirt, type LucideIcon } from "lucide-react"
+import { StatusTag } from '@/components/ui/status-tag'
 import {
   MERCH_ORDER_STATUS_META,
   MERCH_RUNNER_STATUS_META,
   merchImageUrl,
   type MerchOrderStatus,
 } from '@/lib/merch'
-
-export function StoreHeader({
-  title,
-  subtitle,
-  backHref,
-  action,
-}: {
-  title: string
-  subtitle?: string
-  backHref: string
-  action?: React.ReactNode
-}) {
-  return (
-    <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-      <div className="flex items-center h-14 px-4 pt-safe gap-1">
-        <Link
-          href={backHref}
-          aria-label="Back"
-          className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2"
-        >
-          <ArrowLeft className="size-[24px]" />
-        </Link>
-        <div className="flex-1 flex flex-col items-center min-w-0">
-          <h1 className="text-[16px] font-medium text-foreground leading-tight truncate max-w-full">{title}</h1>
-          {subtitle && <span className="text-[11px] text-muted-foreground truncate max-w-full">{subtitle}</span>}
-        </div>
-        <div className="w-10 h-10 -mr-2 flex items-center justify-center">{action}</div>
-      </div>
-    </header>
-  )
-}
+import { cn } from '@/lib/utils'
 
 export function OrderStatusChip({ status }: { status: MerchOrderStatus }) {
+  const { label, icon } = MERCH_RUNNER_STATUS_META[status]
   return (
-    <span
-      className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium whitespace-nowrap ${MERCH_ORDER_STATUS_META[status].className}`}
-    >
-      {MERCH_RUNNER_STATUS_META[status].label}
-    </span>
+    <StatusTag tone={MERCH_ORDER_STATUS_META[status].tone} icon={icon}>
+      {label}
+    </StatusTag>
   )
 }
 
 export function ProductThumb({
   imagePath,
   name,
-  className = '',
+  className,
 }: {
   imagePath: string | null
   name: string
@@ -59,15 +28,22 @@ export function ProductThumb({
 }) {
   const url = merchImageUrl(imagePath)
   return (
-    <div className={`overflow-hidden bg-muted flex items-center justify-center text-muted-foreground ${className}`}>
+    <span className={cn('flex items-center justify-center overflow-hidden bg-secondary text-secondary-foreground', className)}>
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt={name} className="h-full w-full object-cover" loading="lazy" />
       ) : (
-        <Shirt className="size-[28px]" />
+        <Shirt aria-hidden="true" className="size-7" strokeWidth={1.75} />
       )}
-    </div>
+    </span>
   )
+}
+
+const NOTICE_TONES = {
+  info: 'bg-secondary text-secondary-foreground',
+  warn: 'bg-attention text-attention-foreground',
+  error: 'bg-destructive/10 text-destructive',
+  success: 'bg-success/12 text-success',
 }
 
 export function Notice({
@@ -75,20 +51,24 @@ export function Notice({
   icon: Icon,
   children,
 }: {
-  tone: 'info' | 'warn' | 'error' | 'success'
+  tone: keyof typeof NOTICE_TONES
   icon: LucideIcon
   children: React.ReactNode
 }) {
-  const tones = {
-    info: 'bg-primary/10 border-primary/25 text-primary',
-    warn: 'bg-warning/10 border-warning/25 text-warning',
-    error: 'bg-destructive/10 border-destructive/25 text-destructive',
-    success: 'bg-success/10 border-success/25 text-success',
-  }
   return (
-    <div className={`flex items-start gap-2.5 p-3 rounded-xl border text-[12px] leading-[18px] ${tones[tone]}`}>
-      <Icon className="size-[18px] shrink-0" />
-      <div className="min-w-0 flex-1">{children}</div>
+    <div className={cn('flex items-start gap-3 rounded-2xl p-4 text-sm', NOTICE_TONES[tone])}>
+      <Icon aria-hidden="true" className="mt-px size-[18px] shrink-0" />
+      <div className="min-w-0 flex-1 wrap-break-word">{children}</div>
+    </div>
+  )
+}
+
+/** A label and its value on one line. Put them in a <dl>. */
+export function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right wrap-anywhere">{children}</dd>
     </div>
   )
 }
