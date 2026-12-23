@@ -275,6 +275,44 @@ begin
     v_log := v_log || format(E'\n%s 12 allocate_bib reuses cancelled lower BIB: a=%s b=%s c=%s',
       case when v_reg_a.bib_number = 'G1' and v_reg_b.bib_number = 'G2' and v_reg_c.bib_number = 'G1' then 'ok  ' else 'FAIL' end,
       v_reg_a.bib_number, v_reg_b.bib_number, v_reg_c.bib_number);
+
+    -- Cross-category prefix collision inside gap reuse:
+    -- v_cat_gap holds G2 (max=2 == last=2) while v_cat_other holds G1.
+    -- Wait: if G1 is held elsewhere and G2 is in v_cat_gap, max+1=3 > 2 enters gap reuse;
+    -- allocate_bib skips G1 event-wide and raises 'Category is full' cleanly instead of
+    -- looping 3x on unique_violation and raising 'Could not assign BIB, please try again'.
+    declare
+      v_cat_other uuid;
+      v_u_d uuid := gen_random_uuid();
+      v_u_e uuid := gen_random_uuid();
+      v_reg_d public.registrations;
+    begin
+      insert into auth.users (id, email, raw_app_meta_data) values
+        (v_u_d, 'rd-107@test.local', '{}'),
+        (v_u_e, 're-107@test.local', '{}');
+      insert into public.runner_profiles (user_id, full_name, pdpa_agreed) values (v_u_d, 'Runner D', true);
+      insert into public.runner_profiles (user_id, full_name, pdpa_agreed) values (v_u_e, 'Runner E', true);
+
+      insert into public.race_categories (event_id, name, price, max_slots, bib_prefix, bib_start)
+      values (v_ev_phys, 'Free Collision Test', 0, 2, 'G', 1)
+      returning id into v_cat_other;
+
+      delete from public.registrations where id = v_reg_c.id;
+      insert into public.registrations (runner_id, event_id, category_id, organizer_id, bib_number, payment_status)
+      values ((select id from public.runner_profiles where user_id = v_u_d), v_ev_phys, v_cat_other, v_org, 'G1', 'waived')
+      returning * into v_reg_d;
+
+      perform set_config('request.jwt.claims', json_build_object('sub', v_u_e, 'role', 'authenticated', 'email', 're-107@test.local')::text, true);
+      set local role authenticated;
+      begin
+        perform public.register_for_event(v_ev_phys, v_cat_gap);
+        v_log := v_log || E'\nFAIL 13 allocate_bib should have seen event-wide held G1';
+      exception when others then
+        v_log := v_log || format(E'\n%s 13 allocate_bib skips cross-category held G1 (clean Category is full): %s',
+          case when sqlerrm = 'Category is full' then 'ok  ' else 'FAIL' end, sqlerrm);
+      end;
+      reset role;
+    end;
   end;
 
   raise exception 'TEST REPORT 107 (all changes rolled back):%', v_log;

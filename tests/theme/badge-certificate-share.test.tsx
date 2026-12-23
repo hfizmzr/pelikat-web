@@ -99,14 +99,14 @@ describe('BadgeCertificateButton share affordance (FR-65)', () => {
     expect(clickSpy).not.toHaveBeenCalled()
   })
 
-  it('downloads the certificate PNG when navigator.share rejects with NotAllowedError', async () => {
+  it('downloads the certificate PNG when navigator.share rejects with a non-AbortError (e.g. DataError / NotAllowedError)', async () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const createObjectURL = vi.fn().mockReturnValue('blob:mock-cert')
     const revokeObjectURL = vi.fn()
     Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true })
     Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true })
-    const notAllowed = Object.assign(new Error('Activation expired'), { name: 'NotAllowedError' })
-    const share = vi.fn().mockRejectedValue(notAllowed)
+    const shareErr = { name: 'DataError', message: 'Share failed' }
+    const share = vi.fn().mockRejectedValue(shareErr)
     const canShare = vi.fn().mockReturnValue(true)
     stubNavigatorApis({ share, canShare, clipboard: undefined })
 

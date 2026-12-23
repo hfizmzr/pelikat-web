@@ -66,17 +66,12 @@ export function BadgeCertificateButton({ badge }: { badge: BadgeCertificate }) {
           return
         } catch (err) {
           // User cancelling the share sheet is not an error — skip fallback download.
-          if (err instanceof Error && err.name === 'AbortError') {
+          if ((err as { name?: string } | null)?.name === 'AbortError') {
             setSharing(false)
             return
           }
-          // Expired user activation (NotAllowedError) or share failure: fall
+          // Any other share failure (e.g. NotAllowedError, DataError): fall
           // through to download the already-fetched PNG instead of failing.
-          if (!(err instanceof Error && err.name === 'NotAllowedError')) {
-            flashLabel('Could not share')
-            setSharing(false)
-            return
-          }
         }
       }
 

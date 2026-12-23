@@ -35,23 +35,21 @@ export default async function OrganizerAnalyticsPage() {
       runner_id: string | null
       payment_status: string | null
       checked_in: boolean | null
-      events: { name: string } | null
-      race_categories: { name: string; price: number | string | null } | null
+      race_categories: { price: number | string | null } | null
     }> = []
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data: page, error } = await supabase
         .from('registrations')
-        .select(`
-          *,
-          events(name),
-          race_categories(name, price),
-          runner_id
-        `)
+        .select('id, event_id, runner_id, payment_status, checked_in, race_categories(price)')
         .eq('organizer_id', organizerId)
         .order('id', { ascending: true })
         .range(from, from + PAGE_SIZE - 1)
-      if (error || !page || page.length === 0) break
-      all.push(...page)
+      if (error) {
+        console.error('Failed to fetch registrations page:', error.message)
+        break
+      }
+      if (!page || page.length === 0) break
+      all.push(...(page as unknown as typeof all))
       if (page.length < PAGE_SIZE) break
     }
     return all

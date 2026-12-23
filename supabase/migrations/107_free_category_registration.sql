@@ -80,7 +80,6 @@ begin
         select 1
         from public.registrations r
         where r.event_id = v_reg.event_id
-          and r.category_id = v_reg.category_id
           and r.bib_number = coalesce(v_cat.bib_prefix, '') || lpad(s::text, v_width, '0')
       )
       order by s
