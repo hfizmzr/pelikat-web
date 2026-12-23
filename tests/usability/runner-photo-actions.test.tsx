@@ -189,6 +189,37 @@ describe('RunnerPhotoActions: report mis-tagged photo (FR-58)', () => {
     expect(h.refresh).not.toHaveBeenCalled()
   })
 
+  it('cannot be closed while it is sending, so a failure is still seen', async () => {
+    let finish!: (state: { status: string; message: string }) => void
+    requestRunnerPhotoReview.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    mount()
+
+    fireEvent.click(screen.getByTitle('Not me? Send back to organizer review'))
+    await screen.findByText('Send this photo back to review?')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /send to review/i }))
+    })
+
+    expect(screen.getByRole('button', { name: /sending/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getByText('Send this photo back to review?')).toBeInTheDocument()
+
+    await act(async () => finish({ status: 'error', message: 'Could not send this photo.' }))
+    expect(await screen.findByText('Could not send this photo.')).toBeInTheDocument()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('Send this photo back to review?')).not.toBeInTheDocument())
+  })
+
+  it('puts focus back on the Not me button when the question closes', async () => {
+    mount()
+    fireEvent.click(screen.getByTitle('Not me? Send back to organizer review'))
+    await screen.findByText('Send this photo back to review?')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.getByTitle('Not me? Send back to organizer review')).toHaveFocus())
+  })
+
   it('the flag button only appears with eventId + photoTagId', () => {
     mount({ eventId: undefined, photoTagId: undefined })
     expect(screen.queryByTitle('Not me? Send back to organizer review')).not.toBeInTheDocument()

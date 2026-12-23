@@ -14,6 +14,7 @@ import {
   Unlock,
   UserRound,
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -156,21 +157,25 @@ function PurchaseReturnBanner({ purchaseId, onDone }: { purchaseId: string; onDo
 
   const tone =
     status === 'paid'
-      ? 'border-success/30 bg-success/10 text-success'
+      ? 'bg-success/12 text-success'
       : status === 'pending'
-        ? 'border-border bg-card text-foreground'
-        : 'border-warning/30 bg-warning/10 text-warning'
+        ? 'bg-card text-card-foreground'
+        : 'bg-attention text-attention-foreground'
   return (
-    <div className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-[13px] ${tone}`} role="status">
-      {(status === 'pending' || status === 'cancelled') && <LoaderCircle className="size-4 animate-spin" />}
-      {status === 'paid' && <CheckCircle2 className="size-4" />}
-      {status === 'pending' && 'Confirming your payment…'}
-      {status === 'paid' && 'Payment received. Your HD photos are unlocked.'}
-      {status === 'cancelled' &&
-        'This checkout was cancelled or replaced. Checking payment status — if you were charged, your photos will unlock automatically.'}
-      {status === 'unknown' && 'We couldn’t find this purchase.'}
-      {status === 'timeout' &&
-        'Still waiting for the payment to confirm. Refresh in a minute; if you paid, your photos unlock automatically.'}
+    <div className={`flex items-center gap-3 rounded-2xl p-4 text-sm ${tone}`} role="status">
+      {(status === 'pending' || status === 'cancelled') && (
+        <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin" />
+      )}
+      {status === 'paid' && <CheckCircle2 aria-hidden="true" className="size-5 shrink-0" />}
+      <p>
+        {status === 'pending' && 'Confirming your payment…'}
+        {status === 'paid' && 'Payment received. Your HD photos are unlocked.'}
+        {status === 'cancelled' &&
+          'This checkout was cancelled or replaced. Checking payment status — if you were charged, your photos will unlock automatically.'}
+        {status === 'unknown' && 'We couldn’t find this purchase.'}
+        {status === 'timeout' &&
+          'Still waiting for the payment to confirm. Refresh in a minute; if you paid, your photos unlock automatically.'}
+      </p>
     </div>
   )
 }
@@ -196,15 +201,15 @@ function PendingPurchaseBanner({ purchase, eventId }: { purchase: GalleryPending
     })
 
   return (
-    <div className="rounded-xl border border-border bg-card px-4 py-3 text-[13px]">
-      <p className="font-medium text-foreground">
+    <div className="rounded-3xl bg-card p-5 text-card-foreground">
+      <p className="font-semibold">
         Unpaid HD purchase {purchase.purchase_number} · {formatRm(Number(purchase.amount))}
       </p>
-      <p className="text-muted-foreground">
+      <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">
         {expired ? 'This checkout has expired. Start a new one below.' : left ? `Expires in ${left}` : ' '}
       </p>
-      {error && <p className="mt-1 text-destructive">{error}</p>}
-      <div className="mt-2 flex gap-2">
+      {error && <p role="alert" className="mt-1 text-sm text-destructive">{error}</p>}
+      <div className="mt-3 flex gap-2">
         {!expired && (
           <Button size="sm" onClick={pay} disabled={isPending}>
             Pay now
@@ -221,22 +226,22 @@ function PendingPurchaseBanner({ purchase, eventId }: { purchase: GalleryPending
 function ThirdPartySheet({ photo, onClose }: { photo: GalleryPhoto | null; onClose: () => void }) {
   return (
     <Sheet open={Boolean(photo)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="bottom" className="rounded-t-2xl">
-        <SheetHeader>
-          <SheetTitle>Get the original photo</SheetTitle>
+      <SheetContent side="bottom" className="mx-auto max-w-md">
+        <SheetHeader className="px-5 pt-5 pb-0 pr-14">
+          <SheetTitle className="text-lg leading-tight font-semibold">Get the original photo</SheetTitle>
           <SheetDescription>
             This photo belongs to {photo?.owner_name || 'a third-party photographer'}. Pelikat doesn’t sell it or
             handle payment for it.
           </SheetDescription>
         </SheetHeader>
-        <div className="space-y-3 px-4 pb-6">
+        <div className="space-y-3 px-5 pb-6">
           {photo?.contact_note && (
-            <p className="whitespace-pre-line rounded-lg bg-muted/50 p-3 text-[13px]">{photo.contact_note}</p>
+            <p className="whitespace-pre-line rounded-2xl bg-muted p-4 text-sm wrap-break-word">{photo.contact_note}</p>
           )}
           {photo?.contact_url && (
-            <Button asChild className="w-full">
+            <Button asChild size="lg" className="h-auto min-h-12 w-full py-2 whitespace-normal">
               <a href={photo.contact_url} target="_blank" rel="noopener noreferrer">
-                Contact {photo.owner_name || 'the photographer'} <ExternalLink className="ml-1 size-4" />
+                Contact {photo.owner_name || 'the photographer'} <ExternalLink aria-hidden="true" />
               </a>
             </Button>
           )}
@@ -318,21 +323,21 @@ function UnlockSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-2xl">
-        <SheetHeader>
-          <SheetTitle>Unlock HD photos</SheetTitle>
+      <SheetContent side="bottom" className="mx-auto max-h-[85dvh] max-w-md overflow-y-auto">
+        <SheetHeader className="px-5 pt-5 pb-0 pr-14">
+          <SheetTitle className="text-lg leading-tight font-semibold">Unlock HD photos</SheetTitle>
           <SheetDescription>
             Full-resolution originals, without the watermark. Paid with HitPay (FPX, cards, e-wallets).
           </SheetDescription>
         </SheetHeader>
-        <div className="space-y-3 px-4 pb-6">
+        <div className="space-y-3 px-5 pb-6">
           {pools.length > 1 && pool && (
             <div className="space-y-1.5">
-              <p className="text-[12px] text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Your selection has photos from two sellers, sold separately. Unlock one group at a time.
               </p>
               <Select value={pool} onValueChange={(value) => setChosenPool(value as PhotoSeller)}>
-                <SelectTrigger aria-label="Seller">
+                <SelectTrigger aria-label="Seller" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -347,13 +352,13 @@ function UnlockSheet({
           )}
 
           {pool && (
-            <p className="text-[13px] text-foreground">
+            <p className="text-sm font-medium">
               {poolPhotos.length} photo{poolPhotos.length === 1 ? '' : 's'} · {SELLER_LABEL[pool]}
             </p>
           )}
 
           {options.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border p-4 text-center text-[13px] text-muted-foreground">
+            <p className="rounded-2xl bg-muted p-5 text-center text-sm text-muted-foreground">
               No option fits this selection. Pick fewer photos.
             </p>
           ) : (
@@ -364,22 +369,20 @@ function UnlockSheet({
                     type="button"
                     disabled={isPending}
                     onClick={() => choose(option)}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-primary/60 disabled:opacity-60"
+                    className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
                   >
                     <span className="min-w-0">
-                      <span className="flex items-center gap-2 text-[14px] font-medium text-foreground">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
                         {option.label}
                         {option.bestValue && (
-                          <span className="rounded bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">
-                            Best value
-                          </span>
+                          <Badge variant="success">Best value</Badge>
                         )}
                       </span>
-                      <span className="block text-[12px] text-muted-foreground">{option.detail}</span>
+                      <span className="block text-[13px] text-muted-foreground">{option.detail}</span>
                     </span>
-                    <span className="shrink-0 text-[14px] font-medium tabular-nums">
+                    <span className="shrink-0 font-semibold tabular-nums">
                       {busyKey === option.key ? (
-                        <LoaderCircle className="size-4 animate-spin" />
+                        <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
                       ) : option.kind === 'credits' ? (
                         'Free'
                       ) : (
@@ -392,7 +395,7 @@ function UnlockSheet({
             </ul>
           )}
           {error && (
-            <p className="text-[13px] text-destructive" role="alert">
+            <p className="text-sm text-destructive" role="alert">
               {error}
             </p>
           )}
@@ -449,7 +452,7 @@ function ViewerActions({
 }) {
   return (
     <>
-      <div className="flex min-h-6 items-center justify-between gap-3 text-[13px] text-muted-foreground">
+      <div className="flex min-h-6 items-center justify-between gap-3 text-sm text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5">
           {photo.owner_type === 'pelikat' ? (
             <Sparkles aria-hidden className="size-3.5 shrink-0" />
@@ -473,25 +476,26 @@ function ViewerActions({
       </div>
 
       {photo.unlocked ? (
-        <Button asChild className="h-11 w-full">
+        <Button asChild size="lg" className="w-full">
           {/* Route handler redirects to a 60-second signed download. */}
           <a href={`/api/photos/${photo.photo_id}/hd`}>
-            <Unlock className="mr-1 size-4" /> Download HD
+            <Unlock aria-hidden="true" /> Download HD
           </a>
         </Button>
       ) : photo.owner_type === 'third_party' ? (
         <Button
           variant="secondary"
-          className="h-auto min-h-11 w-full whitespace-normal py-2 leading-tight"
+          size="lg"
+          className="h-auto min-h-12 w-full whitespace-normal py-2 leading-tight"
           onClick={onContact}
           disabled={!photo.contact_url && !photo.contact_note}
         >
-          <ExternalLink className="mr-1 size-4 shrink-0" />
+          <ExternalLink aria-hidden="true" />
           <span className="line-clamp-2">Original from {ownerChip(photo)}</span>
         </Button>
       ) : canBuy ? (
-        <Button className="h-11 w-full" onClick={onUnlock}>
-          <Lock className="mr-1 size-4" /> Unlock HD
+        <Button size="lg" className="w-full" onClick={onUnlock}>
+          <Lock aria-hidden="true" /> Unlock HD
         </Button>
       ) : null}
 
@@ -585,10 +589,10 @@ export function RunnerPhotoGallery({
       ))}
 
       {(strips.length > 0 || data.credits.length > 0) && (
-        <div className="space-y-1.5 rounded-xl border border-border bg-card px-4 py-3 text-[12px]">
+        <div className="space-y-2 rounded-3xl bg-card p-5 text-sm">
           {strips.map((strip) => (
             <p key={strip.seller} className="text-muted-foreground">
-              <span className="font-medium text-foreground">HD · {SELLER_LABEL[strip.seller]}:</span>{' '}
+              <span className="font-semibold text-foreground">HD · {SELLER_LABEL[strip.seller]}:</span>{' '}
               {strip.allPack ? 'all unlocked with your pack' : strip.prices}
             </p>
           ))}
@@ -601,14 +605,14 @@ export function RunnerPhotoGallery({
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <span className="px-2 py-0.5 bg-success/10 text-success text-[11px] font-medium rounded border border-success/20">
+      <div className="flex min-h-10 items-center justify-between gap-3">
+        <p className="min-w-0 font-semibold wrap-break-word">
           BIB {bibNumber ?? '—'} · {data.photos.length} photo{data.photos.length === 1 ? '' : 's'}
-        </span>
+        </p>
         {buyable.length > 0 && (
           <Button
             size="sm"
-            variant={selecting ? 'secondary' : 'outline'}
+            variant={selecting ? 'default' : 'secondary'}
             onClick={() => {
               setSelecting((value) => !value)
               setSelectedIds(new Set())
@@ -619,7 +623,7 @@ export function RunnerPhotoGallery({
         )}
       </div>
 
-      <ul className="grid grid-cols-2 gap-1.5">
+      <ul className="grid grid-cols-2 gap-2">
         {data.photos.map((photo, index) => {
           const isSelected = selecting && selectedIds.has(photo.photo_id)
           const selectable = canBuy(photo)
@@ -633,24 +637,24 @@ export function RunnerPhotoGallery({
                 aria-pressed={selecting ? isSelected : undefined}
                 disabled={selecting && !selectable}
                 onClick={() => (selecting ? toggle(photo) : openViewer(index))}
-                className={`relative block aspect-[4/5] w-full overflow-hidden rounded-xl bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40 ${
-                  isSelected ? 'ring-2 ring-primary' : ''
+                className={`relative block aspect-[4/5] w-full overflow-hidden rounded-2xl bg-card outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40 ${
+                  isSelected ? 'ring-[3px] ring-primary' : ''
                 }`}
               >
                 {photo.url ? (
                   <Image src={photo.url} alt="" fill className="object-cover" sizes="(max-width: 448px) 50vw, 224px" />
                 ) : (
                   <span className="absolute inset-0 flex items-center justify-center">
-                    <ImageOff className="size-[32px] text-muted-foreground/50" />
+                    <ImageOff aria-hidden="true" className="size-8 text-muted-foreground" />
                   </span>
                 )}
                 {selecting && selectable && (
                   <span
-                    className={`absolute right-2 top-2 flex size-6 items-center justify-center rounded-full border-2 ${
+                    className={`absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-full border-2 ${
                       isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-white bg-black/30'
                     }`}
                   >
-                    {isSelected && <Check className="size-4" />}
+                    {isSelected && <Check aria-hidden="true" className="size-4" strokeWidth={3} />}
                   </span>
                 )}
               </button>
@@ -660,11 +664,12 @@ export function RunnerPhotoGallery({
       </ul>
 
       {selecting && (
-        <div className="sticky bottom-4 z-30 flex items-center justify-between gap-3 rounded-2xl border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
-          <span className="text-[13px]">
+        // bottom-0 sits just above the menu: the layout's bottom padding counts towards sticky.
+        <div className="sticky bottom-0 z-30 flex items-center justify-between gap-3 rounded-full bg-secondary py-2 pr-2 pl-5 text-secondary-foreground shadow-lg">
+          <span role="status" className="font-medium">
             {selected.length} selected
           </span>
-          <Button size="sm" disabled={selected.length === 0} onClick={() => setSheetOpen(true)}>
+          <Button disabled={selected.length === 0} onClick={() => setSheetOpen(true)}>
             Unlock HD
           </Button>
         </div>
