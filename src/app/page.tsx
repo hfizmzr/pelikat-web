@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { redirect } from 'next/navigation'
 import { Header } from "@/components/landing/header"
 import { HeroSection } from "@/components/landing/hero-section"
@@ -14,6 +14,9 @@ import { ActivityTicker } from "@/components/landing/activity-ticker"
 import styles from "@/components/landing/landing.module.css"
 import { getUserRole } from "@/lib/auth/requireRole"
 import { createClient } from "@/lib/supabase/server"
+
+// The landing page keeps its own brand colour in the browser bar.
+export const viewport: Viewport = { themeColor: '#0f9b9b' }
 
 export const metadata: Metadata = {
   title: 'Pelikat',

@@ -228,7 +228,7 @@ describe('EventThemeScope (SSR, spec §5.3)', () => {
     const html = await render(event(PRESET_ID))
     expect(html).toContain('class="event-theme"')
     // Platform primary (resolve.ts PLATFORM_SLOTS, mirrors globals.css).
-    expect(html).toContain('--et-primary:oklch(0.51 0.16 190)')
+    expect(html).toContain('--et-primary:#006a64')
   })
 
   it('themed heading font → @font-face + font var with system-generated family', async () => {

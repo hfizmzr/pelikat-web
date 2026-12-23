@@ -10,8 +10,8 @@ import { oklchToString, hexToOklch } from '@/lib/theme/color'
 // Platform tokens mirror src/app/globals.css (:root / .dark) — same literals
 // as resolve.test.ts; a drift there fails that test too.
 const PLATFORM = {
-  primaryLight: 'oklch(0.51 0.16 190)',
-  primaryDark: 'oklch(0.75 0.13 190)',
+  primaryLight: '#006a64',
+  primaryDark: '#5adacf',
 }
 
 const BATIK: ThemeTokens = {

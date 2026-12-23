@@ -346,12 +346,12 @@ describe('PublicEventPage metadata + viewport (P3 Task 6)', () => {
   const REAL_SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
   const BANNER_PATH = 'organizers/org-1/events/evt-1/banner-v7.png'
   const THEME_CONFIG = {
-    colors: { primary: '#0f9b9b' },
+    colors: { primary: '#0b7f7f' },
     assets: { banner_url: BANNER_PATH },
   }
   const SLUG = 'batik-heritage-run-a1b2c3d4'
   const promiseParams = () => Promise.resolve({ slug: SLUG })
-  const PLATFORM_PRIMARY_LIGHT = 'oklch(0.51 0.16 190)' // resolve.ts PLATFORM_SLOTS pin
+  const PLATFORM_PRIMARY_LIGHT = '#006a64' // resolve.ts PLATFORM_SLOTS pin
 
   beforeEach(() => {
     h.tables = {}
@@ -383,7 +383,7 @@ describe('PublicEventPage metadata + viewport (P3 Task 6)', () => {
     h.tables.events = publicEvent({ theme_config: THEME_CONFIG })
     const vp = await generateViewport({ params: promiseParams() })
     expect(typeof vp.themeColor).toBe('string')
-    expect(vp.themeColor).toBe(oklchToString(hexToOklch('#0f9b9b')))
+    expect(vp.themeColor).toBe(oklchToString(hexToOklch('#0b7f7f')))
   })
 
   it('unthemed event → platform metadata: og:image = static platform fallback, themeColor = platform primary literal', async () => {

@@ -6,85 +6,95 @@
 @custom-variant dark (&:where(.dark *));
 @custom-variant light (&:where(.light *));
 
-/* Light Theme (default)
-   Neutral ramp tinted a hair toward ink; the brand teal is the one accent.
-   Semantic colours (success / warning / destructive) carry meaning only. */
+/* Material 3 palette generated from the brand teal (#00a79d). Hex on purpose:
+   theme/color.ts measures contrast in hex, and resolve.ts mirrors the brand
+   tokens (tests/theme/platform-tokens.test.ts keeps the copies equal).
+   Pages sit on --background, cards on --card, quiet areas inside cards on
+   --muted. --hero is the one big teal card per screen; --attention marks
+   things waiting on someone. On event-themed pages use --primary instead of
+   --hero, so the card follows the event's own colour. */
 :root, .light {
-  --background: oklch(0.982 0.002 240);
-  --foreground: oklch(0.2 0.012 240);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.012 240);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.012 240);
-  --primary: oklch(0.51 0.16 190);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.95 0.003 240);
-  --secondary-foreground: oklch(0.2 0.012 240);
-  --muted: oklch(0.955 0.003 240);
-  --muted-foreground: oklch(0.5 0.012 240);
-  --accent: oklch(0.95 0.003 240);
-  --accent-foreground: oklch(0.2 0.012 240);
-  --destructive: oklch(0.55 0.19 27);
-  --destructive-foreground: oklch(0.55 0.19 27);
-  --border: oklch(0.91 0.004 240);
-  --input: oklch(0.88 0.004 240);
-  --ring: oklch(0.51 0.16 190);
-  --chart-1: oklch(0.51 0.12 190);
-  --chart-2: oklch(0.6 0.012 240);
-  --chart-3: oklch(0.74 0.008 240);
-  --chart-4: oklch(0.42 0.012 240);
-  --chart-5: oklch(0.85 0.006 240);
+  --background: #e9efed;
+  --foreground: #171d1c;
+  --card: #ffffff;
+  --card-foreground: #171d1c;
+  --popover: #ffffff;
+  --popover-foreground: #171d1c;
+  --primary: #006a64;
+  --primary-foreground: #ffffff;
+  --secondary: #beece5;
+  --secondary-foreground: #0b3b37;
+  --muted: #eff5f3;
+  --muted-foreground: #3c4947;
+  --accent: #dee4e2;
+  --accent-foreground: #171d1c;
+  --destructive: #ba1a1a;
+  --destructive-foreground: #ffffff;
+  --border: #d5dcda;
+  --input: #6c7a78;
+  --ring: #006a64;
+  --chart-1: #006a64;
+  --chart-2: #6c7a78;
+  --chart-3: #5fb0a9;
+  --chart-4: #3c4947;
+  --chart-5: #b2d8d3;
   --radius: 0.75rem;
-  --sidebar: oklch(0.97 0.003 240);
-  --sidebar-foreground: oklch(0.2 0.012 240);
-  --sidebar-primary: oklch(0.51 0.16 190);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.93 0.004 240);
-  --sidebar-accent-foreground: oklch(0.2 0.012 240);
-  --sidebar-border: oklch(0.91 0.004 240);
-  --sidebar-ring: oklch(0.51 0.16 190);
-  --success: oklch(0.52 0.13 155);
-  --warning: oklch(0.56 0.13 60);
+  --sidebar: #e9efed;
+  --sidebar-foreground: #171d1c;
+  --sidebar-primary: #006a64;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #beece5;
+  --sidebar-accent-foreground: #0b3b37;
+  --sidebar-border: #d5dcda;
+  --sidebar-ring: #006a64;
+  --success: #1d6b3f;
+  --warning: #984623;
+  --hero: #00a79d;
+  --hero-foreground: #00201d;
+  --attention: #ffdbcf;
+  --attention-foreground: #6b2505;
 }
 
-/* Dark Theme: graphite surfaces stepped by lightness, hairline borders, no
-   glow. The same ramp the landing page uses. */
 .dark {
-  --background: oklch(0.155 0.004 240);
-  --foreground: oklch(0.95 0.003 240);
-  --card: oklch(0.185 0.005 240);
-  --card-foreground: oklch(0.95 0.003 240);
-  --popover: oklch(0.2 0.005 240);
-  --popover-foreground: oklch(0.95 0.003 240);
-  --primary: oklch(0.75 0.13 190);
-  --primary-foreground: oklch(0.15 0.04 190);
-  --secondary: oklch(0.235 0.006 240);
-  --secondary-foreground: oklch(0.95 0.003 240);
-  --muted: oklch(0.225 0.006 240);
-  --muted-foreground: oklch(0.68 0.008 240);
-  --accent: oklch(0.245 0.006 240);
-  --accent-foreground: oklch(0.95 0.003 240);
-  --destructive: oklch(0.66 0.17 24);
-  --destructive-foreground: oklch(0.66 0.17 24);
-  --border: oklch(0.255 0.006 240);
-  --input: oklch(0.29 0.006 240);
-  --ring: oklch(0.75 0.13 190);
-  --chart-1: oklch(0.75 0.12 190);
-  --chart-2: oklch(0.6 0.008 240);
-  --chart-3: oklch(0.45 0.008 240);
-  --chart-4: oklch(0.75 0.006 240);
-  --chart-5: oklch(0.35 0.006 240);
+  --background: #0f1514;
+  --foreground: #dee4e2;
+  --card: #1b2120;
+  --card-foreground: #dee4e2;
+  --popover: #252b2a;
+  --popover-foreground: #dee4e2;
+  --primary: #5adacf;
+  --primary-foreground: #003733;
+  --secondary: #224e4a;
+  --secondary-foreground: #beece5;
+  --muted: #252b2a;
+  --muted-foreground: #bbc9c7;
+  --accent: #303635;
+  --accent-foreground: #dee4e2;
+  --destructive: #ffb4ab;
+  --destructive-foreground: #690005;
+  --border: #303836;
+  --input: #869391;
+  --ring: #5adacf;
+  --chart-1: #5adacf;
+  --chart-2: #869391;
+  --chart-3: #2f8f87;
+  --chart-4: #bbc9c7;
+  --chart-5: #2a5a56;
   --radius: 0.75rem;
-  --sidebar: oklch(0.135 0.004 240);
-  --sidebar-foreground: oklch(0.95 0.003 240);
-  --sidebar-primary: oklch(0.75 0.13 190);
-  --sidebar-primary-foreground: oklch(0.15 0.04 190);
-  --sidebar-accent: oklch(0.21 0.006 240);
-  --sidebar-accent-foreground: oklch(0.95 0.003 240);
-  --sidebar-border: oklch(0.235 0.006 240);
-  --sidebar-ring: oklch(0.75 0.13 190);
-  --success: oklch(0.76 0.13 158);
-  --warning: oklch(0.8 0.12 75);
+  --sidebar: #0f1514;
+  --sidebar-foreground: #dee4e2;
+  --sidebar-primary: #5adacf;
+  --sidebar-primary-foreground: #003733;
+  --sidebar-accent: #224e4a;
+  --sidebar-accent-foreground: #beece5;
+  --sidebar-border: #303836;
+  --sidebar-ring: #5adacf;
+  --success: #7fd9a0;
+  --warning: #ffb599;
+  --hero: #00504b;
+  --hero-foreground: #c6fff7;
+  --attention: #6b2e12;
+  --attention-foreground: #ffdbcf;
 }
 
 @theme inline {
@@ -117,11 +127,12 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  /* Radius ladder flattened: rounded-2xl and rounded-3xl render at the same
-     20px step so component rounding can't spike past the scale. */
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 8px);
+  /* Small steps stay as they were (the landing page uses them); card steps
+     are larger. rounded-2xl and rounded-3xl share one 24px step so component
+     rounding can't spike past the scale. */
+  --radius-xl: calc(var(--radius) + 8px);
+  --radius-2xl: calc(var(--radius) + 12px);
+  --radius-3xl: calc(var(--radius) + 12px);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -135,11 +146,20 @@
 @theme inline {
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-attention: var(--attention);
+  --color-attention-foreground: var(--attention-foreground);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /* next-themes sets color-scheme on <html>; this covers first paint without JS. */
+  :root {
+    color-scheme: light dark;
+    accent-color: var(--primary);
   }
   body {
     @apply bg-background text-foreground;

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
+import { ThemeColor } from '@/components/theme-color'
 import { ThemeProvider } from '@/components/theme-provider'
 import './globals.css'
 
@@ -7,7 +8,6 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist" })
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
 
 export const viewport: Viewport = {
-  themeColor: '#0f9b9b',
   width: 'device-width',
   initialScale: 1,
 }
@@ -45,11 +45,12 @@ export default function RootLayout({
       <body className={`${geist.variable} ${geistMono.variable} font-sans antialiased bg-background text-foreground`}>
         <ThemeProvider
           attribute="class"
-          defaultTheme="dark"
-          enableSystem={false}
+          defaultTheme="system"
+          enableSystem
           disableTransitionOnChange
           storageKey="pelikat-theme"
         >
+          <ThemeColor />
           {children}
         </ThemeProvider>
       </body>

@@ -1,30 +1,17 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState, useSyncExternalStore } from "react"
-import { Menu, Moon, Sun } from "lucide-react"
-import { useTheme } from "next-themes"
+import { useEffect, useState } from "react"
+import { Menu } from "lucide-react"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 import { Logo, navLinks } from "./nav"
 import styles from "./landing.module.css"
 
 function ThemeSwitch() {
-  const { resolvedTheme, setTheme } = useTheme()
-  // false during SSR and hydration, true afterwards: the theme is unknown
-  // until next-themes reads it on the client.
-  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false)
-
-  const isDark = !mounted || resolvedTheme === "dark"
   return (
-    <button
-      type="button"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="inline-flex size-10 items-center justify-center rounded-[10px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--ink)]"
-      aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
-    >
-      {isDark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
-    </button>
+    <ThemeToggle className="rounded-[10px] text-[var(--muted)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)] [&_svg]:size-[18px]" />
   )
 }
 
