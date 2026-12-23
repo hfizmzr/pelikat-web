@@ -163,6 +163,23 @@ describe('PhotoBatchList: batch status + stats (FR-20)', () => {
     expect(screen.getByText(/No processing batches yet/i)).toBeInTheDocument()
   })
 
+  it('shows the newest three until asked for all, but never hides a running batch', () => {
+    const list = (running: number) =>
+      Array.from({ length: 6 }, (_, i) => batch({ id: `batch-${i}`, status: i === running ? 'processing' : 'completed' }))
+
+    const { unmount } = render(<PhotoBatchList eventId="evt-1" initialBatches={list(-1)} />)
+    expect(screen.getAllByText(/photos processed/)).toHaveLength(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 6 batches' }))
+    expect(screen.getAllByText(/photos processed/)).toHaveLength(6)
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }))
+    expect(screen.getAllByText(/photos processed/)).toHaveLength(3)
+    unmount()
+
+    render(<PhotoBatchList eventId="evt-1" initialBatches={list(4)} />)
+    expect(screen.getAllByText(/photos processed/)).toHaveLength(5)
+    expect(screen.getByText('Processing')).toBeInTheDocument()
+  })
+
   it('polls photo_batches while a batch is active and refreshes once it completes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     h.photoBatchesResponse = { data: [batch({ status: 'completed' })], error: null }

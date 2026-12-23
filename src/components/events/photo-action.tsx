@@ -26,6 +26,16 @@ export function usePhotoAction(
   return [state, formAction] as const
 }
 
+/** How the last try went. */
+export function PhotoActionMessage({ state }: { state: ReviewPhotoActionState }) {
+  if (!state.message) return null
+  return (
+    <p role="status" className={state.status === 'error' ? 'text-sm text-destructive' : 'text-sm text-success'}>
+      {state.message}
+    </p>
+  )
+}
+
 /** Submit button that disables + shows a spinner while its form is pending. */
 export function PhotoSubmitButton({
   children,
@@ -34,7 +44,7 @@ export function PhotoSubmitButton({
   pendingLabel,
 }: {
   children: ReactNode
-  variant?: 'default' | 'outline' | 'destructive'
+  variant?: 'default' | 'secondary' | 'outline' | 'destructive'
   className?: string
   /** Replacement content while pending (defaults to a bare spinner). */
   pendingLabel?: ReactNode
@@ -43,7 +53,7 @@ export function PhotoSubmitButton({
 
   return (
     <Button type="submit" size="sm" variant={variant} className={className} disabled={pending}>
-      {pending ? pendingLabel ?? <Loader2 className="h-4 w-4 animate-spin" /> : children}
+      {pending ? pendingLabel ?? <Loader2 aria-hidden="true" className="animate-spin" /> : children}
     </Button>
   )
 }

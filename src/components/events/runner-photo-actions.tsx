@@ -1,9 +1,18 @@
 'use client'
 
 import { Check, CircleAlert, Download, Flag, LoaderCircle, Share2, X, type LucideIcon } from "lucide-react"
-import { useActionState, useEffect, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   requestRunnerPhotoReview,
   type ReviewPhotoActionState,
@@ -18,42 +27,24 @@ interface RunnerPhotoActionsProps {
 
 const initialReviewState: ReviewPhotoActionState = { status: 'idle' }
 
-function ReviewSubmitButton({ onCancel }: { onCancel: () => void }) {
+function ReviewButtons({ onCancel }: { onCancel: () => void }) {
   const { pending } = useFormStatus()
 
   return (
-    <div className="flex gap-2 w-full mt-4">
-      <button
-        type="button"
-        onClick={onCancel}
-        disabled={pending}
-        className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium active:scale-[0.98] transition-transform"
-      >
+    <DialogFooter>
+      <Button type="button" variant="ghost" size="lg" onClick={onCancel} disabled={pending}>
         Cancel
-      </button>
-      <button 
-        type="submit" 
-        disabled={pending}
-        className="flex-1 py-3 rounded-xl bg-destructive text-white dark:text-background text-[13px] font-medium active:scale-[0.98] transition-transform flex justify-center items-center gap-2"
-      >
-        {pending ? (
-          <>
-            <LoaderCircle className="animate-spin size-[16px]" />
-            Sending...
-          </>
-        ) : (
-          <>
-            <Flag className="size-[16px]" />
-            Send to review
-          </>
-        )}
-      </button>
-    </div>
+      </Button>
+      <Button type="submit" variant="destructive" size="lg" disabled={pending}>
+        {pending ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <Flag aria-hidden="true" />}
+        {pending ? 'Sending...' : 'Send to review'}
+      </Button>
+    </DialogFooter>
   )
 }
 
 const ACTION_BUTTON =
-  'flex h-11 flex-1 items-center justify-center gap-2 rounded-lg text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+  'flex h-11 flex-1 items-center justify-center gap-2 rounded-full text-sm font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50'
 
 /** The action's icon, or how the last try went. */
 function ActionIcon({ icon: Icon, busy, feedback }: { icon: LucideIcon; busy: boolean; feedback: boolean | null }) {
@@ -74,7 +65,8 @@ export function RunnerPhotoActions({
   const [isDownloading, setIsDownloading] = useState(false)
   const [isSharing, setIsSharing] = useState(false)
   const [showReviewModal, setShowReviewModal] = useState(false)
-  const [reviewState, reviewAction] = useActionState(requestRunnerPhotoReview, initialReviewState)
+  const [reviewState, reviewAction, isSendingReview] = useActionState(requestRunnerPhotoReview, initialReviewState)
+  const notMeButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (reviewState.status === 'success') {
@@ -173,6 +165,7 @@ export function RunnerPhotoActions({
         </button>
         {eventId && photoTagId && (
           <button
+            ref={notMeButton}
             type="button"
             onClick={() => setShowReviewModal(true)}
             title="Not me? Send back to organizer review"
@@ -184,30 +177,37 @@ export function RunnerPhotoActions({
         )}
       </div>
 
-      {/* Review Modal Overlay */}
-      {showReviewModal && eventId && photoTagId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-sm flex flex-col">
-            <h3 className="text-[18px] font-medium text-foreground mb-2">Send this photo back to review?</h3>
-            <p className="text-[13px] text-muted-foreground mb-4">
-              Use this if the photo is not you or the BIB was mislabeled. It will disappear from your gallery and return to the organizer review queue.
-            </p>
-            
-            <form action={reviewAction} className="flex flex-col">
+      {eventId && photoTagId && (
+        // Stays open while sending, so a failure is never missed.
+        <Dialog open={showReviewModal} onOpenChange={(open) => !isSendingReview && setShowReviewModal(open)}>
+          <DialogContent
+            showCloseButton={!isSendingReview}
+            // Without this, focus lands outside the viewer and its arrow keys stop working.
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              notMeButton.current?.focus()
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle className="px-8 text-balance sm:pl-0">Send this photo back to review?</DialogTitle>
+              <DialogDescription>
+                Use this if the photo is not you or the BIB was mislabeled. It will disappear from your gallery and
+                return to the organizer review queue.
+              </DialogDescription>
+            </DialogHeader>
+            <form action={reviewAction} className="flex flex-col gap-4">
               <input type="hidden" name="eventId" value={eventId} />
               <input type="hidden" name="photoTagId" value={photoTagId} />
-              
               {reviewState.status === 'error' && reviewState.message && (
-                <div className="p-3 mb-2 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-                  <CircleAlert className="size-[16px]" />
+                <p role="alert" className="flex items-center gap-2.5 rounded-xl bg-destructive/10 p-4 text-sm text-destructive">
+                  <CircleAlert aria-hidden="true" className="size-5 shrink-0" />
                   {reviewState.message}
-                </div>
+                </p>
               )}
-              
-              <ReviewSubmitButton onCancel={() => setShowReviewModal(false)} />
+              <ReviewButtons onCancel={() => setShowReviewModal(false)} />
             </form>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </>
   )

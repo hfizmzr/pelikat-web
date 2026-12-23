@@ -2,7 +2,7 @@
 
 import { Loader2, RotateCcw } from 'lucide-react'
 import { movePhotoTagToReview } from '@/components/events/actions'
-import { PhotoSubmitButton, usePhotoAction } from '@/components/events/photo-action'
+import { PhotoActionMessage, PhotoSubmitButton, usePhotoAction } from '@/components/events/photo-action'
 
 interface PhotoGalleryTagActionsProps {
   eventId: string
@@ -21,15 +21,13 @@ export function PhotoGalleryTagActions({
       <input type="hidden" name="photoTagId" value={photoTagId} />
       <PhotoSubmitButton
         variant="outline"
-        className="h-7 bg-background/85 text-xs"
-        pendingLabel={<><Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />Correct tag</>}
+        className="w-full"
+        pendingLabel={<><Loader2 aria-hidden="true" className="animate-spin" />Correct tag</>}
       >
-        <RotateCcw className="mr-1 h-3.5 w-3.5" />
+        <RotateCcw aria-hidden="true" />
         Correct tag
       </PhotoSubmitButton>
-      {state.status === 'error' && state.message && (
-        <p className="text-xs text-destructive">{state.message}</p>
-      )}
+      {state.status === 'error' && <PhotoActionMessage state={state} />}
     </form>
   )
 }

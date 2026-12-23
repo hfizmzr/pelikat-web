@@ -88,14 +88,14 @@ function PhotoLinkField({
       {/* Always mounted, so screen readers announce the error when it appears. */}
       <div aria-live="polite">
         {showError && (
-          <p id="photo-owner-url-error" className="flex items-center gap-1 text-xs text-destructive">
+          <p id="photo-owner-url-error" className="flex items-center gap-1.5 text-[13px] text-destructive">
             <AlertCircle className="size-3.5 shrink-0" role="img" aria-label="Error" />
             Enter a full link that starts with https://
           </p>
         )}
       </div>
-      <p id="photo-owner-url-hint" className="text-xs text-muted-foreground">{hint}</p>
-      <p id="photo-owner-url-preview" className="text-xs text-muted-foreground">
+      <p id="photo-owner-url-hint" className="text-[13px] text-muted-foreground">{hint}</p>
+      <p id="photo-owner-url-preview" className="text-[13px] text-muted-foreground">
         {printed ? (
           <>
             Printed on each photo: <span className="break-all font-medium text-foreground">{printed}</span>
@@ -125,7 +125,7 @@ export function PhotoOwnerFields({
   disabled?: boolean
 }) {
   return (
-    <div className="space-y-3 rounded-lg border border-border p-4">
+    <div className="@container space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="photo-owner">Who owns these photos?</Label>
         <Select
@@ -134,7 +134,7 @@ export function PhotoOwnerFields({
           onValueChange={(type) => onChange({ type: type as PhotoOwnerType })}
           disabled={disabled}
         >
-          <SelectTrigger id="photo-owner" className="w-full sm:w-[360px]">
+          <SelectTrigger id="photo-owner" className="w-full @xl:w-[360px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -145,7 +145,7 @@ export function PhotoOwnerFields({
             ))}
           </SelectContent>
         </Select>
-        <p className="text-xs text-muted-foreground">{OWNER_HINT[value.type]}</p>
+        <p className="text-[13px] text-muted-foreground">{OWNER_HINT[value.type]}</p>
       </div>
 
       {value.type === 'organizer' && (
@@ -161,7 +161,7 @@ export function PhotoOwnerFields({
       )}
 
       {value.type === 'third_party' && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 @xl:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="photo-owner-name">Photographer name</Label>
             <Input
@@ -172,7 +172,7 @@ export function PhotoOwnerFields({
               onChange={(e) => onChange({ ...value, name: e.target.value })}
               disabled={disabled}
             />
-            <p className="text-xs text-muted-foreground">Printed on the watermark.</p>
+            <p className="text-[13px] text-muted-foreground">Printed on the watermark.</p>
           </div>
           <PhotoLinkField
             label="Contact link"
@@ -183,7 +183,7 @@ export function PhotoOwnerFields({
             emptyPreview="No link will be printed, only the photographer’s name."
             disabled={disabled}
           />
-          <div className="space-y-1.5 sm:col-span-2">
+          <div className="space-y-1.5 @xl:col-span-2">
             <Label htmlFor="photo-owner-note">How runners get the original</Label>
             <Textarea
               id="photo-owner-note"
@@ -194,7 +194,7 @@ export function PhotoOwnerFields({
               onChange={(e) => onChange({ ...value, contactNote: e.target.value })}
               disabled={disabled}
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
               Add a link, instructions, or both. The original upload is deleted once the watermarked copy is made.
             </p>
           </div>

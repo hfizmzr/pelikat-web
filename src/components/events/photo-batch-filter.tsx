@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -44,13 +45,10 @@ export function PhotoBatchFilter({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/20 px-3 py-2">
-      <div>
-        <p className="text-sm font-medium">Batch</p>
-        <p className="text-xs text-muted-foreground">Filter processed photo tags</p>
-      </div>
+    <div className="flex w-full min-w-0 items-center gap-2.5 sm:w-auto">
+      <Label htmlFor="photo-batch" className="shrink-0">Batch</Label>
       <Select value={selectedBatchId ?? 'all'} onValueChange={handleChange}>
-        <SelectTrigger size="sm" className="w-full sm:w-[260px]">
+        <SelectTrigger id="photo-batch" className="min-w-0 flex-1 bg-card sm:w-[240px] sm:flex-none">
           <SelectValue placeholder="Choose batch" />
         </SelectTrigger>
         <SelectContent>

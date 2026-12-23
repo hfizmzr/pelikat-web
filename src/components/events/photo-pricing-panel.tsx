@@ -114,44 +114,45 @@ export function PhotoPricingPanel({
   const forSale = draft.singleEnabled || draft.bundles.length > 0
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4">
-        <div>
-          <Label htmlFor={`single-${seller}`} className="text-sm font-medium">Sell single photos</Label>
-          <p className="text-xs text-muted-foreground">Runners pick photos and pay per photo (up to 20 at once).</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {draft.singleEnabled && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm text-muted-foreground">RM</span>
-              <Input
-                aria-label="Single photo price (RM)"
-                inputMode="decimal"
-                className="w-24"
-                value={draft.singlePrice}
-                onChange={(e) => update({ singlePrice: e.target.value })}
-              />
-            </div>
-          )}
+    <div className="@container space-y-6">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label htmlFor={`single-${seller}`} className="font-semibold">Sell single photos</Label>
+            <p className="mt-1 text-[13px] text-muted-foreground">Runners pick photos and pay per photo (up to 20 at once).</p>
+          </div>
           <Switch
             id={`single-${seller}`}
             checked={draft.singleEnabled}
             onCheckedChange={(checked) => update({ singleEnabled: checked })}
           />
         </div>
+        {draft.singleEnabled && (
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm text-muted-foreground">RM</span>
+            <Input
+              aria-label="Single photo price (RM)"
+              inputMode="decimal"
+              className="w-28"
+              value={draft.singlePrice}
+              onChange={(e) => update({ singlePrice: e.target.value })}
+            />
+            <span className="text-sm text-muted-foreground">per photo</span>
+          </div>
+        )}
       </div>
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium">Bundles</p>
-            <p className="text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-52">
+            <p className="text-sm font-semibold">Bundles</p>
+            <p className="mt-1 text-[13px] text-muted-foreground">
               A pack of N photos (unused photos stay as credits) or every photo of the runner, including ones matched later.
             </p>
           </div>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             disabled={draft.bundles.length >= MAX_ACTIVE_BUNDLES}
             onClick={() =>
@@ -168,12 +169,12 @@ export function PhotoPricingPanel({
               })
             }
           >
-            <Plus className="mr-1 h-4 w-4" /> Add bundle
+            <Plus aria-hidden="true" /> Add bundle
           </Button>
         </div>
 
         {draft.bundles.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+          <p className="rounded-2xl bg-muted px-4 py-5 text-center text-sm text-muted-foreground">
             No bundles.
           </p>
         ) : (
@@ -181,38 +182,43 @@ export function PhotoPricingPanel({
             {draft.bundles.map((bundle, index) => (
               <li
                 key={bundle.id ?? `new-${index}`}
-                className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[1fr_170px_120px_auto] sm:items-center"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-2xl bg-muted p-3 @xl:grid-cols-[minmax(0,1fr)_170px_130px_auto]"
               >
                 <Input
                   aria-label="Bundle name"
+                  className="bg-card"
                   maxLength={40}
                   value={bundle.name}
                   onChange={(e) => updateBundle(index, { name: e.target.value })}
                 />
-                <Select
-                  value={bundle.count || ALL}
-                  onValueChange={(value) => updateBundle(index, { count: value === ALL ? '' : value })}
-                >
-                  <SelectTrigger aria-label="Photos in bundle">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {COUNT_CHOICES.map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n} photos
-                      </SelectItem>
-                    ))}
-                    <SelectItem value={ALL}>All my photos</SelectItem>
-                  </SelectContent>
-                </Select>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm text-muted-foreground">RM</span>
-                  <Input
-                    aria-label="Bundle price (RM)"
-                    inputMode="decimal"
-                    value={bundle.price}
-                    onChange={(e) => updateBundle(index, { price: e.target.value })}
-                  />
+                {/* Narrow: name and remove on the first line, amount and price on the second. */}
+                <div className="order-last col-span-2 grid grid-cols-2 gap-2 @xl:order-none @xl:grid-cols-subgrid">
+                  <Select
+                    value={bundle.count || ALL}
+                    onValueChange={(value) => updateBundle(index, { count: value === ALL ? '' : value })}
+                  >
+                    <SelectTrigger aria-label="Photos in bundle" className="w-full bg-card">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COUNT_CHOICES.map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n} photos
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={ALL}>All my photos</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm text-muted-foreground">RM</span>
+                    <Input
+                      aria-label="Bundle price (RM)"
+                      inputMode="decimal"
+                      className="bg-card"
+                      value={bundle.price}
+                      onChange={(e) => updateBundle(index, { price: e.target.value })}
+                    />
+                  </div>
                 </div>
                 <Button
                   type="button"
@@ -221,7 +227,7 @@ export function PhotoPricingPanel({
                   aria-label={`Remove ${bundle.name || 'bundle'}`}
                   onClick={() => update({ bundles: draft.bundles.filter((_, i) => i !== index) })}
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 aria-hidden="true" />
                 </Button>
               </li>
             ))}
@@ -229,7 +235,7 @@ export function PhotoPricingPanel({
         )}
       </div>
 
-      <div className="rounded-lg bg-muted/40 p-4 text-sm">
+      <div className="rounded-2xl bg-muted p-4 text-sm">
         {seller === 'organizer' ? (
           <p className="text-muted-foreground">
             Pelikat fee: <span className="font-medium text-foreground">{feePct}%</span> (set by Pelikat). You
@@ -252,7 +258,7 @@ export function PhotoPricingPanel({
         </p>
       )}
       <div className="flex justify-end">
-        <Button type="button" onClick={save} disabled={isSaving || Boolean(loadError)}>
+        <Button type="button" className="w-full @xl:w-auto" onClick={save} disabled={isSaving || Boolean(loadError)}>
           {isSaving ? 'Saving…' : 'Save prices'}
         </Button>
       </div>

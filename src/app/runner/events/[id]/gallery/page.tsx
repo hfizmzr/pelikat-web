@@ -1,8 +1,8 @@
-import { ArrowLeft, Camera } from "lucide-react"
+import { Camera, CircleAlert } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
 import type { Metadata } from 'next'
+import { TopBar } from '@/components/app/top-bar'
 import { createSignedPhotoUrlMap, WATERMARKED_PHOTOS_BUCKET } from '@/lib/photo-signed-urls'
 import {
   RunnerPhotoGallery,
@@ -95,27 +95,14 @@ export default async function RunnerGalleryPage({
   const returnedPurchaseId = rawPurchase && UUID_RE.test(rawPurchase) ? rawPurchase : null
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-        <div className="flex items-center h-14 px-4 pt-safe">
-          <Link href={`/runner/events/${id}`} className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2">
-            <ArrowLeft className="size-[24px]" />
-          </Link>
-          <div className="flex-1 flex flex-col items-center mr-8 truncate">
-            <h1 className="text-[16px] font-medium text-foreground leading-tight">
-              My photos
-            </h1>
-            <p className="text-[11px] text-muted-foreground truncate max-w-full">
-              {event.name}
-            </p>
-          </div>
-        </div>
-      </header>
+    <div className="flex w-full flex-col">
+      <TopBar href={`/runner/events/${id}`} title="My photos" backLabel="Back to race details" />
 
-      <div className="flex flex-col px-5 py-6 gap-4">
+      <div className="flex flex-col gap-4 px-5 pt-1 pb-6">
+        <p className="text-[15px] text-muted-foreground">{event.name}</p>
         {galleryError && (
-          <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
+          <p role="alert" className="flex items-center gap-2.5 rounded-xl bg-destructive/10 p-4 text-sm text-destructive">
+            <CircleAlert aria-hidden="true" className="size-5 shrink-0" />
             Could not load your photos. Please try again.
           </p>
         )}
@@ -128,12 +115,12 @@ export default async function RunnerGalleryPage({
           />
         ) : (
           !galleryError && (
-            <div className="flex flex-col items-center justify-center py-16 px-4 text-center rounded-2xl bg-card border border-border/40">
-              <div className="w-16 h-16 bg-card rounded-full flex items-center justify-center mb-4">
-                <Camera className="size-[32px] text-muted-foreground" />
-              </div>
-              <p className="text-[16px] font-medium text-foreground mb-2">No photos found yet</p>
-              <p className="text-[13px] text-muted-foreground">
+            <div className="flex flex-col items-center rounded-3xl bg-card px-6 py-12 text-center">
+              <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
+                <Camera aria-hidden="true" className="size-6" />
+              </span>
+              <p className="text-lg leading-snug font-semibold">No photos found yet</p>
+              <p className="mt-1 text-[15px] text-pretty text-muted-foreground">
                 Photos are still being matched to bib numbers. Yours appear here once they are found.
               </p>
             </div>
