@@ -72,7 +72,7 @@ test.describe('Track 4 — UC06, UC07 organizer scanner links & collection log',
     await login(page, ORGANIZER)
     await goto(page, `/organizer/events/${E3_ID}/checkin`)
 
-    await expect(page.getByRole('heading', { name: 'Check-in dashboard' })).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('heading', { name: 'Check-in', exact: true })).toBeVisible({ timeout: 15000 })
     await page.getByRole('button', { name: 'Share scanner link' }).click()
 
     await expect(page.getByRole('heading', { name: 'Part-timer scanner links' })).toBeVisible({ timeout: 15000 })
@@ -123,12 +123,12 @@ test.describe('Track 4 — NFR13 part-timer scanner UI & representative proof en
     await expect(page.getByText('Putrajaya Heritage Half Marathon')).toBeVisible({ timeout: 15000 })
     await expect(page.getByText(/REPC scanner · Booth 1 - E2E/)).toBeVisible()
     await expect(page.getByLabel("Your name (shown in the organizer's log)")).toBeVisible()
-    await expect(page.getByText('S: 10')).toBeVisible()
-    await expect(page.getByText('M: 5')).toBeVisible()
-    await expect(page.getByText('QR scanner', { exact: true })).toBeVisible()
-    await expect(page.getByText('Proxy collection', { exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Shirts left' }).getByRole('listitem')).toHaveText(['S: 10', 'M: 5'])
+    await expect(page.getByRole('button', { name: 'Scan runner QR' })).toBeVisible()
+    await page.getByText('Someone else is collecting', { exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Scan collector QR' })).toBeVisible()
     // Part-timer links must never receive organizer manual BIB search.
-    await expect(page.getByText('Manual search')).toHaveCount(0)
+    await expect(page.getByLabel('BIB number')).toHaveCount(0)
   })
 
   test('representative-check-in API rejects unauthenticated and invalid-token submissions', async ({ request }) => {

@@ -66,6 +66,25 @@ describe('desktop scanner: BIB search', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find runner by BIB' }))
   }
 
+  const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it('shows a failed search right above the search box and scrolls to it', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    try {
+      render(<RepcScanner context={context} bibSearch />)
+      reply({ success: false, message: 'No runner with BIB Z9 in this event' })
+      search('Z9')
+      const status = await screen.findByRole('status')
+      expect(status).toHaveTextContent('No runner with BIB Z9')
+      expect(follows(screen.getByRole('button', { name: 'Scan runner QR' }), status)).toBe(true)
+      expect(follows(status, screen.getByLabelText('BIB number'))).toBe(true)
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
   it('shows the runner first and checks in only after staff confirm', async () => {
     const onCheckedIn = vi.fn()
     render(<RepcScanner context={context} bibSearch onCheckedIn={onCheckedIn} />)
@@ -81,7 +100,7 @@ describe('desktop scanner: BIB search', () => {
     fireEvent.click(within(card).getByRole('button', { name: /Confirm check-in/ }))
     const status = await screen.findByRole('status')
     expect(status).toHaveTextContent('Check-in successful')
-    expect(status).toHaveClass('text-success')
+    expect(status).toHaveClass('bg-secondary')
     expect(calls()[1]).toEqual(['/api/repc/check-in', { bib_number: 'A001', event_id: 'evt-1' }])
     expect(onCheckedIn).toHaveBeenCalledTimes(1)
     expect(screen.getByText(/BIB search/)).toBeInTheDocument()
@@ -103,7 +122,7 @@ describe('desktop scanner: BIB search', () => {
     render(<RepcScanner context={context} bibSearch />)
     reply({ success: true, preview })
     search('A001')
-    await screen.findByText(/BIB #A001/)
+    await screen.findByText('A001')
 
     reply({ success: false, message: 'No runner with BIB Z9 in this event' })
     search('Z9')
@@ -135,8 +154,8 @@ describe('desktop scanner: BIB search', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Confirm check-in/ }))
 
     const status = await screen.findByRole('status')
-    expect(status).toHaveClass('text-warning')
-    expect(status).not.toHaveClass('text-success')
+    expect(status).toHaveClass('bg-attention')
+    expect(status).not.toHaveClass('bg-secondary')
     expect(onCheckedIn).not.toHaveBeenCalled()
   })
 
@@ -146,51 +165,101 @@ describe('desktop scanner: BIB search', () => {
     fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve }))
     search('A001')
     expect(await screen.findByText('Checking…')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Check in (proxy)' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Scan runner QR' })).toBeDisabled()
+    for (const option of screen.getAllByRole('radio')) expect(option).toBeDisabled()
     await act(async () => finish(new Response(JSON.stringify({ success: true, preview }))))
     expect(screen.queryByText('Checking…')).not.toBeInTheDocument()
   })
 
-  describe('consent-code pickup while another runner is on screen', () => {
+  describe('someone else is collecting, with a consent code', () => {
     const proxyResult = {
       ...checkedIn,
       runner: { name: 'Siti Absent', bib: 'B002', shirt_size: 'S', remaining_qty: 4 },
       collector: { name: 'Mei Collector' },
       merch: [],
     }
+    const choose = (name: string) => fireEvent.click(screen.getByRole('radio', { name }))
     const fillProxy = async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Scan collector QR/ }))
+      choose('Someone else is collecting')
+      fireEvent.click(screen.getByRole('button', { name: 'Scan collector QR' }))
       await act(async () => { await camera.decode?.('collector-qr') })
-      fireEvent.change(screen.getByPlaceholderText('Absent runner BIB number'), { target: { value: 'B002' } })
-      fireEvent.change(screen.getByPlaceholderText('Enter consent code'), { target: { value: 'ABC123' } })
+      fireEvent.change(screen.getByLabelText("Absent runner's BIB"), { target: { value: 'B002' } })
+      fireEvent.change(screen.getByLabelText('Consent code'), { target: { value: 'ABC123' } })
     }
+    const submit = () => screen.getByRole('button', { name: 'Check in with consent code' })
 
-    it('closes the open card, so the result and the merch to hand over are shown', async () => {
+    it('shows the result and the merch to hand over, then is ready for the next runner', async () => {
       render(<RepcScanner context={context} bibSearch />)
       await fillProxy()
-      reply({ success: true, preview })
-      search('A001')
-      await screen.findByRole('button', { name: /Confirm check-in/ })
-
       reply({ ...proxyResult, merch: { collected: [{ orderNumber: 'MO-77', itemCount: 1 }], notPacked: [] } })
-      fireEvent.click(screen.getByRole('button', { name: 'Check in (proxy)' }))
-      const status = await screen.findByRole('status')
-      expect(status).toHaveTextContent('collected by Mei Collector')
-      expect(status).toHaveTextContent('MO-77')
-      expect(screen.queryByRole('button', { name: /Confirm check-in/ })).not.toBeInTheDocument()
+      fireEvent.click(submit())
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('collected by Mei Collector'))
+      expect(screen.getByRole('status')).toHaveTextContent('MO-77')
+      expect(screen.getByRole('radio', { name: 'Runner is here' })).toBeChecked()
+      expect(calls()).toEqual([[
+        '/api/repc/proxy-check-in',
+        { absent_bib_number: 'B002', consent_code: 'ABC123', collector_qr_payload: 'collector-qr', event_id: 'evt-1' },
+      ]])
     })
 
-    it('waits while a representative form is open, instead of hiding its result', async () => {
+    it('needs the collector QR, the bib and the code', async () => {
+      render(<RepcScanner context={context} bibSearch />)
+      choose('Someone else is collecting')
+      expect(submit()).toBeDisabled()
+      fireEvent.change(screen.getByLabelText("Absent runner's BIB"), { target: { value: 'B002' } })
+      fireEvent.change(screen.getByLabelText('Consent code'), { target: { value: 'ABC123' } })
+      expect(submit()).toBeDisabled()
+      fireEvent.keyDown(screen.getByLabelText('Consent code'), { key: 'Enter' })
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['the switch', () => choose('Runner is here')],
+      ['"Scan the runner\'s QR"', () => fireEvent.click(screen.getByRole('button', { name: "Scan the runner's QR" }))],
+    ])('forgets the last collector when staff leave with %s, so a kit is never logged under their name', async (_, leave) => {
       render(<RepcScanner context={context} bibSearch />)
       await fillProxy()
+      expect(submit()).toBeEnabled()
+      leave()
+      choose('Someone else is collecting')
+      expect(screen.getByText('Required')).toBeInTheDocument()
+      expect(screen.getByLabelText("Absent runner's BIB")).toHaveValue('')
+      expect(screen.getByLabelText('Consent code')).toHaveValue('')
+      expect(submit()).toBeDisabled()
+    })
+
+    it('shows a refused code right above its button, and keeps what was typed', async () => {
+      render(<RepcScanner context={context} bibSearch />)
+      await fillProxy()
+      reply({ success: false, message: 'Consent code has expired' })
+      fireEvent.click(submit())
+      const status = await screen.findByText('Consent code has expired')
+      expect(follows(screen.getByLabelText('Consent code'), status)).toBe(true)
+      expect(follows(status, submit())).toBe(true)
+      expect(screen.getByLabelText('Consent code')).toHaveValue('ABC123')
+    })
+
+    it('is out of reach while a runner or a representative form is on screen, so nothing gets hidden', async () => {
+      render(<RepcScanner context={context} bibSearch />)
       reply({ success: true, preview })
       search('A001')
       fireEvent.click(await screen.findByRole('button', { name: /Someone else is collecting/ }))
-
-      expect(screen.getByRole('button', { name: 'Check in (proxy)' })).toBeDisabled()
-      fireEvent.keyDown(screen.getByPlaceholderText('Enter consent code'), { key: 'Enter' })
-      expect(fetchMock).toHaveBeenCalledTimes(1)
       expect(screen.getByRole('button', { name: 'Check in with representative' })).toBeInTheDocument()
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    })
+
+    it('without a code, goes to the runner scanner', async () => {
+      render(<RepcScanner context={context} bibSearch />)
+      choose('Someone else is collecting')
+      camera.decode = null
+      fireEvent.click(screen.getByRole('button', { name: "Scan the runner's QR" }))
+      expect(screen.getByRole('radio', { name: 'Runner is here' })).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Stop runner scanner' })).toBeInTheDocument()
+
+      reply({ success: true, preview: { ...preview, qrPayload: 'forwarded-qr' } })
+      await act(async () => { await camera.decode?.('forwarded-qr') })
+      expect(await screen.findByRole('region', { name: 'Check in Abu Runner' })).toBeInTheDocument()
+      expect(calls()[0]).toEqual(['/api/repc/preview', { qr_payload: 'forwarded-qr', event_id: 'evt-1' }])
     })
   })
 
@@ -198,7 +267,7 @@ describe('desktop scanner: BIB search', () => {
     render(<RepcScanner context={{ eventId: null, scannerToken: 't' }} />)
     expect(screen.queryByLabelText('BIB number')).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 2 }).map((el) => el.textContent)).toEqual([
-      'QR scanner', 'Proxy collection', 'Recent check-ins',
+      'Check in a runner', 'Recent check-ins',
     ])
   })
 })

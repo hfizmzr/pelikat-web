@@ -135,12 +135,12 @@ export function ScannerLinksDialog({ eventId, eventName }: { eventId: string; ev
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline">
-          <Link2 className="mr-2 h-4 w-4" />
+        <Button variant="secondary">
+          <Link2 />
           Share scanner link
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Part-timer scanner links</DialogTitle>
           <DialogDescription>
@@ -150,7 +150,7 @@ export function ScannerLinksDialog({ eventId, eventName }: { eventId: string; ev
         </DialogHeader>
 
         {created ? (
-          <div className="space-y-3 rounded-lg border border-border p-4" aria-label="New scanner link">
+          <div className="space-y-3 rounded-2xl bg-muted p-4" aria-label="New scanner link">
             <p className="font-medium">&quot;{created.label}&quot; is ready</p>
             <p className="flex items-start gap-2 text-sm text-muted-foreground">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -159,13 +159,13 @@ export function ScannerLinksDialog({ eventId, eventName }: { eventId: string; ev
             <div className="flex gap-2">
               <Input readOnly value={created.url} aria-label="Scanner link URL" onFocus={(e) => e.currentTarget.select()} />
               <Button type="button" onClick={() => copy(created.url)}>
-                <Copy className="mr-2 h-4 w-4" />
+                <Copy />
                 Copy
               </Button>
             </div>
             {created.qr && (
               // eslint-disable-next-line @next/next/no-img-element -- generated data URL
-              <img src={created.qr} alt="QR code of the scanner link" className="h-48 w-48 rounded-md border border-border" />
+              <img src={created.qr} alt="QR code of the scanner link" className="size-48 rounded-2xl" />
             )}
             <Button type="button" variant="outline" onClick={() => setCreated(null)}>
               Create another link
@@ -225,7 +225,7 @@ export function ScannerLinksDialog({ eventId, eventName }: { eventId: string; ev
           {links.length === 0 && !loadError ? (
             <p className="text-sm text-muted-foreground">No scanner links yet.</p>
           ) : (
-            <ul className="divide-y divide-border rounded-md border border-border">
+            <ul className="divide-y divide-border rounded-2xl bg-muted px-1">
               {links.map((link) => {
                 const state = scannerLinkState(link, now)
                 const badge = STATE_BADGE[state]

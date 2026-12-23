@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { ShoppingBag, TriangleAlert, UserRoundCheck, Users, X } from 'lucide-react'
+import { Shirt, ShoppingBag, TriangleAlert, UserRoundCheck, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { REPC_METHOD_LABEL, type RepcPreview } from '@/lib/repc'
 
 type Props = {
@@ -34,25 +33,29 @@ export function ScanConfirmCard({ preview, busy = false, onConfirm, onRepresenta
       tabIndex={-1}
       role="region"
       aria-label={`Check in ${preview.runnerName}`}
-      className="space-y-4 rounded-lg border border-border bg-card p-4 outline-none"
+      className="scroll-mt-20 space-y-4 rounded-3xl bg-muted p-4 outline-none sm:p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-lg font-medium">{preview.runnerName}</p>
-          <p className="text-sm text-muted-foreground">
-            BIB #{preview.bibNumber}
-            {preview.shirtSize ? ` · Shirt ${preview.shirtSize}` : ''}
-          </p>
+          <p className="text-[40px] leading-none font-bold tracking-tight break-words tabular-nums">{preview.bibNumber}</p>
+          <p className="mt-2 text-[22px] leading-snug font-semibold">{preview.runnerName}</p>
         </div>
         <Button type="button" variant="ghost" size="icon" onClick={onCancel} disabled={busy} aria-label="Cancel scan">
           <X className="h-4 w-4" />
         </Button>
       </div>
 
+      {preview.shirtSize && (
+        <p className="inline-flex min-h-12 items-center gap-2.5 rounded-2xl bg-card px-4 text-lg font-semibold">
+          <Shirt className="size-5" aria-hidden="true" />
+          Shirt {preview.shirtSize}
+        </p>
+      )}
+
       {preview.alreadyCheckedIn ? (
         <div className="space-y-3">
-          <div className="flex items-center gap-2 rounded-md bg-warning/10 p-3 text-sm text-warning">
-            <TriangleAlert className="h-4 w-4 shrink-0" />
+          <div className="flex items-center gap-3 rounded-2xl bg-attention p-4 text-[15px] font-medium text-attention-foreground">
+            <TriangleAlert className="size-5 shrink-0" aria-hidden="true" />
             <span>
               Already collected
               {preview.collectionMethod ? ` (${REPC_METHOD_LABEL[preview.collectionMethod].toLowerCase()})` : ''}
@@ -60,8 +63,8 @@ export function ScanConfirmCard({ preview, busy = false, onConfirm, onRepresenta
             </span>
           </div>
           {preview.pendingMerch > 0 && (
-            <Button type="button" onClick={onConfirm} disabled={busy} className="w-full">
-              <ShoppingBag className="mr-2 h-4 w-4" />
+            <Button type="button" size="lg" onClick={onConfirm} disabled={busy} className="min-h-14 w-full text-base">
+              <ShoppingBag />
               {busy ? 'Handing over merch…' : `Hand over merch (${preview.pendingMerch})`}
             </Button>
           )}
@@ -69,25 +72,25 @@ export function ScanConfirmCard({ preview, busy = false, onConfirm, onRepresenta
       ) : (
         <>
           {preview.pendingMerch > 0 && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <ShoppingBag className="h-4 w-4 shrink-0" />
+            <p className="flex items-center gap-2 text-[15px]">
+              <ShoppingBag className="size-5 shrink-0" aria-hidden="true" />
               Has {preview.pendingMerch} merch {preview.pendingMerch === 1 ? 'order' : 'orders'} for pickup
             </p>
           )}
           {/* Side by side where both labels fit, stacked where they do not */}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={onConfirm} disabled={busy} className="grow">
-              <UserRoundCheck className="mr-2 h-4 w-4" />
+            <Button type="button" size="lg" onClick={onConfirm} disabled={busy} className="min-h-14 grow text-base">
+              <UserRoundCheck />
               {busy ? 'Checking in…' : 'Confirm check-in'}
             </Button>
-            <Button type="button" variant="outline" onClick={onRepresentative} disabled={busy} className="grow">
-              <Users className="mr-2 h-4 w-4" />
+            <Button type="button" size="lg" variant="outline" onClick={onRepresentative} disabled={busy} className="min-h-14 grow text-base">
+              <Users />
               Someone else is collecting
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Use &quot;Someone else is collecting&quot; when the person in front of you is not{' '}
-            <Badge variant="secondary" className="align-middle">{preview.runnerName}</Badge> and has no consent code.
+          <p className="text-[13px] text-muted-foreground">
+            Use &quot;Someone else is collecting&quot; when the person in front of you is not {preview.runnerName} and has no
+            consent code.
           </p>
         </>
       )}

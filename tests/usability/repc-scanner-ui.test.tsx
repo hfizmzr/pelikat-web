@@ -12,9 +12,9 @@ vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/p
 // The camera scanner itself is exercised in E2E; here only what it is given matters.
 const scannerProps = vi.hoisted(() => ({ last: null as Record<string, unknown> | null }))
 vi.mock('@/components/repc/repc-scanner', () => ({
-  RepcScanner: (props: Record<string, unknown>) => {
+  RepcScanner: (props: Record<string, unknown> & { children?: React.ReactNode }) => {
     scannerProps.last = props
-    return <div data-testid="repc-scanner" />
+    return <div data-testid="repc-scanner">{props.children}</div>
   },
 }))
 
@@ -58,7 +58,8 @@ describe('ScanConfirmCard', () => {
     render(<ScanConfirmCard preview={preview} onConfirm={onConfirm} onRepresentative={onRepresentative} onCancel={onCancel} />)
 
     expect(screen.getAllByText('Abu Runner').length).toBeGreaterThan(0)
-    expect(screen.getByText(/BIB #A001 · Shirt M/)).toBeInTheDocument()
+    expect(screen.getByText('A001')).toBeInTheDocument()
+    expect(screen.getByText('Shirt M')).toBeInTheDocument()
     expect(screen.getByText('Has 2 merch orders for pickup')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Confirm check-in/ }))
@@ -206,7 +207,7 @@ describe('ScannerLinkClient (public part-timer page)', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'KL Night Run' })).toBeInTheDocument()
     expect(screen.getByText(/Link expires in 3h/)).toBeInTheDocument()
-    expect(screen.getByText('M: 9')).toBeInTheDocument()
+    expect(screen.getByRole('listitem')).toHaveTextContent('M: 9')
     expect(fetchMock.mock.calls[0][0]).toBe('/api/repc/scanner-session')
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'x-scanner-token': TOKEN })
     expect(scannerProps.last?.context).toEqual({ eventId: null, scannerToken: TOKEN, staffName: null })
