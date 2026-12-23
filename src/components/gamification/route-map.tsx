@@ -1,9 +1,15 @@
 "use client"
 
 import { useEffect, useRef, useState, useCallback } from "react"
-import { Map, Marker, LngLatBounds } from "maplibre-gl"
+import { Map, Marker, LngLatBounds, setWorkerUrl } from "maplibre-gl"
 import type { GeoJSONSource } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
+
+// maplibre draws streets and lines in a web worker. After bundling it cannot
+// find that file by itself, so point it at the copy the build emits.
+// Needs maplibre-gl 6.13+: older worker files import a second file that the
+// build does not emit.
+setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString())
 
 interface GpsPoint {
   lat: number
