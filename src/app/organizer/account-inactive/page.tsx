@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { clearSavedPages } from '@/lib/bib-cache'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -52,6 +53,7 @@ export default function AccountInactivePage() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()
+    await clearSavedPages()
     router.push('/login?switchAccount=1')
   }
 

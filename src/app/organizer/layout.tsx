@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { getUserRole } from '@/lib/auth/requireRole'
 import { OrganizerSidebar, OrganizerMobileNav } from '@/components/layout/organizer-sidebar'
 import { NotificationBell } from '@/components/notifications/notification-bell'
+import { KeepOwnPages } from '@/components/pwa/keep-own-pages'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { BrandLink } from '@/components/brand-mark'
@@ -170,6 +171,7 @@ export default function OrganizerLayout({
         </main>
       </div>
 
+      <KeepOwnPages />
       <Toaster richColors position="bottom-right" />
     </div>
   )

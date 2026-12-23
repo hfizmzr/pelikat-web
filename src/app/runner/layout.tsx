@@ -7,6 +7,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { getUserRole } from '@/lib/auth/requireRole'
 import { PWAInstallPrompt } from '@/components/pwa/install-prompt'
+import { KeepOwnPages } from '@/components/pwa/keep-own-pages'
 import { Toaster } from '@/components/ui/sonner'
 import Link from 'next/link'
 
@@ -117,6 +118,7 @@ export default function RunnerLayout({
           </nav>
         )}
       </div>
+      <KeepOwnPages />
       <Toaster richColors position="top-center" />
     </div>
   )

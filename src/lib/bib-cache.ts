@@ -9,14 +9,57 @@ export async function isCompleteBibPage(response: Response): Promise<boolean> {
   return response.ok && !response.redirected && (await response.clone().text()).includes(BIB_QR_MARK)
 }
 
+/** Whose pages are saved on this phone (a user id, in localStorage). */
+export const PAGES_OWNER_KEY = 'pelikat-pages-owner'
+
+/**
+ * Removes every page and answer the service worker saved: the bibs, and the
+ * account's other pages, which it keeps for when there is no signal. The app's
+ * own files (the precache) are the same for everyone and stay.
+ */
+async function deleteSavedPages() {
+  const names = await caches.keys()
+  await Promise.all(names.filter((name) => !name.includes('-precache-')).map((name) => caches.delete(name)))
+}
+
+/** On logout, so the next person on this phone can't open these pages offline. Never throws. */
+export async function clearSavedPages(): Promise<void> {
+  try {
+    if ('caches' in window) await deleteSavedPages()
+  } catch {
+    // Storage blocked: nothing was saved either.
+  }
+}
+
+let ownerCheck: Promise<void> = Promise.resolve()
+
+/**
+ * Removes the saved pages unless they belong to this account. Logout clears them
+ * too, but a session can also end by itself, and then the next person on this
+ * phone must not find them. One check at a time, so none deletes a bib just saved.
+ */
+export function keepPagesOf(userId: string): Promise<void> {
+  ownerCheck = ownerCheck.then(async () => {
+    try {
+      if (!('caches' in window) || localStorage.getItem(PAGES_OWNER_KEY) === userId) return
+      await deleteSavedPages()
+      localStorage.setItem(PAGES_OWNER_KEY, userId)
+    } catch {
+      // Storage blocked: nothing was saved either.
+    }
+  })
+  return ownerCheck
+}
+
 /**
  * Keep a full copy of the open bib page for when there is no signal. The
  * service worker only sees full page loads, and a runner normally taps through
  * to the bib, which loads just its data. Never throws: this is a backup.
  */
-export async function saveBibPage(path: string): Promise<void> {
+export async function saveBibPage(path: string, userId: string): Promise<void> {
   try {
     if (!('serviceWorker' in navigator) || !('caches' in window)) return
+    await keepPagesOf(userId)
     // Without a service worker (development) nothing could show the copy.
     await navigator.serviceWorker.ready
     const response = await fetch(path)
@@ -26,15 +69,6 @@ export async function saveBibPage(path: string): Promise<void> {
     await cache.put(path, response)
   } catch {
     // Offline or storage full: the last saved copy stays.
-  }
-}
-
-/** On logout, so the next person on this phone can't open the bib offline. */
-export async function clearBibPages(): Promise<void> {
-  try {
-    if ('caches' in window) await caches.delete(BIB_CACHE_NAME)
-  } catch {
-    // Storage blocked: nothing was saved either.
   }
 }
 

@@ -11,6 +11,7 @@ import {
   SheetContent,
   SheetTrigger,
 } from '@/components/ui/sheet'
+import { clearSavedPages } from '@/lib/bib-cache'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
@@ -57,6 +58,7 @@ function useAdminNavData() {
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
+    await clearSavedPages()
     router.push('/login?switchAccount=1')
   }
 
