@@ -13,23 +13,44 @@ import {
 } from '@/components/ui/sheet'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
+
+export const ORGANIZERS_CHANGED_EVENT = 'pelikat:organizers-changed'
+
+export function notifyOrganizersChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(ORGANIZERS_CHANGED_EVENT))
+  }
+}
 
 /** Shared sidebar nav data: signed-in user + active organizer count + logout. */
 function useAdminNavData() {
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
   const [activeOrgCount, setActiveOrgCount] = useState(0)
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUser(data.user))
-    supabase
-      .from('organizers')
-      .select('id', { count: 'exact', head: true })
-      .eq('is_active', true)
-      .then(({ count }) => setActiveOrgCount(count ?? 0))
+    let active = true
+    supabase.auth.getUser().then(({ data }) => {
+      if (active) setUser(data.user)
+    })
+    const refreshActiveOrgCount = () => {
+      supabase
+        .from('organizers')
+        .select('id', { count: 'exact', head: true })
+        .eq('is_active', true)
+        .then(({ count }) => {
+          if (active) setActiveOrgCount(count ?? 0)
+        })
+    }
+    refreshActiveOrgCount()
+    window.addEventListener(ORGANIZERS_CHANGED_EVENT, refreshActiveOrgCount)
+    return () => {
+      active = false
+      window.removeEventListener(ORGANIZERS_CHANGED_EVENT, refreshActiveOrgCount)
+    }
   }, [supabase])
 
   const handleLogout = async () => {

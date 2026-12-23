@@ -130,7 +130,7 @@ export default function ApplyForm() {
                 <Label htmlFor="name">Organizer name</Label>
                 <Input
                   id="name"
-                  placeholder="e.g., Jakarta Marathon"
+                  placeholder="e.g., Kuala Lumpur City Run"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
