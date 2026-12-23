@@ -30,11 +30,28 @@ function generateSlug(value: string) {
     .replace(/(^-|-$)/g, '')
 }
 
+function getOrganizerFormError(error: { code?: string; message: string; details?: string | null }) {
+  const text = `${error.message} ${error.details ?? ''}`.toLowerCase()
+  if (error.code === '23505' || text.includes('duplicate key')) {
+    if (text.includes('slug')) {
+      return { field: 'slug' as const, message: 'This slug is already taken' }
+    }
+    if (text.includes('contact_email') || text.includes('email')) {
+      return { field: 'email' as const, message: 'This contact email is already registered' }
+    }
+    return { field: 'form' as const, message: 'An organizer with this slug or email already exists' }
+  }
+  return { field: 'form' as const, message: error.message }
+}
+
 export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, trigger }: OrganizerFormDialogProps) {
   const [submitting, setSubmitting] = useState(false)
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [contactEmail, setContactEmail] = useState('')
+  const [slugError, setSlugError] = useState('')
+  const [emailError, setEmailError] = useState('')
+  const [formError, setFormError] = useState('')
 
   const isEdit = !!organizer
 
@@ -42,6 +59,9 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
     setName(organizer?.name || '')
     setSlug(organizer?.slug || '')
     setContactEmail(organizer?.contact_email || '')
+    setSlugError('')
+    setEmailError('')
+    setFormError('')
   }
 
    
@@ -56,6 +76,9 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
+    setSlugError('')
+    setEmailError('')
+    setFormError('')
     // Normalize once on submit — regenerating on every keystroke fights
     // manual slug entry (dashes get eaten mid-typing).
     const finalSlug = generateSlug(slug)
@@ -74,7 +97,10 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
         .single()
 
       if (error) {
-        alert(error.message)
+        const mapped = getOrganizerFormError(error)
+        if (mapped.field === 'slug') setSlugError(mapped.message)
+        else if (mapped.field === 'email') setEmailError(mapped.message)
+        else setFormError(mapped.message)
       } else if (data) {
         onSuccess(data)
         onOpenChange(false)
@@ -87,12 +113,16 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
           slug: finalSlug,
           contact_email: contactEmail || null,
           is_active: true,
+          approved_at: new Date().toISOString(),
         })
         .select()
         .single()
 
       if (error) {
-        alert(error.message)
+        const mapped = getOrganizerFormError(error)
+        if (mapped.field === 'slug') setSlugError(mapped.message)
+        else if (mapped.field === 'email') setEmailError(mapped.message)
+        else setFormError(mapped.message)
       } else {
         const { data: created } = await supabase
           .from('organizers')
@@ -158,7 +188,7 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
             <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor={isEdit ? 'edit-name' : 'name'}>Organizer name</label>
             <Input
               id={isEdit ? 'edit-name' : 'name'}
-              placeholder="e.g., Jakarta Marathon"
+              placeholder="e.g., Kuala Lumpur City Run"
               value={name}
               onChange={(e) => setName(e.target.value)}
               onBlur={(e) => !isEdit && !slug && setSlug(generateSlug(e.target.value))}
@@ -170,12 +200,19 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
             <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor={isEdit ? 'edit-slug' : 'slug'}>URL slug</label>
             <Input
               id={isEdit ? 'edit-slug' : 'slug'}
-              placeholder="jakarta-marathon"
+              placeholder="kuala-lumpur-city-run"
               value={slug}
-              onChange={(e) => setSlug(e.target.value)}
+              onChange={(e) => {
+                setSlug(e.target.value)
+                if (slugError) setSlugError('')
+              }}
+              aria-invalid={Boolean(slugError)}
               required
               className="bg-background border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
             />
+            {slugError && (
+              <p role="alert" className="text-[12px] text-destructive font-inter">{slugError}</p>
+            )}
             <p className="text-[11px] text-muted-foreground font-inter">Used as: pelikat.com/o/{slug}</p>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -185,11 +222,21 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
               type="email"
               placeholder="organizer@example.com"
               value={contactEmail}
-              onChange={(e) => setContactEmail(e.target.value)}
+              onChange={(e) => {
+                setContactEmail(e.target.value)
+                if (emailError) setEmailError('')
+              }}
+              aria-invalid={Boolean(emailError)}
               className="bg-background border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
             />
+            {emailError && (
+              <p role="alert" className="text-[12px] text-destructive font-inter">{emailError}</p>
+            )}
             <p className="text-[11px] text-muted-foreground font-inter">Used for login and notifications</p>
           </div>
+          {formError && (
+            <p role="alert" className="text-[12px] text-destructive font-inter">{formError}</p>
+          )}
           <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"

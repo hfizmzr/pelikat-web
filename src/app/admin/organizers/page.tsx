@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Building2, Loader2, Plus, Store, Trash2, UserPlus } from "lucide-react"
+import { Building2, Loader2, Plus, Store, Trash2, UserPlus, UserX } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -13,6 +13,7 @@ import {
 import { OrganizerTable } from '@/components/admin/organizer-table'
 import { ApplicantTable } from '@/components/admin/applicant-table'
 import { OrganizerFormDialog } from '@/components/admin/organizer-form'
+import { notifyOrganizersChanged } from '@/components/layout/admin-sidebar'
 import type { Organizer } from '@/components/admin/types'
 import { logAudit } from '@/lib/audit'
 
@@ -21,6 +22,7 @@ const supabase = createClient()
 export default function AdminOrganizersPage() {
   const [organizers, setOrganizers] = useState<Organizer[]>([])
   const [applicants, setApplicants] = useState<Organizer[]>([])
+  const [rejected, setRejected] = useState<Organizer[]>([])
   const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -35,9 +37,15 @@ export default function AdminOrganizersPage() {
         .select('*')
         .order('created_at', { ascending: false })
       if (data) {
-        // Organizer table: all approved or admin-created organizers (active + inactive)
+        // Rejected: inactive rows with rejected_at set
+        const rejectedRows = data.filter(
+          (org) => !org.is_active && Boolean(org.rejected_at)
+        )
+        // Organizer table: all approved or active (non-rejected) organizers
         const allOrganizers = data.filter(
-          (org) => org.approved_at || org.is_active === true
+          (org) =>
+            !(!org.is_active && Boolean(org.rejected_at)) &&
+            (Boolean(org.approved_at) || org.is_active === true)
         )
         // Pending: only true new applicants (never approved, not rejected, inactive)
         const pending = data.filter(
@@ -45,14 +53,18 @@ export default function AdminOrganizersPage() {
         )
         setOrganizers(allOrganizers)
         setApplicants(pending)
+        setRejected(rejectedRows)
       }
       setLoading(false)
     }
     fetchOrganizers()
   }, [])
 
+  const activeOrganizersCount = organizers.filter((o) => o.is_active).length
+
   const handleCreate = (organizer: Organizer) => {
     setOrganizers((prev) => [organizer, ...prev])
+    notifyOrganizersChanged()
   }
 
   const handleUpdate = (organizer: Organizer) => {
@@ -87,6 +99,8 @@ export default function AdminOrganizersPage() {
       })
       setOrganizers((prev) => prev.filter((o) => o.id !== selectedOrganizer.id))
       setApplicants((prev) => prev.filter((o) => o.id !== selectedOrganizer.id))
+      setRejected((prev) => prev.filter((o) => o.id !== selectedOrganizer.id))
+      notifyOrganizersChanged()
     }
     setDeleting(false)
     setDeleteOpen(false)
@@ -119,6 +133,7 @@ export default function AdminOrganizersPage() {
           prev.map((o) => (o.id === updated.id ? updated : o))
         )
       }
+      notifyOrganizersChanged()
     }
   }
 
@@ -137,13 +152,15 @@ export default function AdminOrganizersPage() {
       })
       setApplicants((prev) => prev.filter((o) => o.id !== approved.id))
       setOrganizers((prev) => [approved, ...prev])
+      notifyOrganizersChanged()
     }
   }
 
   const handleReject = async (applicant: Organizer) => {
+    const rejectedAt = new Date().toISOString()
     const { error } = await supabase
       .from('organizers')
-      .update({ rejected_at: new Date().toISOString() })
+      .update({ rejected_at: rejectedAt })
       .eq('id', applicant.id)
 
     if (!error) {
@@ -152,6 +169,8 @@ export default function AdminOrganizersPage() {
         email: applicant.contact_email,
       })
       setApplicants((prev) => prev.filter((o) => o.id !== applicant.id))
+      setRejected((prev) => [{ ...applicant, rejected_at: rejectedAt }, ...prev])
+      notifyOrganizersChanged()
     }
   }
 
@@ -167,6 +186,7 @@ export default function AdminOrganizersPage() {
         email: applicant.contact_email,
       })
       setApplicants((prev) => prev.filter((o) => o.id !== applicant.id))
+      notifyOrganizersChanged()
     }
   }
 
@@ -247,7 +267,7 @@ export default function AdminOrganizersPage() {
             Active organizers
           </h2>
           <span className="font-mono text-[13px] tabular-nums text-muted-foreground">
-            {organizers.length}
+            {activeOrganizersCount}
           </span>
         </div>
 
@@ -301,6 +321,77 @@ export default function AdminOrganizersPage() {
           onDelete={handleDeleteApplicant}
         />
       </div>
+
+      {/* ── Rejected Applications Section ────────────────── */}
+      {!loading && rejected.length > 0 && (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-2">
+            <UserX className="size-[20px] text-destructive" />
+            <h2 className="font-jakarta font-medium text-[18px] text-foreground">
+              Rejected applications
+            </h2>
+            <span className="font-mono text-[13px] tabular-nums text-muted-foreground">
+              {rejected.length}
+            </span>
+          </div>
+
+          <div className="rounded-xl bg-card border border-border/30 overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border/30 text-[11px] font-medium text-muted-foreground">
+                  <th className="py-3 px-4">Organization</th>
+                  <th className="py-3 px-4 hidden md:table-cell">Slug</th>
+                  <th className="py-3 px-4">Email</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 hidden md:table-cell">Rejected</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-accent/30 text-[13px]">
+                {rejected.map((org) => (
+                  <tr key={org.id} className="hover:bg-card/60 transition-colors">
+                    <td className="py-4 px-4 font-medium font-jakarta text-foreground">
+                      {org.name}
+                    </td>
+                    <td className="py-4 px-4 hidden md:table-cell font-mono text-[12px] text-muted-foreground">
+                      @{org.slug}
+                    </td>
+                    <td className="py-4 px-4 text-muted-foreground">
+                      {org.contact_email || '—'}
+                    </td>
+                    <td className="py-4 px-4">
+                      <span className="px-2.5 py-0.5 rounded-full bg-destructive/10 text-destructive text-[11px] font-medium inline-flex items-center gap-1.5 border border-destructive/20">
+                        <span className="w-1.5 h-1.5 rounded-full bg-destructive" />
+                        Rejected
+                      </span>
+                    </td>
+                    <td className="py-4 px-4 hidden md:table-cell font-mono text-[12px] text-muted-foreground">
+                      {org.rejected_at
+                        ? new Date(org.rejected_at).toLocaleDateString('en-MY', {
+                            timeZone: 'Asia/Kuala_Lumpur',
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : '—'}
+                    </td>
+                    <td className="py-4 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(org)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-destructive/10 hover:bg-destructive/20 text-destructive text-[12px] font-medium border border-destructive/20 transition-colors"
+                      >
+                        <Trash2 className="size-[14px]" />
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -181,15 +181,21 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
   }
 
   const resetCategory = (cat: CommissionCategory) => {
-    const isPhysical = cat.eventType !== 'virtual'
-    const requests: OverridePatchBody[] = []
-    if (cat.platformFeePct != null) {
-      requests.push({ targetType: 'category', targetId: cat.id, platformFeePct: null })
-    }
-    if (isPhysical && cat.photoFeePct != null) {
-      requests.push({ targetType: 'event', targetId: cat.eventId, photoFeePct: null })
-    }
-    return runPatches(`category-${cat.id}`, requests, `Cleared override for ${cat.name}`)
+    if (cat.platformFeePct == null) return
+    return runPatches(
+      `category-${cat.id}`,
+      [{ targetType: 'category', targetId: cat.id, platformFeePct: null }],
+      `Cleared registration override for ${cat.name}`,
+    )
+  }
+
+  const resetEventPhoto = (cat: CommissionCategory) => {
+    if (cat.eventType === 'virtual' || cat.photoFeePct == null) return
+    return runPatches(
+      `photo-${cat.eventId}`,
+      [{ targetType: 'event', targetId: cat.eventId, photoFeePct: null }],
+      `Cleared photo override for ${cat.eventName}`,
+    )
   }
 
   const saveMerch = (item: CommissionMerch) => {
@@ -263,10 +269,10 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                 <div className="divide-y divide-border/40">
                   {filteredCategories.map((cat) => {
                     const busy = savingKey === `category-${cat.id}`
+                    const photoBusy = savingKey === `photo-${cat.eventId}`
                     const isPhysical = cat.eventType !== 'virtual'
                     const effectivePhoto = cat.effectivePhotoPct ?? data?.defaults.photo ?? 5
-                    const hasOverride =
-                      cat.platformFeePct != null || (isPhysical && cat.photoFeePct != null)
+                    const hasCategoryOverride = cat.platformFeePct != null
                     return (
                       <div
                         key={cat.id}
@@ -306,7 +312,7 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                                 setCategoryDrafts((p) => ({ ...p, [cat.id]: e.target.value }))
                               }
                               className="w-24 h-8 text-[12px]"
-                              disabled={busy}
+                              disabled={busy || photoBusy}
                             />
                           </div>
                           {isPhysical && (
@@ -333,8 +339,24 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                                   }))
                                 }
                                 className="w-24 h-8 text-[12px]"
-                                disabled={busy}
+                                disabled={busy || photoBusy}
                               />
+                              {cat.photoFeePct != null && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => resetEventPhoto(cat)}
+                                  disabled={busy || photoBusy}
+                                  aria-label={`Reset photo override for ${cat.eventName}`}
+                                  title={`Reset event photo % override for ${cat.eventName}`}
+                                >
+                                  {photoBusy ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : (
+                                    <RotateCcw className="size-3.5" />
+                                  )}
+                                </Button>
+                              )}
                               <Link
                                 href={`/admin/events/${cat.eventId}/photos`}
                                 className="text-[11px] text-primary underline-offset-2 hover:underline"
@@ -347,7 +369,7 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                             size="sm"
                             variant="outline"
                             onClick={() => saveCategory(cat)}
-                            disabled={busy}
+                            disabled={busy || photoBusy}
                           >
                             {busy ? (
                               <Loader2 className="size-3.5 animate-spin" />
@@ -356,12 +378,12 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                             )}
                             <span>Save</span>
                           </Button>
-                          {hasOverride && (
+                          {hasCategoryOverride && (
                             <Button
                               size="sm"
                               variant="ghost"
                               onClick={() => resetCategory(cat)}
-                              disabled={busy}
+                              disabled={busy || photoBusy}
                               aria-label={`Reset override for ${cat.name}`}
                             >
                               <RotateCcw className="size-3.5" />

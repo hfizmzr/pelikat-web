@@ -80,18 +80,22 @@ export function ConfirmedState({
   bibNumber,
   eventId,
   eventType,
+  title = 'Payment successful',
+  subtitle = 'Your registration is confirmed. See you at the start line.',
 }: {
   bibNumber: string | null
   eventId: string
   eventType?: string | null
+  title?: string
+  subtitle?: string
 }) {
   const isVirtual = eventType === 'virtual'
   return (
     <div className="bg-success/10 border border-success/30 p-5 rounded-2xl flex flex-col items-center text-center gap-3">
       <CircleCheck className="size-[40px] text-success" aria-hidden="true" />
       <div>
-        <h3 className="text-[16px] font-medium text-success mb-1">Payment successful</h3>
-        <p className="text-[13px] text-success/80">Your registration is confirmed. See you at the start line.</p>
+        <h3 className="text-[16px] font-medium text-success mb-1">{title}</h3>
+        <p className="text-[13px] text-success/80">{subtitle}</p>
       </div>
       {bibNumber && !isVirtual && (
         <div className="w-full bg-card/60 rounded-xl border border-success/20 px-4 py-3 flex items-center justify-between">

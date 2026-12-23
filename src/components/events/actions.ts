@@ -56,6 +56,8 @@ const CHECKOUT_GENERIC_ERROR =
   'Could not start the payment. Please try again or contact support.'
 const CATEGORY_PRICE_UNAVAILABLE =
   'This category does not currently have a registration fee. Please contact the organizer or try again shortly.'
+const CATEGORY_FREE_NO_PAYMENT =
+  'This category is free and has no registration fee — confirm it directly without payment.'
 // Django 409 on /payments/create: migration 063 reports the claim slot as
 // still initializing (in-flight or crashed previous attempt).
 const CHECKOUT_INITIALIZING =
@@ -118,8 +120,11 @@ export async function createHitpayCheckout(input: {
     // No price → never start a checkout (price removed, or read raced).
     // Django would 422; catching it here gives the runner a clear reason.
     const price = category?.price
-    if (price == null || Number(price) <= 0) {
+    if (price == null || Number(price) < 0) {
       return { ok: false, error: CATEGORY_PRICE_UNAVAILABLE }
+    }
+    if (Number(price) === 0) {
+      return { ok: false, error: CATEGORY_FREE_NO_PAYMENT }
     }
 
     const result: DjangoCreatePayment = await fetchDjangoApi('/payments/create', {
@@ -149,6 +154,47 @@ export async function createHitpayCheckout(input: {
     }
   } catch (e) {
     return checkoutErrorResult(e)
+  }
+}
+
+export type ConfirmFreeRegistrationResult =
+  | { ok: true; bibNumber: string | null; paymentStatus: string }
+  | { ok: false; error: string }
+
+export async function confirmFreeRegistration(
+  registrationId: string
+): Promise<ConfirmFreeRegistrationResult> {
+  try {
+    const { supabase } = await requireAuth()
+    const { data, error } = await supabase.rpc('confirm_free_registration', {
+      p_registration_id: registrationId,
+    })
+
+    if (error || !data) {
+      return {
+        ok: false,
+        error: error?.message || 'Could not confirm this free registration.',
+      }
+    }
+
+    const row = Array.isArray(data) ? data[0] : data
+    const eventId = row?.event_id as string | undefined
+    if (eventId) {
+      revalidatePath(`/runner/events/${eventId}`)
+      revalidatePath(`/runner/events/${eventId}/payment`)
+      revalidatePath(`/runner/events/${eventId}/bib`)
+    }
+
+    return {
+      ok: true,
+      bibNumber: (row?.bib_number as string | null) ?? null,
+      paymentStatus: (row?.payment_status as string) ?? 'waived',
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'Could not confirm this free registration.',
+    }
   }
 }
 

@@ -70,7 +70,8 @@
       "@babel/core@^7": "7.29.7",
       "baseline-browser-mapping@^2": "2.11.27",
       "sharp@^0.34": "0.35.5",
-      "zod@^4": ">=4.6.6"
+      "zod@^4": ">=4.6.6",
+      "es-toolkit": ">=1.53.1"
     }
   },
   "devDependencies": {

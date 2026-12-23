@@ -236,7 +236,9 @@ export default async function RunnerEventDetailPage({
                       className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
                     >
                       <CreditCard className="size-[18px]" />
-                      Complete payment
+                      {registration.race_categories?.price != null && Number(registration.race_categories.price) === 0
+                        ? 'Confirm free registration'
+                        : 'Complete payment'}
                     </Link>
                   )}
                   <Link
@@ -289,6 +291,8 @@ export default async function RunnerEventDetailPage({
             ) : registrationOpen ? (
               <RunnerRegistrationActions
                 eventId={event.id}
+                eventName={event.name}
+                isVirtual={isVirtual}
                 categories={raceCategories}
                 hasRunnerProfile={!!profile}
                 runner={{

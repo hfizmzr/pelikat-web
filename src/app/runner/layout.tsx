@@ -91,31 +91,35 @@ export default function RunnerLayout({
     return <PWAInstallPrompt />
   }
 
+  const hideBottomNav = pathname.startsWith('/runner/run-log/track')
+
   return (
     <div className="min-h-dvh bg-background flex justify-center overflow-hidden font-sans">
       <div className="flex flex-col w-full max-w-md h-[100dvh] bg-background overscroll-none select-none relative sm:border-x sm:border-border/60">
         {/* Main scrollable content area - padded for bottom nav */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden pb-24 pt-0">{children}</main>
+        <main className={`flex-1 overflow-y-auto overflow-x-hidden pt-0 ${hideBottomNav ? '' : 'pb-24'}`}>{children}</main>
 
-        {/* Docked bottom nav */}
-        <nav className="absolute bottom-0 inset-x-0 z-50 border-t border-border/60 bg-background/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
-          <div className="flex h-16 items-center justify-around px-2">
-            {NAV_ITEMS.map((item) => {
-              const active =
-                pathname === item.href ||
-                (item.href !== '/runner' && pathname.startsWith(item.href))
-              return (
-                <BottomNavLink
-                  key={item.href}
-                  href={item.href}
-                  icon={item.icon}
-                  label={item.label}
-                  active={active}
-                />
-              )
-            })}
-          </div>
-        </nav>
+        {/* Docked bottom nav (hidden during full-screen GPS tracking) */}
+        {!hideBottomNav && (
+          <nav className="absolute bottom-0 inset-x-0 z-50 border-t border-border/60 bg-background/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
+            <div className="flex h-16 items-center justify-around px-2">
+              {NAV_ITEMS.map((item) => {
+                const active =
+                  pathname === item.href ||
+                  (item.href !== '/runner' && pathname.startsWith(item.href))
+                return (
+                  <BottomNavLink
+                    key={item.href}
+                    href={item.href}
+                    icon={item.icon}
+                    label={item.label}
+                    active={active}
+                  />
+                )
+              })}
+            </div>
+          </nav>
+        )}
       </div>
       <Toaster richColors position="top-center" />
     </div>

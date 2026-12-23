@@ -34,7 +34,7 @@ export default async function AdminDashboard() {
       .limit(8),
     supabase
       .from('organizers')
-      .select('id, name, slug, contact_email, is_active')
+      .select('id, name, slug, contact_email, is_active, rejected_at')
       .order('created_at', { ascending: false })
       .limit(5),
     supabase.from('platform_settings').select('*'),
@@ -164,6 +164,11 @@ export default async function AdminDashboard() {
                             <span className="w-1.5 h-1.5 rounded-full bg-success" />
                             Active
                           </span>
+                        ) : org.rejected_at ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-destructive/10 text-destructive text-[11px] font-medium inline-flex items-center gap-1.5 border border-destructive/20">
+                            <span className="w-1.5 h-1.5 rounded-full bg-destructive" />
+                            Rejected
+                          </span>
                         ) : (
                           <span className="px-2.5 py-0.5 rounded-full bg-muted-foreground/10 text-muted-foreground text-[11px] font-medium inline-flex items-center gap-1.5 border border-muted-foreground/20">
                             <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground" />
@@ -227,7 +232,8 @@ export default async function AdminDashboard() {
           <div className="divide-y divide-accent/30 text-[13px] font-inter">
             {recentAuditLogs && recentAuditLogs.length > 0 ? (
               recentAuditLogs.map((log) => {
-                const time = new Date(log.created_at).toLocaleTimeString([], {
+                const time = new Date(log.created_at).toLocaleTimeString('en-MY', {
+                  timeZone: 'Asia/Kuala_Lumpur',
                   hour: '2-digit',
                   minute: '2-digit',
                 })

@@ -169,7 +169,7 @@ describe('Polish: Registration & Emails (Phase 2)', () => {
     const form = read('src', 'components', 'admin', 'organizer-form.tsx')
     // free typing + single normalization point
     expect(form).toContain('const finalSlug = generateSlug(slug)')
-    expect(form).toContain('onChange={(e) => setSlug(e.target.value)}')
+    expect(form).toContain('setSlug(e.target.value)')
     // name-blur autofill only when slug is empty
     expect(form).toContain('!isEdit && !slug && setSlug(generateSlug(e.target.value))')
   })
