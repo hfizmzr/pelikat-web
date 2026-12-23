@@ -3,6 +3,12 @@
 import { Gauge, MapPin, Pause, Play, Ruler, Satellite, Square, X } from "lucide-react"
 import { useState, useRef, useCallback, useEffect } from "react"
 import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { StatusTag } from "@/components/ui/status-tag"
+import { cn } from "@/lib/utils"
+
+// Big enough to hit while running.
+const control = "h-16 px-4 text-lg [&_svg:not([class*='size-'])]:size-6"
 
 interface GpsPoint {
   lat: number
@@ -148,135 +154,86 @@ export default function RunnerTracker() {
       ? (elapsed / 60 / gpsDistance).toFixed(1)
       : "--"
 
+  const stats = [
+    { icon: Ruler, value: gpsDistance.toFixed(2), label: "km" },
+    { icon: Gauge, value: pace, label: "min/km" },
+    { icon: MapPin, value: gpsPointCount, label: "GPS points" },
+  ]
+
   return (
     <div className="fixed inset-0 bg-background flex flex-col z-[60]">
-      <div className="flex items-center justify-between p-4 pt-safe">
-        <Link
-          href={runLogHref}
-          className="w-10 h-10 flex items-center justify-center rounded-full bg-card text-muted-foreground active:scale-[0.98] transition-transform"
-        >
-          <X className="size-[24px]" />
-        </Link>
-        <div className="flex items-center gap-2">
-          {gpsAccuracy !== null && (
-            <span className="rounded-full bg-card border border-border px-3 py-1 text-[11px] font-medium text-muted-foreground">
-              GPS ±{Math.round(gpsAccuracy)}m
-            </span>
-          )}
+      <div className="flex items-center justify-between gap-3 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <Button asChild variant="ghost" size="icon-lg">
+          <Link href={runLogHref} aria-label="Close tracker">
+            <X className="size-6" />
+          </Link>
+        </Button>
+        <div className="flex items-center gap-2 pr-2">
+          {gpsAccuracy !== null && <StatusTag tone="neutral" icon={Satellite}>GPS ±{Math.round(gpsAccuracy)}m</StatusTag>}
           {state === "tracking" && (
-            <span className="flex items-center gap-1.5 rounded-full bg-destructive/10 border border-destructive/30 dark:border-destructive/20 px-3 py-1">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-75" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-destructive" />
+            <span className="flex h-6 items-center gap-1.5 rounded-sm bg-destructive/10 px-2 text-[12px] font-medium text-destructive">
+              <span aria-hidden="true" className="relative flex size-2.5">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-destructive opacity-75 motion-reduce:animate-none" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-destructive" />
               </span>
-              <span className="text-[11px] font-medium text-destructive">REC</span>
+              REC
             </span>
           )}
+          {state === "paused" && <StatusTag tone="warning" icon={Pause}>Paused</StatusTag>}
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col items-center justify-center px-6">
-        {state === "idle" && (
-          <div className="flex flex-col items-center gap-8 w-full max-w-sm">
-            <div className="w-32 h-32 rounded-full bg-card border border-border/60 flex items-center justify-center relative">
-              <Satellite className="size-[48px] text-primary" />
-            </div>
-            <div className="text-center flex flex-col gap-2">
-              <h2 className="text-[24px] font-medium text-foreground">Ready to run</h2>
-              <p className="text-[14px] text-muted-foreground">Your GPS route is captured while this screen stays open.</p>
-            </div>
-            <button
-              onClick={startTracking}
-              className="mt-4 w-full py-4 rounded-xl bg-primary text-primary-foreground text-[16px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-            >
-              <Play className="size-[24px]" />
-              Start run
-            </button>
+      {state === "idle" ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-8 px-6 text-center">
+          <span aria-hidden="true" className="flex size-28 items-center justify-center rounded-[36px] bg-secondary text-secondary-foreground">
+            <Satellite className="size-12" />
+          </span>
+          <div className="max-w-sm">
+            <h2 className="text-[28px] leading-tight font-semibold">Ready to run</h2>
+            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">Your GPS route is captured while this screen stays open.</p>
           </div>
-        )}
-
-        {state !== "idle" && (
-          <div className="w-full max-w-md space-y-10 flex flex-col items-center">
-            <div className="text-center">
-              <p className="text-[72px] font-mono font-medium text-foreground tracking-tighter tabular-nums leading-none">
-                {formatTime(elapsed)}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4 w-full">
-              <div className="rounded-2xl bg-card border border-border/60 p-4 flex flex-col items-center justify-center">
-                <Ruler className="size-[24px] text-primary mb-2" />
-                <p className="text-[28px] font-mono font-medium text-foreground leading-none">
-                  {gpsDistance.toFixed(2)}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-1 font-medium">
-                  km
-                </p>
+        </div>
+      ) : (
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-10 px-5">
+          <p className="text-[clamp(56px,20vw,88px)] leading-none font-bold tracking-[-0.04em] tabular-nums">{formatTime(elapsed)}</p>
+          <div className="grid w-full grid-cols-3 gap-2">
+            {stats.map(({ icon: Icon, value, label }) => (
+              <div key={label} className="flex flex-col items-center rounded-2xl bg-card px-1 py-4 text-center">
+                <Icon aria-hidden="true" className="mb-2 size-5 text-primary" />
+                <p className="text-2xl leading-tight font-semibold tabular-nums">{value}</p>
+                <p className="mt-0.5 text-[13px] text-muted-foreground">{label}</p>
               </div>
-              <div className="rounded-2xl bg-card border border-border/60 p-4 flex flex-col items-center justify-center">
-                <Gauge className="size-[24px] text-primary mb-2" />
-                <p className="text-[28px] font-mono font-medium text-foreground leading-none">
-                  {pace}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-1 font-medium">
-                  /km
-                </p>
-              </div>
-              <div className="rounded-2xl bg-card border border-border/60 p-4 flex flex-col items-center justify-center">
-                <MapPin className="size-[24px] text-success mb-2" />
-                <p className="text-[28px] font-mono font-medium text-foreground leading-none">
-                  {gpsPointCount}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-1 font-medium">
-                  PTS
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {state !== "idle" && (
-        <div className="p-6 pb-[max(3rem,calc(1.5rem+env(safe-area-inset-bottom)))] w-full max-w-md mx-auto">
-          <div className="flex gap-4">
-            {state === "tracking" ? (
-              <>
-                <button
-                  onClick={pauseTracking}
-                  className="flex-1 py-4 rounded-xl bg-accent text-foreground text-[15px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                >
-                  <Pause className="size-[24px]" />
-                  Pause
-                </button>
-                <button
-                  onClick={finishTracking}
-                  className="flex-[2] py-4 rounded-xl bg-destructive text-white dark:text-background text-[15px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                >
-                  <Square className="size-[24px]" />
-                  Finish
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={resumeTracking}
-                  className="flex-1 py-4 rounded-xl bg-primary text-primary-foreground text-[15px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                >
-                  <Play className="size-[24px]" />
-                  Resume
-                </button>
-                <button
-                  onClick={finishTracking}
-                  className="flex-[2] py-4 rounded-xl bg-destructive text-white dark:text-background text-[15px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                >
-                  <Square className="size-[24px]" />
-                  Finish
-                </button>
-              </>
-            )}
+            ))}
           </div>
         </div>
       )}
+
+      <div className="mx-auto flex w-full max-w-md gap-3 px-5 pt-4 pb-[max(2.5rem,calc(1.5rem+env(safe-area-inset-bottom)))]">
+        {state === "idle" ? (
+          <Button onClick={startTracking} className={cn(control, "flex-1")}>
+            <Play />
+            Start run
+          </Button>
+        ) : (
+          <>
+            {state === "tracking" ? (
+              <Button variant="secondary" onClick={pauseTracking} className={cn(control, "flex-1")}>
+                <Pause />
+                Pause
+              </Button>
+            ) : (
+              <Button onClick={resumeTracking} className={cn(control, "flex-1")}>
+                <Play />
+                Resume
+              </Button>
+            )}
+            <Button variant="destructive" onClick={finishTracking} className={cn(control, "flex-1")}>
+              <Square />
+              Finish
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   )
 }

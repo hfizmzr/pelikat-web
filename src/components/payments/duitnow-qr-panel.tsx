@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { QrCode, ShieldCheck } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 // ── DuitNow QR panel ────────────────────────────────────────────
 // Renders the raw DuitNow QR payload IN-APP as a scannable SVG
@@ -42,58 +43,51 @@ export default function DuitNowQrPanel({ payload, amount, eventName, fallbackUrl
   }, [payload])
 
   return (
-    <section className="bg-card rounded-2xl border border-border/60 p-5 flex flex-col items-center text-center gap-4">
+    <section className="flex flex-col items-center gap-5 rounded-3xl bg-card p-5 text-center">
       <div
         role="img"
         aria-label="DuitNow QR code — scan with your banking app"
         data-testid="duitnow-qr"
         data-qr-payload={payload}
-        className="w-[240px] h-[240px] bg-white rounded-xl p-3 flex items-center justify-center"
+        className="flex size-60 items-center justify-center rounded-2xl bg-white p-3"
       >
         {svg ? (
           <div
-            className="w-full h-full [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+            className="size-full [&>svg]:block [&>svg]:size-full"
             dangerouslySetInnerHTML={{ __html: svg }}
           />
         ) : failed ? (
           fallbackUrl ? (
-            <a
-              href={fallbackUrl}
-              className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium"
-            >
-              Open secure checkout
-            </a>
+            <Button asChild>
+              <a href={fallbackUrl}>Open secure checkout</a>
+            </Button>
           ) : (
-            <QrCode className="size-[40px] text-muted-foreground" aria-hidden="true" />
+            <QrCode className="size-10 text-zinc-500" aria-hidden="true" />
           )
         ) : (
-          <div className="w-full h-full rounded bg-muted/40 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
+          <div className="size-full animate-pulse rounded-lg bg-zinc-200 motion-reduce:animate-none" aria-hidden="true" />
         )}
       </div>
 
-      <div className="flex flex-col">
-        <p className="text-[24px] font-medium text-primary leading-none">RM {amount}</p>
-        <p className="text-[13px] text-muted-foreground mt-1.5 max-w-full truncate">{eventName}</p>
+      <div className="max-w-full">
+        <p className="text-[32px] leading-none font-bold tracking-tight tabular-nums">RM {amount}</p>
+        <p className="mt-2 text-[15px] wrap-break-word text-muted-foreground">{eventName}</p>
       </div>
 
-      <div className="flex flex-col">
-        <h3 className="text-[14px] font-medium text-foreground">Scan with your banking app</h3>
-        <p className="text-[12px] text-muted-foreground mt-1">
+      <div>
+        <h3 className="text-lg leading-snug font-semibold">Scan with your banking app</h3>
+        <p className="mt-1 text-[15px] text-pretty text-muted-foreground">
           Open Touch &apos;n Go eWallet, MAE, Boost or any DuitNow-enabled app and scan this code. Payment is
           confirmed here automatically.
         </p>
       </div>
 
-      <button
-        type="button"
-        onClick={onPaid}
-        className="w-full inline-flex items-center justify-center min-h-[44px] py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium active:scale-[0.98] transition-transform"
-      >
+      <Button type="button" size="lg" onClick={onPaid} className="w-full">
         I&apos;ve paid — check status
-      </button>
+      </Button>
 
-      <p className="text-[11px] text-muted-foreground inline-flex items-center gap-1.5">
-        <ShieldCheck className="size-[14px]" aria-hidden="true" />
+      <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+        <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
         Payment confirmed automatically via HitPay · DuitNow
       </p>
     </section>

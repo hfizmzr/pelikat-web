@@ -125,13 +125,13 @@ export function RunShareCard({
           View share card
         </Button>
       </DialogTrigger>
-      <DialogContent className="dark bg-zinc-900 text-white max-w-sm">
+      <DialogContent className="dark bg-zinc-900 text-white sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-white">Run share card</DialogTitle>
         </DialogHeader>
         {/* Dark surface behind the transparent PNG so the card reads like it
             will when shared over photos/feeds. */}
-        <div className="rounded-lg bg-zinc-800 p-2">
+        <div className="rounded-2xl bg-zinc-800 p-2">
           {dataUrl && (
             <img src={dataUrl} alt="Run share card preview" className="w-full h-auto" />
           )}

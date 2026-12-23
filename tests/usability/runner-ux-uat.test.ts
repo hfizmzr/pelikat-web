@@ -36,8 +36,7 @@ describe('UAT #27 — Saved IC number can be corrected by typing', () => {
 
   it('keeps saved/warning feedback mounted outside the edit form branch', () => {
     const page = read('src', 'app', 'runner', 'profile', 'page.tsx')
-    const closeBranchIdx = page.indexOf('            )}\n\n            {icSaved && (')
-    expect(closeBranchIdx).toBeGreaterThan(-1)
+    expect(page).toMatch(/\)\}\s+\{icSaved && \(/)
   })
 })
 

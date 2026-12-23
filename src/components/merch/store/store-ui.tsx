@@ -1,4 +1,4 @@
-import { Shirt, type LucideIcon } from "lucide-react"
+import { Shirt } from "lucide-react"
 import { StatusTag } from '@/components/ui/status-tag'
 import {
   MERCH_ORDER_STATUS_META,
@@ -36,40 +36,6 @@ export function ProductThumb({
         <Shirt aria-hidden="true" className="size-7" strokeWidth={1.75} />
       )}
     </span>
-  )
-}
-
-const NOTICE_TONES = {
-  info: 'bg-secondary text-secondary-foreground',
-  warn: 'bg-attention text-attention-foreground',
-  error: 'bg-destructive/10 text-destructive',
-  success: 'bg-success/12 text-success',
-}
-
-export function Notice({
-  tone,
-  icon: Icon,
-  children,
-}: {
-  tone: keyof typeof NOTICE_TONES
-  icon: LucideIcon
-  children: React.ReactNode
-}) {
-  return (
-    <div className={cn('flex items-start gap-3 rounded-2xl p-4 text-sm', NOTICE_TONES[tone])}>
-      <Icon aria-hidden="true" className="mt-px size-[18px] shrink-0" />
-      <div className="min-w-0 flex-1 wrap-break-word">{children}</div>
-    </div>
-  )
-}
-
-/** A label and its value on one line. Put them in a <dl>. */
-export function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right wrap-anywhere">{children}</dd>
-    </div>
   )
 }
 

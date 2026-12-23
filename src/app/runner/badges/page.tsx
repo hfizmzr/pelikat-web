@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
-import { ArrowLeft, Trophy } from 'lucide-react'
+import { Trophy } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { BADGE_DEFINITIONS } from '@/lib/badges-registry'
-import Link from 'next/link'
+import { EmptyState } from '@/components/app/empty-state'
+import { PageHeader } from '@/components/app/page-header'
 import { BadgeCertificateButton } from '@/components/gamification/certificate-download'
 
 // Registry lives in lib/badges-registry.ts, mirrored from pelikat-api// BADGE_RULES; unknown keys fall back to the raw badge_key rendering.
@@ -29,57 +30,43 @@ export default async function RunnerBadgesPage() {
     .order('awarded_at', { ascending: false })
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-        <div className="flex items-center h-14 px-4 pt-safe">
-          <Link href="/runner" className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2">
-            <ArrowLeft className="size-[24px]" />
-          </Link>
-          <div className="flex-1 flex flex-col items-center mr-8 truncate">
-            <h1 className="text-[16px] font-medium text-foreground leading-tight">
-              Badges
-            </h1>
-          </div>
-        </div>
-      </header>
+    <div className="flex w-full flex-col pb-6">
+      <PageHeader
+        title="Badges"
+        description={
+          badges && badges.length > 0
+            ? `${badges.length} ${badges.length === 1 ? 'badge' : 'badges'} earned · each comes with a certificate`
+            : undefined
+        }
+        className="px-5 pt-5"
+      />
 
-      <div className="flex flex-col px-5 py-6 gap-4 max-w-sm w-full mx-auto">
-        {badges && badges.length > 0 && (
-          <p className="text-[14px] text-muted-foreground">
-            {badges.length} {badges.length === 1 ? 'badge' : 'badges'} earned · each comes with a certificate
-          </p>
-        )}
+      <div className="px-5 pt-4">
+        {badges && badges.length > 0 ? (
+          <ul className="flex flex-col gap-3">
+            {badges.map((badge) => {
+              const reg = BADGE_DEFINITIONS[badge.badge_key]
+              const def = reg
+                ? { name: reg.name, description: reg.description, icon: reg.lucideIcon }
+                : { name: badge.badge_key.replace('_', ' '), description: 'Achievement badge', icon: Trophy }
 
-        <div className="grid grid-cols-2 gap-3">
-          {badges?.map((badge) => {
-            const reg = BADGE_DEFINITIONS[badge.badge_key]
-            const def = reg
-              ? { name: reg.name, description: reg.description, icon: reg.lucideIcon }
-              : {
-              name: badge.badge_key.replace('_', ' '),
-              description: 'Achievement badge',
-              icon: Trophy,
-            }
-
-            return (
-              <div key={badge.id} className="flex flex-col p-4 bg-card rounded-xl border border-border/60">
-                <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-muted text-foreground ring-1 ring-inset ring-border">
-                  <def.icon className="size-5" strokeWidth={1.75} />
-                </div>
-
-                <h3 className="text-[15px] font-medium text-foreground mb-1 leading-tight">{def.name}</h3>
-                <p className="text-[12px] text-muted-foreground line-clamp-2 mb-3">{def.description}</p>
-                
-                <div className="mt-auto flex flex-col gap-1.5">
-                  {badge.events?.name && (
-                    <span className="truncate text-[12px] text-foreground">
-                      {badge.events.name}
+              return (
+                <li key={badge.id} className="flex flex-col gap-4 rounded-3xl bg-card p-5">
+                  <div className="flex items-start gap-4">
+                    <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
+                      <def.icon className="size-6" />
                     </span>
-                  )}
-                  <span className="mb-1.5 text-[12px] text-muted-foreground">
-                    {new Date(badge.awarded_at).toLocaleDateString('en-MY', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </span>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-lg leading-snug font-semibold wrap-break-word first-letter:uppercase">{def.name}</h2>
+                      <p className="mt-0.5 text-sm text-pretty text-muted-foreground">{def.description}</p>
+                      <p className="mt-2 flex flex-wrap gap-x-1.5 text-[13px] text-muted-foreground">
+                        {badge.events?.name && <span className="min-w-0 wrap-break-word text-foreground">{badge.events.name}</span>}
+                        <span>
+                          {new Date(badge.awarded_at).toLocaleDateString('en-MY', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
                   <BadgeCertificateButton
                     badge={{
                       runnerId: badge.runner_id,
@@ -88,19 +75,12 @@ export default async function RunnerBadgesPage() {
                       badgeName: def.name,
                     }}
                   />
-                </div>
-              </div>
-            )
-          })}
-        </div>
-
-        {(!badges || badges.length === 0) && (
-          <div className="flex flex-col items-center justify-center py-16 px-4 text-center rounded-2xl bg-card border border-border/40 mt-4">
-            <p className="text-[16px] font-medium text-foreground mb-2">No badges yet</p>
-            <p className="text-[13px] text-muted-foreground">
-              Finish events and log runs to earn badges
-            </p>
-          </div>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <EmptyState icon={Trophy} title="No badges yet">Finish events and log runs to earn badges</EmptyState>
         )}
       </div>
     </div>

@@ -3,6 +3,7 @@
 import { BellOff, BellRing, LoaderCircle, Share, Smartphone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 import {
   disablePush,
@@ -71,22 +72,26 @@ export function PushSettingsCard() {
     else toast.success('Test sent — it should arrive in a few seconds')
   }
 
+  const on = state.kind === 'ready' && state.subscribed
   return (
-    <section className="p-4 rounded-2xl bg-card border border-border/60 flex flex-col gap-3">
-      <div className="flex items-start gap-3">
-        <span className="p-2 rounded-xl bg-primary/10 text-primary shrink-0">
-          {state.kind === 'ready' && state.subscribed ? <BellRing className="size-[20px]" /> : <Smartphone className="size-[20px]" />}
+    <section className="flex flex-col gap-4 rounded-3xl bg-card p-5">
+      <div className="flex items-start gap-3.5">
+        <span
+          aria-hidden="true"
+          className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-secondary text-secondary-foreground"
+        >
+          {on ? <BellRing className="size-5" /> : <Smartphone className="size-5" />}
         </span>
-        <div className="flex-1 min-w-0">
-          <h2 className="text-[14px] font-medium text-foreground">Push notifications</h2>
-          <p className="text-[12px] text-muted-foreground mt-0.5">{describe(state)}</p>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">Push notifications</h2>
+          <p className="mt-0.5 text-sm text-pretty text-muted-foreground">{describe(state)}</p>
         </div>
       </div>
 
       {state.kind === 'ios-needs-install' && (
-        <ol className="text-[12px] text-muted-foreground space-y-1.5 pl-1">
+        <ol className="flex flex-col gap-2 text-sm text-muted-foreground">
           <li className="flex items-center gap-1.5">
-            1. Tap <Share className="size-[14px] text-foreground" aria-label="Share" /> in Safari
+            1. Tap <Share className="size-4 text-foreground" aria-label="Share" /> in Safari
           </li>
           <li>2. Choose &ldquo;Add to Home Screen&rdquo;</li>
           <li>3. Open Pelikat from your home screen and come back here</li>
@@ -95,30 +100,14 @@ export function PushSettingsCard() {
 
       {state.kind === 'ready' && (
         <div className="flex gap-2">
-          <button
-            onClick={toggle}
-            disabled={busy}
-            className={`flex-1 py-2.5 rounded-xl text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50 ${
-              state.subscribed ? 'bg-muted text-foreground' : 'bg-primary text-primary-foreground'
-            }`}
-          >
-            {busy ? (
-              <LoaderCircle className="size-[16px] animate-spin" />
-            ) : state.subscribed ? (
-              <BellOff className="size-[16px]" />
-            ) : (
-              <BellRing className="size-[16px]" />
-            )}
-            {state.subscribed ? 'Turn off' : 'Turn on'}
-          </button>
-          {state.subscribed && (
-            <button
-              onClick={sendTest}
-              disabled={busy}
-              className="px-4 py-2.5 rounded-xl border border-border text-[13px] font-medium text-foreground active:scale-[0.98] transition-transform disabled:opacity-50"
-            >
+          <Button variant={on ? 'secondary' : 'default'} onClick={toggle} disabled={busy} className="flex-1">
+            {busy ? <LoaderCircle className="animate-spin" /> : on ? <BellOff /> : <BellRing />}
+            {on ? 'Turn off' : 'Turn on'}
+          </Button>
+          {on && (
+            <Button variant="outline" onClick={sendTest} disabled={busy}>
               Send test
-            </button>
+            </Button>
           )}
         </div>
       )}

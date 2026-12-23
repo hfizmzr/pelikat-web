@@ -12,7 +12,7 @@ import {
   resumeMerchCheckout,
 } from '@/components/merch/store-actions'
 import { ReservationCountdown, useReservationTimer } from './reservation-countdown'
-import { Notice } from './store-ui'
+import { Notice } from '@/components/app/notice'
 
 /**
  * Pay or cancel something still awaiting payment: a 098 checkout (one payment

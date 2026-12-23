@@ -1,5 +1,6 @@
 'use client'
 import { Download } from "lucide-react"
+import { Button } from "@/components/ui/button"
 
 export function ExportCSV({
   eventId,
@@ -27,12 +28,8 @@ export function ExportCSV({
   }
 
   return (
-    <button
-      onClick={handleExport}
-      className="py-2.5 px-3 rounded-xl bg-accent border border-border text-accent-foreground text-[13px] font-medium flex items-center gap-1.5 active:scale-[0.98] transition-transform shrink-0"
-    >
-      <Download className="size-[18px]" />
-      <span className="hidden sm:inline">Export</span>
-    </button>
+    <Button variant="ghost" size="icon" onClick={handleExport} aria-label="Export CSV" title="Export CSV">
+      <Download className="size-5" />
+    </Button>
   )
 }

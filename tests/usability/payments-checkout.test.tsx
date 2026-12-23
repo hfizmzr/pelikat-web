@@ -368,7 +368,8 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     ]
     for (const file of files) {
       const content = readFileSync(file, 'utf-8')
-      const hasTarget = /min-h-\[44px\]|min-h-11|h-11|h-\[44px\]|py-3\.5/.test(content)
+      // Button's lg size is 48px high (src/components/ui/button.tsx).
+      const hasTarget = /min-h-\[44px\]|min-h-11|h-11|h-\[44px\]|py-3\.5|<Button[^>]*size="lg"/.test(content)
       expect(hasTarget, `${file} should declare ≥44px touch targets`).toBe(true)
     }
   })
