@@ -8,9 +8,11 @@ import { fetchDjangoApi } from '@/lib/django'
 import { BibActionButtons } from '@/components/events/bib-action-buttons'
 import { TopBar } from '@/components/app/top-bar'
 import { RaceBib } from '@/components/runner/race-bib'
+import { SaveBibOffline } from '@/components/runner/save-bib-offline'
 import { RaceDayScheduleCard } from '@/components/runner/race-day-schedule-card'
 import { Button } from '@/components/ui/button'
 import { EventThemeScope } from '@/components/theme/event-theme-scope'
+import { BIB_QR_MARK } from '@/lib/bib-cache'
 import { formatDay } from '@/lib/event-dates'
 import { getSurfaceTheme } from '@/lib/theme/surface'
 import { resolveLabels } from '@/lib/theme/labels'
@@ -134,6 +136,8 @@ export default async function RunnerBibPage({
     // unwrapped, zero DOM change).
     <EventThemeScope event={event}>
       <div className="flex w-full flex-col">
+        {/* Without its QR code the page is no use offline: keep the last good copy. */}
+        {qrSvg && <SaveBibOffline path={`/runner/events/${id}/bib`} />}
         <TopBar href={`/runner/events/${id}`} title={labels.bib_label} backLabel="Back to race details" />
 
         <div className="flex w-full flex-col gap-4 px-5 pt-1 pb-6">
@@ -158,7 +162,7 @@ export default async function RunnerBibPage({
             <p className="text-[15px]">{registration.race_categories?.name}</p>
             <div className="mt-4 border-t border-dashed border-[oklch(0.2_0.01_240/0.25)] pt-4">
               {qrSvg ? (
-                <div className="mx-auto w-fit max-w-full rounded-xl bg-white p-2">
+                <div {...{ [BIB_QR_MARK]: '' }} className="mx-auto w-fit max-w-full rounded-xl bg-white p-2">
                   <div dangerouslySetInnerHTML={{ __html: qrSvg }} />
                 </div>
               ) : (
