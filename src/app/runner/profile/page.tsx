@@ -87,6 +87,7 @@ export default function RunnerProfilePage() {
   const [icSaved, setIcSaved] = useState(false);
   const [icNeedsReview, setIcNeedsReview] = useState(false);
   const [icWarnings, setIcWarnings] = useState<string[]>([]);
+  const [editingIc, setEditingIc] = useState(false);
 
   const [deleteStep, setDeleteStep] = useState<'idle' | 'confirm' | 'deleting'>('idle')
   const [deleteConfirm, setDeleteConfirm] = useState('')
@@ -253,11 +254,12 @@ export default function RunnerProfilePage() {
           ? { dob: lastSavedProfile?.dob || undefined, gender: lastSavedProfile?.gender || undefined }
           : undefined
       );
-      setProfile({ ...profile, ic_encrypted: "stored" });
+      setProfile((prev) => ({ ...prev, ic_encrypted: "stored" }));
       setIcInput("");
       setIcSaved(true);
       setIcNeedsReview(needs_review);
       setIcWarnings(warnings);
+      setEditingIc(false);
     } catch (err) {
       setIcError(err instanceof Error ? err.message : "Failed to save IC number");
     } finally {
@@ -478,11 +480,29 @@ export default function RunnerProfilePage() {
           </div>
 
           <div className="p-5 flex flex-col gap-4">
-            {profile?.ic_encrypted ? (
+            {profile?.ic_encrypted && (
               <div className="flex items-center gap-2 rounded-xl bg-success/10 border border-success/20 px-4 py-3 text-[13px] text-success font-medium">
                 <ShieldCheck className="size-[18px]" />
                 IC/passport number securely stored
               </div>
+            )}
+
+            {profile?.ic_encrypted && !editingIc ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingIc(true)
+                  setIcInput("")
+                  setIcError(null)
+                  setIcSaved(false)
+                  setIcNeedsReview(false)
+                  setIcWarnings([])
+                }}
+                className="w-full py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+              >
+                <Keyboard className="size-[16px]" />
+                Change IC / passport number
+              </button>
             ) : (
               <>
                 {icBlockReason ? (
@@ -490,7 +510,9 @@ export default function RunnerProfilePage() {
                 ) : null}
 
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ic_number" className="text-[12px] font-medium text-muted-foreground ml-1">IC / passport number</label>
+                  <label htmlFor="ic_number" className="text-[12px] font-medium text-muted-foreground ml-1">
+                    {profile?.ic_encrypted ? "New IC / passport number" : "IC / passport number"}
+                  </label>
                   <input
                     id="ic_number"
                     type="text"
@@ -505,55 +527,71 @@ export default function RunnerProfilePage() {
                   />
                 </div>
 
-                <button
-                  onClick={handleSaveIc}
-                  disabled={icSaving || !icInput.trim() || !!icBlockReason}
-                  className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-                >
-                  {icSaving ? (
-                    <>
-                      <LoaderCircle className="size-[18px] animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="size-[18px]" />
-                      Save encrypted
-                    </>
-                  )}
-                </button>
-
-                {icSaved && (
-                  <>
-                    <div className="flex items-center gap-2 rounded-xl bg-success/10 border border-success/20 px-4 py-3 text-[13px] text-success font-medium">
-                      <CircleCheck className="size-[18px]" />
-                      IC number saved securely
-                    </div>
-                    {icNeedsReview && (
-                      <div className="flex items-center gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning font-medium">
-                        <TriangleAlert className="size-[18px] shrink-0" />
-                        IC number needs review
-                      </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleSaveIc}
+                    disabled={icSaving || !icInput.trim() || !!icBlockReason}
+                    className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
+                  >
+                    {icSaving ? (
+                      <>
+                        <LoaderCircle className="size-[18px] animate-spin" />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="size-[18px]" />
+                        Save encrypted
+                      </>
                     )}
-                    {icWarnings.map((w) => (
-                      <div
-                        key={w}
-                        className="flex items-start gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning"
-                      >
-                        <TriangleAlert className="size-[18px] shrink-0" />
-                        <span>{w}</span>
-                      </div>
-                    ))}
-                  </>
-                )}
+                  </button>
+                  {profile?.ic_encrypted && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingIc(false)
+                        setIcInput("")
+                        setIcError(null)
+                      }}
+                      disabled={icSaving}
+                      className="px-5 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium active:scale-[0.98] transition-transform disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
 
-                {icError && (
-                  <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-                    <CircleAlert className="size-[16px]" />
-                    {icError}
+            {icSaved && (
+              <>
+                <div className="flex items-center gap-2 rounded-xl bg-success/10 border border-success/20 px-4 py-3 text-[13px] text-success font-medium">
+                  <CircleCheck className="size-[18px]" />
+                  IC number saved securely
+                </div>
+                {icNeedsReview && (
+                  <div className="flex items-center gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning font-medium">
+                    <TriangleAlert className="size-[18px] shrink-0" />
+                    IC number needs review
                   </div>
                 )}
+                {icWarnings.map((w) => (
+                  <div
+                    key={w}
+                    className="flex items-start gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning"
+                  >
+                    <TriangleAlert className="size-[18px] shrink-0" />
+                    <span>{w}</span>
+                  </div>
+                ))}
               </>
+            )}
+
+            {icError && (
+              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
+                <CircleAlert className="size-[16px]" />
+                {icError}
+              </div>
             )}
           </div>
         </section>

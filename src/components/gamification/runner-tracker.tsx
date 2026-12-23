@@ -149,7 +149,7 @@ export default function RunnerTracker() {
       : "--"
 
   return (
-    <div className="fixed inset-0 bg-background flex flex-col z-50">
+    <div className="fixed inset-0 bg-background flex flex-col z-[60]">
       <div className="flex items-center justify-between p-4 pt-safe">
         <Link
           href={runLogHref}
@@ -237,7 +237,7 @@ export default function RunnerTracker() {
       </div>
 
       {state !== "idle" && (
-        <div className="p-6 pb-12 w-full max-w-md mx-auto">
+        <div className="p-6 pb-[max(3rem,calc(1.5rem+env(safe-area-inset-bottom)))] w-full max-w-md mx-auto">
           <div className="flex gap-4">
             {state === "tracking" ? (
               <>

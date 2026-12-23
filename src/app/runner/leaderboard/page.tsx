@@ -10,7 +10,7 @@ import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
   title: 'Leaderboard - Pelikat',
-  description: 'Virtual run rankings across all events',
+  description: 'Race and virtual run rankings across all events',
 }
 
 interface SearchParams {
@@ -40,7 +40,7 @@ export default async function RunnerLeaderboardPage({
   const [{ data: events }, { data: categories }] = await Promise.all([
     supabase
       .from('events')
-      .select('id, name, results_published, status')
+      .select('id, name, results_published, status, event_type')
       .order('event_date', { ascending: false }),
     event_id && event_id !== 'all'
       ? supabase
@@ -99,6 +99,17 @@ export default async function RunnerLeaderboardPage({
   }
 
 
+  const selectedEvent =
+    event_id && event_id !== 'all'
+      ? (events ?? []).find((e) => e.id === event_id)
+      : null
+  const rankingsSubtitle =
+    selectedEvent?.event_type === 'virtual'
+      ? 'Virtual run rankings by total distance'
+      : selectedEvent?.event_type === 'physical'
+        ? 'Race rankings by recorded distance'
+        : 'Rankings across physical and virtual events'
+
   const content = (
     <div className="flex flex-col w-full min-h-full bg-background">
       {/* Sticky Header */}
@@ -118,8 +129,10 @@ export default async function RunnerLeaderboardPage({
       <div className="flex flex-col px-5 py-6 gap-6 max-w-sm w-full mx-auto pb-24">
         
         <div>
-          <h2 className="text-[20px] font-medium text-foreground">Global rankings</h2>
-          <p className="text-[13px] text-muted-foreground mt-0.5">Virtual run rankings by total distance</p>
+          <h2 className="text-[20px] font-medium text-foreground">
+            {selectedEvent ? selectedEvent.name : 'Global rankings'}
+          </h2>
+          <p className="text-[13px] text-muted-foreground mt-0.5">{rankingsSubtitle}</p>
         </div>
 
         <div>
