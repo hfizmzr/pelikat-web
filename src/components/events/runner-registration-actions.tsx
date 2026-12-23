@@ -3,7 +3,24 @@
 import { CircleAlert, LoaderCircle, User } from "lucide-react"
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { MERCH_SIZE_PRESETS } from '@/lib/merch'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 interface RaceCategory {
   id: string
@@ -17,6 +34,8 @@ interface RaceCategory {
 
 interface RunnerRegistrationActionsProps {
   eventId: string
+  eventName?: string
+  isVirtual?: boolean
   categories: RaceCategory[]
   hasRunnerProfile: boolean
   runner: {
@@ -32,8 +51,16 @@ interface RunnerRegistrationActionsProps {
   }
 }
 
+function formatCategoryPrice(price: number | null) {
+  if (price != null && Number(price) === 0) return 'Free (RM 0)'
+  if (price == null) return 'Price TBA'
+  return `RM ${price}`
+}
+
 export function RunnerRegistrationActions({
   eventId,
+  eventName,
+  isVirtual = false,
   categories,
   hasRunnerProfile,
   runner,
@@ -43,16 +70,41 @@ export function RunnerRegistrationActions({
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [selectedCategoryId, setSelectedCategoryId] = useState(categories[0]?.id ?? '')
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [shirtSize, setShirtSize] = useState(runner.tShirtSize ?? '')
 
-  const handleRegister = () => {
+  const selectedCategory = categories.find((c) => c.id === selectedCategoryId) ?? null
+  const isFreeCategory = selectedCategory?.price != null && Number(selectedCategory.price) === 0
+
+  const handleOpenReview = () => {
     setError(null)
 
     if (!hasRunnerProfile) {
       setError('Complete your runner profile before registering.')
       return
     }
-    if (!selectedCategoryId) {
+    if (!selectedCategoryId || !selectedCategory) {
       setError('Choose a race category before registering.')
+      return
+    }
+
+    setShirtSize((prev) => prev || runner.tShirtSize || '')
+    setReviewOpen(true)
+  }
+
+  const handleConfirmRegister = () => {
+    setError(null)
+
+    if (!hasRunnerProfile) {
+      setError('Complete your runner profile before registering.')
+      return
+    }
+    if (!selectedCategoryId || !selectedCategory) {
+      setError('Choose a race category before registering.')
+      return
+    }
+    if (!isVirtual && !shirtSize) {
+      setError('Choose a t-shirt size before confirming.')
       return
     }
 
@@ -72,9 +124,24 @@ export function RunnerRegistrationActions({
         return
       }
 
+      if (shirtSize && shirtSize !== (runner.tShirtSize ?? '')) {
+        const { data: { user } } = await supabase.auth.getUser()
+        const { error: profileError } = user
+          ? await supabase
+              .from('runner_profiles')
+              .update({ t_shirt_size: shirtSize })
+              .eq('user_id', user.id)
+          : { error: new Error('Not signed in') }
+        if (profileError) {
+          toast.warning('Registration confirmed, but your saved t-shirt size could not be updated.')
+        }
+      }
+
+      setReviewOpen(false)
       // Confirmation email + push (UC11 step 8, FR-29) are sent by the
-      // registrations_notify_confirmed trigger once payment lands and the
-      // BIB is assigned (migration 084) — nothing to send from here.
+      // registrations_notify_confirmed trigger once confirmed with a BIB
+      // (immediately for RM 0 categories via migration 107, or after payment
+      // for paid categories via migration 084) — nothing to send from here.
       router.refresh()
     })
   }
@@ -101,7 +168,7 @@ export function RunnerRegistrationActions({
                     {category.name}
                   </span>
                   <span className={`text-[14px] font-medium ${isSelected ? 'text-primary' : 'text-foreground'}`}>
-                    RM {category.price ?? 0}
+                    {formatCategoryPrice(category.price)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -192,7 +259,7 @@ export function RunnerRegistrationActions({
         </div>
       )}
 
-      {error && (
+      {error && !reviewOpen && (
         <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
           <CircleAlert className="size-[16px]" />
           {error}
@@ -200,19 +267,117 @@ export function RunnerRegistrationActions({
       )}
 
       <button
-        onClick={handleRegister}
+        type="button"
+        onClick={handleOpenReview}
         disabled={isPending || categories.length === 0}
         className="w-full py-3.5 mt-2 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
       >
-        {isPending ? (
-          <>
-            <LoaderCircle className="size-[18px] animate-spin" />
-            Processing...
-          </>
-        ) : (
-          'Register now'
-        )}
+        Register now
       </button>
+
+      <Dialog open={reviewOpen} onOpenChange={(open) => !isPending && setReviewOpen(open)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Review registration</DialogTitle>
+            <DialogDescription>
+              {eventName ? `Confirm your details for ${eventName}.` : 'Confirm your category and t-shirt size before registering.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-4 py-1">
+            <div className="rounded-xl border border-border/60 bg-card p-3.5 grid gap-2 text-[13px]">
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Category</span>
+                <span className="text-foreground font-medium text-right">{selectedCategory?.name}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Fee</span>
+                <span className={`font-medium text-right ${isFreeCategory ? 'text-success' : 'text-foreground'}`}>
+                  {formatCategoryPrice(selectedCategory?.price ?? null)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Runner</span>
+                <span className="text-foreground font-medium text-right truncate">{runner.name || 'Not set'}</span>
+              </div>
+              {runner.emergencyContactName && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-muted-foreground">Emergency contact</span>
+                  <span className="text-foreground font-medium text-right truncate">
+                    {runner.emergencyContactName}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {!isVirtual && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="review_t_shirt_size" className="text-[12px] font-medium text-muted-foreground">
+                  T-shirt size
+                </label>
+                <Select
+                  value={shirtSize || undefined}
+                  disabled={isPending}
+                  onValueChange={(value) => {
+                    setShirtSize(value)
+                    if (error) setError(null)
+                  }}
+                >
+                  <SelectTrigger id="review_t_shirt_size" className="w-full min-h-[44px] rounded-xl bg-muted text-[14px]">
+                    <SelectValue placeholder="Select size" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MERCH_SIZE_PRESETS.map((size) => (
+                      <SelectItem key={size} value={size}>{size}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {isFreeCategory && (
+              <p className="text-[12px] text-success">
+                No payment required — your registration{isVirtual ? '' : ' and BIB'} will be confirmed immediately.
+              </p>
+            )}
+
+            {error && (
+              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
+                <CircleAlert className="size-[16px] shrink-0" />
+                {error}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setReviewOpen(false)}
+              disabled={isPending}
+              className="min-h-[44px] px-4 rounded-xl bg-accent text-foreground text-[14px] font-medium disabled:opacity-50"
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmRegister}
+              disabled={isPending}
+              className="min-h-[44px] px-5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
+            >
+              {isPending ? (
+                <>
+                  <LoaderCircle className="size-[16px] animate-spin" />
+                  Processing...
+                </>
+              ) : isFreeCategory ? (
+                'Confirm free registration'
+              ) : (
+                'Confirm registration'
+              )}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

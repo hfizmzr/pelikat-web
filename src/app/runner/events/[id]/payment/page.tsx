@@ -5,8 +5,9 @@ import { ArrowLeft, CircleAlert, CreditCard, LoaderCircle, ReceiptText, Triangle
 import { useState, useTransition, useEffect, useCallback, useRef } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { isConfirmedStatus } from '@/lib/registration-status'
 import Link from 'next/link'
-import { createHitpayCheckout, getPaymentStatus } from '@/components/events/actions'
+import { confirmFreeRegistration, createHitpayCheckout, getPaymentStatus } from '@/components/events/actions'
 import { confirmDummyPayment } from '@/lib/actions/payments'
 import { createCheckout, confirmPayment, getPaymentProvider } from '@/lib/payments/mock'
 import DuitNowQrPanel from '@/components/payments/duitnow-qr-panel'
@@ -259,6 +260,24 @@ export default function PaymentPage() {
     prevPhaseRef.current = phase
   }, [phase])
 
+  const handleConfirmFree = () => {
+    if (!registration) return
+    setError(null)
+    startTransition(async () => {
+      const res = await confirmFreeRegistration(registration.id)
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
+      setBibNumber(res.bibNumber)
+      setRegistration((prev) =>
+        prev ? { ...prev, bib_number: res.bibNumber ?? prev.bib_number, payment_status: res.paymentStatus } : prev
+      )
+      setPhase('confirmed')
+      router.refresh()
+    })
+  }
+
   const handleMockPayment = () => {
     setError(null)
     startTransition(async () => {
@@ -312,7 +331,9 @@ export default function PaymentPage() {
   }
 
   const isHitpay = getPaymentProvider() === 'hitpay'
-  const amount = registration.race_categories?.price ?? 0
+  const rawPrice = registration.race_categories?.price
+  const isFreeCategory = rawPrice != null && Number(rawPrice) === 0
+  const amount = rawPrice ?? 0
 
   return (
     <div className="flex flex-col w-full min-h-full bg-background">
@@ -356,12 +377,74 @@ export default function PaymentPage() {
             </div>
             <div className="border-t border-border/40 pt-3 mt-1 flex justify-between items-center">
               <span className="text-[14px] font-medium text-foreground">Total to pay</span>
-              <span className="text-[16px] font-medium text-primary">RM {amount}</span>
+              <span className="text-[16px] font-medium text-primary">
+                {isFreeCategory ? 'Free (RM 0)' : `RM ${amount}`}
+              </span>
             </div>
           </div>
         </section>
 
-        {isHitpay ? (
+        {isFreeCategory ? (
+          phase === 'confirmed' || isConfirmedStatus(registration.payment_status) ? (
+            <ConfirmedState
+              bibNumber={bibNumber ?? registration.bib_number}
+              eventId={id}
+              eventType={registration.events?.event_type}
+              title="Registration confirmed"
+              subtitle="No payment required. See you at the start line."
+            />
+          ) : registration.payment_status === 'pending' ? (
+            <section className="bg-card rounded-2xl border border-border/60 p-5 flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-[14px] font-medium text-foreground">Free category — no payment required</span>
+                <span className="text-[12px] text-muted-foreground">
+                  Confirm your free registration to receive your BIB and confirmation message.
+                </span>
+              </div>
+
+              {error && (
+                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-[12px] flex items-center gap-2">
+                  <CircleAlert className="size-[16px]" />
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleConfirmFree}
+                disabled={isPending}
+                className="w-full inline-flex items-center justify-center min-h-[44px] py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
+              >
+                {isPending ? (
+                  <>
+                    <LoaderCircle className="size-[18px] animate-spin motion-reduce:animate-none" />
+                    Confirming...
+                  </>
+                ) : (
+                  'Confirm free registration'
+                )}
+              </button>
+            </section>
+          ) : (
+            <section className="bg-card rounded-2xl border border-border/60 p-5 flex flex-col items-center text-center gap-3">
+              <CircleAlert className="size-[32px] text-muted-foreground" aria-hidden="true" />
+              <div>
+                <h3 className="text-[15px] font-medium text-foreground">
+                  Registration {statusLabel(registration.payment_status).toLowerCase()}
+                </h3>
+                <p className="text-[12px] text-muted-foreground mt-1">
+                  This free registration cannot be confirmed from here.
+                </p>
+              </div>
+              <Link
+                href={`/runner/events/${id}`}
+                className="w-full inline-flex items-center justify-center min-h-[44px] py-3 rounded-xl bg-accent text-accent-foreground text-[13px] font-medium"
+              >
+                Back to event
+              </Link>
+            </section>
+          )
+        ) : isHitpay ? (
           <div ref={stateRegionRef} tabIndex={-1} role="status" aria-live="polite" className="flex flex-col rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             {phase === 'idle' && <PayMethodCard amount={amount} onStart={startCheckout} />}
             {phase === 'creating' && <CreatingState />}
