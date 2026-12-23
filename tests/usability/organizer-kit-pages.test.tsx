@@ -2,7 +2,7 @@
 // header and shirt counts; guest names in the runners list (UC05).
 
 import type { ReactElement } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ tables: {} as Record<string, unknown[]>, error: null as { message: string; code?: string } | null, exportRows: [] as readonly (readonly string[])[] }))
@@ -115,9 +115,62 @@ describe('Runners list', () => {
         },
       ],
     }
-    render((await RunnersPage()) as ReactElement)
+    render((await RunnersPage({})) as ReactElement)
     expect(screen.getByText('Datin Vip')).toBeInTheDocument()
     expect(screen.queryByText('Unknown runner')).not.toBeInTheDocument()
     expect(h.exportRows[0][1]).toBe('Datin Vip')
+  })
+})
+
+describe('Runners list opened from the Overview', () => {
+  it.each([
+    ['pending', 'Pending'],
+    ['no-bib', 'No bib'],
+    ['something-else', 'All'],
+  ])('?filter=%s starts on "%s"', async (filter, tab) => {
+    render((await RunnersPage({ searchParams: Promise.resolve({ filter }) })) as ReactElement)
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent(tab)
+  })
+})
+
+describe('Runners list matches the Overview counts', () => {
+  const reg = (id: string, over: Record<string, unknown> = {}, event: Record<string, unknown> = {}) => ({
+    id, bib_number: 'A1', payment_status: 'paid', checked_in: false, created_at: '2026-12-01T00:00:00Z', runner_id: null, guest_name: id,
+    events: { name: 'Race', event_date: '2099-01-01', event_type: 'physical', ...event }, race_categories: { name: '10K', bib_prefix: null },
+    ...over,
+  })
+  const openWith = async (filter: string | undefined, rows: unknown[]) => {
+    h.tables = { registrations: rows }
+    render((await RunnersPage({ searchParams: Promise.resolve({ filter }) })) as ReactElement)
+  }
+  const names = () => screen.queryAllByRole('listitem').map((li) => li.querySelector('span.truncate')?.textContent)
+
+  it('finds unpaid entries older than the newest 100, and past ones on request', async () => {
+    await openWith('pending', [
+      ...Array.from({ length: 150 }, (_, i) => reg(`paid-${i}`)),
+      reg('old-unpaid', { payment_status: 'pending', bib_number: null }),
+      reg('past-unpaid', { payment_status: 'pending', bib_number: null }, { event_date: '2020-01-01' }),
+    ])
+    expect(names()).toEqual(['old-unpaid'])
+    fireEvent.click(screen.getByRole('button', { name: 'Include past events' }))
+    expect(names()).toEqual(['old-unpaid', 'past-unpaid'])
+  })
+
+  it('lists only entries that should have a bib', async () => {
+    await openWith('no-bib', [
+      reg('missing', { bib_number: null }),
+      reg('unpaid', { bib_number: null, payment_status: 'pending' }),
+      reg('virtual', { bib_number: null }, { event_type: 'virtual' }),
+      reg('has-one'),
+    ])
+    expect(names()).toEqual(['missing'])
+  })
+
+  it('draws 100 rows at most and says so; search reaches the rest', async () => {
+    await openWith(undefined, Array.from({ length: 150 }, (_, i) => reg(`runner-${i}`)))
+    expect(names()).toHaveLength(100)
+    expect(screen.getByText(/Showing the newest 100 of 150/)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'runner-149' } })
+    expect(names()).toEqual(['runner-149'])
   })
 })

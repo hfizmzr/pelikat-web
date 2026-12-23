@@ -39,3 +39,21 @@ export function isUpcomingRace(
 export function isRaceDay(eventDate: string, today: string = malaysiaToday()): boolean {
   return eventDate === today
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Whole days from today (Malaysia) to an event date; negative once it has passed. */
+export function daysUntil(eventDate: string, today: string = malaysiaToday()): number {
+  return Math.round((Date.parse(eventDate.slice(0, 10)) - Date.parse(today)) / DAY_MS)
+}
+
+/** The last `count` calendar dates up to and including today, oldest first. */
+export function lastDays(count: number, today: string = malaysiaToday()): string[] {
+  const end = Date.parse(today)
+  return Array.from({ length: count }, (_, i) => new Date(end - (count - 1 - i) * DAY_MS).toISOString().slice(0, 10))
+}
+
+/** "20 Dec" from a YYYY-MM-DD date, whatever zone the server runs in. */
+export function formatDay(date: string, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }): string {
+  return new Date(date.slice(0, 10)).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' })
+}

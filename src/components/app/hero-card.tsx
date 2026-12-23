@@ -41,7 +41,7 @@ export function HeroCard({
       {...props}
     >
       <TrackLanes />
-      <div className="relative">{children}</div>
+      <div className="relative h-full">{children}</div>
     </section>
   )
 }

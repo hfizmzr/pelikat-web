@@ -2,12 +2,23 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 
 /** The Pelikat mark: a flat "P" tile in the brand teal, next to the wordmark. */
-export function BrandMark({ className, wordmark = true }: { className?: string; wordmark?: boolean }) {
+export function BrandMark({
+  className,
+  wordmark = true,
+  size = 'default',
+}: {
+  className?: string
+  wordmark?: boolean
+  size?: 'default' | 'lg'
+}) {
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <span
         aria-hidden="true"
-        className="flex size-7 items-center justify-center rounded-lg bg-primary text-[14px] font-medium text-primary-foreground"
+        className={cn(
+          'flex items-center justify-center bg-primary font-medium text-primary-foreground',
+          size === 'lg' ? 'size-10 rounded-[14px] text-[20px]' : 'size-7 rounded-lg text-[14px]',
+        )}
       >
         P
       </span>
@@ -25,11 +36,13 @@ export function BrandLink({
   label = 'Pelikat home',
   className,
   wordmark,
+  size,
 }: {
   href?: string
   label?: string
   className?: string
   wordmark?: boolean
+  size?: 'default' | 'lg'
 }) {
   return (
     <Link
@@ -40,7 +53,7 @@ export function BrandLink({
         className,
       )}
     >
-      <BrandMark wordmark={wordmark} />
+      <BrandMark wordmark={wordmark} size={size} />
     </Link>
   )
 }

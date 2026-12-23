@@ -12,32 +12,31 @@ import { useEffect, useState } from 'react'
 import {
   Sheet,
   SheetContent,
+  SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
-const navSections = [
-  {
-    label: 'Race',
-    items: [
-      { title: 'Overview', href: '/organizer', icon: LayoutDashboard, exact: true },
-      { title: 'Events', href: '/organizer/events', icon: Flag },
-      { title: 'Runners', href: '/organizer/runners', icon: Users },
-      { title: 'Kit collection', href: '/organizer/repc', icon: QrCode },
-      { title: 'Merch', href: '/organizer/merch', icon: Shirt },
-      { title: 'Mobile console', href: '/organizer/mobile', icon: Smartphone },
-    ],
-  },
-  {
-    label: 'Organization',
-    items: [
-      { title: 'Analytics', href: '/organizer/analytics', icon: TrendingUp },
-      { title: 'Finance', href: '/organizer/financial', icon: Landmark },
-      { title: 'Settings', href: '/organizer/settings', icon: Settings2 },
-    ],
-  },
+const navItems = [
+  { title: 'Overview', href: '/organizer', icon: LayoutDashboard, exact: true },
+  { title: 'Events', href: '/organizer/events', icon: Flag },
+  { title: 'Runners', href: '/organizer/runners', icon: Users },
+  { title: 'Kit collection', href: '/organizer/repc', icon: QrCode },
+  { title: 'Merch', href: '/organizer/merch', icon: Shirt },
+  { title: 'Mobile console', href: '/organizer/mobile', icon: Smartphone },
+  { title: 'Analytics', href: '/organizer/analytics', icon: TrendingUp },
+  { title: 'Finance', href: '/organizer/financial', icon: Landmark },
+  { title: 'Settings', href: '/organizer/settings', icon: Settings2 },
 ]
+
+/** Check-in and kit inventory live under an event, but belong to Kit collection. */
+const KIT_PAGE = /^\/organizer\/events\/[^/]+\/(checkin|repc)$/
+
+function isCurrent(item: { href: string; exact?: boolean }, pathname: string) {
+  if (KIT_PAGE.test(pathname)) return item.href === '/organizer/repc'
+  return item.exact ? pathname === item.href : pathname.startsWith(item.href)
+}
 
 function NavItem({
   item,
@@ -46,26 +45,26 @@ function NavItem({
   item: { title: string; href: string; icon: LucideIcon; exact?: boolean }
   pathname: string
 }) {
-  const isActive = item.exact ? pathname === item.href : pathname.startsWith(item.href)
+  const isActive = isCurrent(item, pathname)
 
   return (
     <Link
       href={item.href}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14px] transition-colors',
+        'flex min-h-12 shrink-0 items-center gap-3.5 rounded-full px-4 text-[15px] outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 forced-colors:aria-[current=page]:outline-2',
         isActive
-          ? 'bg-accent text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-          : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+          ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
+          : 'font-medium text-sidebar-foreground hover:bg-accent'
       )}
     >
-      <item.icon className={cn('size-[18px] shrink-0', isActive && 'text-primary')} strokeWidth={1.75} />
+      <item.icon className="size-5 shrink-0" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
       <span className="truncate">{item.title}</span>
     </Link>
   )
 }
 
-function SidebarContent({ pathname }: { pathname: string }) {
+function SidebarContent({ pathname, headerClassName }: { pathname: string; headerClassName?: string }) {
   const supabase = createClient()
   const router = useRouter()
   const [orgName, setOrgName] = useState<string | null>(null)
@@ -79,12 +78,9 @@ function SidebarContent({ pathname }: { pathname: string }) {
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) return
 
-        const { data: profile } = await supabase
-          .from('runner_profiles')
-          .select('full_name')
-          .eq('id', user.id)
-          .maybeSingle()
-        if (!cancelled && profile?.full_name) setUserName(profile.full_name)
+        // Organizers have no runner profile; their name is on the account itself.
+        const name = user.user_metadata?.full_name || user.email?.split('@')[0]
+        if (!cancelled && name) setUserName(name)
 
         const orgId = user.app_metadata?.organizer_id
         if (orgId) {
@@ -111,48 +107,38 @@ function SidebarContent({ pathname }: { pathname: string }) {
   }
 
   return (
-    <div className="flex h-full w-64 flex-col border-r border-border bg-sidebar">
-      <div className="flex h-16 shrink-0 items-center gap-2.5 px-5">
-        <BrandLink href="/organizer" label="Organizer dashboard" />
+    <div className="flex h-full w-64 flex-col bg-sidebar">
+      <div className={cn('flex shrink-0 items-center gap-3 px-6 pt-5 pb-4', headerClassName)}>
+        <BrandLink href="/organizer" label="Organizer dashboard" wordmark={false} size="lg" />
+        <div className="min-w-0">
+          <p className="text-[17px] leading-tight font-semibold text-sidebar-foreground">Pelikat</p>
+          {orgName === null ? (
+            <Skeleton className="mt-1 h-4 w-28" aria-label="Loading organization name" />
+          ) : (
+            <p className="truncate text-[13px] text-muted-foreground" title={orgName}>{orgName}</p>
+          )}
+        </div>
       </div>
 
-      <div className="mx-3 mb-2 shrink-0 rounded-lg border border-border px-3 py-2.5">
-        {orgName === null ? (
-          <Skeleton className="h-5 w-36" aria-label="Loading organization name" />
-        ) : (
-          <p className="truncate text-[14px] font-medium text-foreground">{orgName}</p>
-        )}
-        <p className="text-[12px] text-muted-foreground">Organizer</p>
-      </div>
-
-      <nav className="flex flex-1 flex-col overflow-y-auto px-3 pb-4" aria-label="Organizer">
-        {navSections.map((section) => (
-          <div key={section.label} className="mt-5 first:mt-2">
-            <p className="mb-2 px-2.5 text-[12px] text-muted-foreground">{section.label}</p>
-            <div className="flex flex-col gap-0.5">
-              {section.items.map((item) => (
-                <NavItem key={item.href} item={item} pathname={pathname} />
-              ))}
-            </div>
-          </div>
+      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-1" aria-label="Organizer">
+        {navItems.map((item) => (
+          <NavItem key={item.href} item={item} pathname={pathname} />
         ))}
       </nav>
 
-      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-3">
-        <div className="flex min-w-0 items-center gap-2.5 px-1">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-[13px] font-medium text-foreground">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-3">
+        <div className="flex min-w-0 items-center gap-3 pl-3">
+          <div
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-[14px] font-semibold text-sidebar-accent-foreground"
+          >
             {userName.charAt(0).toUpperCase()}
           </div>
-          <span className="truncate text-[13px] text-foreground">{userName}</span>
+          <span className="truncate text-[14px] text-sidebar-foreground">{userName}</span>
         </div>
-        <button
-          onClick={handleLogout}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          title="Sign out"
-          aria-label="Sign out"
-        >
-          <LogOut className="size-[18px]" strokeWidth={1.75} />
-        </button>
+        <Button variant="ghost" size="icon" onClick={handleLogout} title="Sign out" aria-label="Sign out">
+          <LogOut className="size-5" strokeWidth={1.75} />
+        </Button>
       </div>
     </div>
   )
@@ -170,20 +156,23 @@ export function OrganizerMobileNav() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="lg:hidden text-foreground">
+        <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
           <Menu className="size-5" strokeWidth={1.75} />
         </Button>
       </SheetTrigger>
       <SheetContent
         side="left"
-        className="w-64 p-0 bg-sidebar border-r border-border"
+        className="w-64 gap-0 rounded-r-3xl border-r-0 bg-sidebar p-0 overflow-hidden"
+        aria-describedby={undefined}
         // Close the sheet when any link inside it is followed (nav items, the
         // logo): the layout persists across navigations, so it would stay open.
         onClickCapture={(e) => {
           if ((e.target as HTMLElement).closest('a[href]')) setOpen(false)
         }}
       >
-        <SidebarContent pathname={pathname} />
+        <SheetTitle className="sr-only">Menu</SheetTitle>
+        {/* Room for the sheet's close button. */}
+        <SidebarContent pathname={pathname} headerClassName="pr-14" />
       </SheetContent>
     </Sheet>
   )

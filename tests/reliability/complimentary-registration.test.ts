@@ -1,5 +1,6 @@
 // Covers: FR-09–FR-12 (UC04 registration core, paid/waived predicate + CSV export) — complimentary registrations
 
+import { toneFor } from '@/components/ui/status-tag'
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { join, dirname } from 'path'
@@ -135,12 +136,11 @@ describe('Reliability: organizer status filter', () => {
   })
 
   it('waived renders as a success (confirmed) badge in organizer tables', () => {
-    // Runner directory table + console list moved to client components
-    // (audit #5/#6 refactor); the waived badge styling lives there now.
+    // The runner directory table has its own tones (audit #6 refactor).
     const runnerTable = read('src', 'components', 'organizer', 'runner-directory-table.tsx')
     expect(runnerTable).toContain("waived: 'success'")
-    const consoleView = read('src', 'components', 'organizer', 'console-view.tsx')
-    expect(consoleView).toContain("reg.paymentStatus === 'paid' || reg.paymentStatus === 'waived'")
+    // The Overview uses the shared status tag.
+    expect(toneFor('waived')).toBe('success')
   })
 
   it('phone columns fall back to guest_phone before the profile phone', () => {

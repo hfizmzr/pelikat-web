@@ -1,6 +1,7 @@
 'use client'
 
 import { Search } from "lucide-react"
+import { Button } from '@/components/ui/button'
 import { StatusTag, type StatusTone } from '@/components/ui/status-tag'
 import { useMemo, useState } from 'react'
 import { isConfirmedStatus } from '@/lib/registration-status'
@@ -13,9 +14,12 @@ export interface RunnerDirectoryRow {
   eventName: string | null
   categoryName: string | null
   bibPrefix: string | null
+  isVirtual: boolean
+  /** The event is today or later. */
+  isUpcoming: boolean
 }
 
-type Pill = 'All' | 'Paid' | 'Pending' | 'No BIB'
+export type Pill = 'All' | 'Paid' | 'Pending' | 'No BIB'
 
 // Audit #6: the filter pills (and the search box) were click-silent — wire
 // them to actually filter the table below and move the active-pill state.
@@ -28,7 +32,8 @@ function matchesPill(row: RunnerDirectoryRow, pill: Pill) {
     case 'Pending':
       return row.payment_status === 'pending'
     case 'No BIB':
-      return !row.bib_number
+      // Unpaid and virtual entries never get one, so nothing is missing there.
+      return !row.bib_number && !row.isVirtual && isConfirmedStatus(row.payment_status)
     default:
       return true
   }
@@ -41,13 +46,25 @@ function matchesSearch(row: RunnerDirectoryRow, q: string) {
     .some(v => (v ?? '').toLowerCase().includes(needle))
 }
 
-export function RunnerDirectoryTable({ rows }: { rows: RunnerDirectoryRow[] }) {
-  const [pill, setPill] = useState<Pill>('All')
+const MAX_SHOWN = 100
+
+export function RunnerDirectoryTable({
+  rows,
+  initialPill = 'All',
+  upcomingOnly = false,
+}: {
+  rows: RunnerDirectoryRow[]
+  initialPill?: Pill
+  /** Start without past events, to match the counts on the Overview. */
+  upcomingOnly?: boolean
+}) {
+  const [pill, setPill] = useState<Pill>(initialPill)
   const [query, setQuery] = useState('')
+  const [hidePast, setHidePast] = useState(upcomingOnly)
 
   const filtered = useMemo(
-    () => rows.filter(r => matchesPill(r, pill) && matchesSearch(r, query.trim())),
-    [rows, pill, query]
+    () => rows.filter(r => matchesPill(r, pill) && matchesSearch(r, query.trim()) && (!hidePast || r.isUpcoming)),
+    [rows, pill, query, hidePast]
   )
 
   // waived is a confirmed entry (complimentary), so it reads like paid.
@@ -94,6 +111,24 @@ export function RunnerDirectoryTable({ rows }: { rows: RunnerDirectoryRow[] }) {
         </div>
       </div>
 
+      {(hidePast || filtered.length > MAX_SHOWN) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-muted-foreground">
+          {filtered.length > MAX_SHOWN && (
+            <p>
+              Showing the newest {MAX_SHOWN} of {filtered.length.toLocaleString('en-MY')}. Search to find others.
+            </p>
+          )}
+          {hidePast && (
+            <>
+              <p>Upcoming events only.</p>
+              <Button variant="link" className="px-0" onClick={() => setHidePast(false)}>
+                Include past events
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <div className="min-w-[760px]">
           <div className={`${COLS} border-b border-border px-5 py-2.5 text-[12px] text-muted-foreground`}>
@@ -106,7 +141,7 @@ export function RunnerDirectoryTable({ rows }: { rows: RunnerDirectoryRow[] }) {
 
           {filtered.length > 0 ? (
             <ul className="divide-y divide-border">
-              {filtered.map((reg, i) => {
+              {filtered.slice(0, MAX_SHOWN).map((reg, i) => {
                 const bib = bibOf(reg)
                 return (
                   <li key={reg.id} className={`${COLS} min-h-14 px-5 py-2.5`}>
@@ -122,7 +157,7 @@ export function RunnerDirectoryTable({ rows }: { rows: RunnerDirectoryRow[] }) {
                       <p className="truncate text-[12px] text-muted-foreground">{reg.categoryName || '—'}</p>
                     </div>
                     <span className={`font-mono text-[13px] tabular-nums ${bib ? 'text-foreground' : 'text-muted-foreground'}`}>
-                      {bib || 'Not assigned'}
+                      {bib || (reg.isVirtual ? 'Virtual' : 'Not assigned')}
                     </span>
                     <span><StatusTag status={reg.payment_status} tone={statusTone[reg.payment_status] ?? 'destructive'} /></span>
                   </li>
@@ -131,8 +166,8 @@ export function RunnerDirectoryTable({ rows }: { rows: RunnerDirectoryRow[] }) {
             </ul>
           ) : (
             <div className="px-6 py-16 text-center">
-              <p className="text-[14px] text-foreground">{query || pill !== 'All' ? 'No runners match this filter' : 'No runners registered yet'}</p>
-              <p className="mt-1 text-[13px] text-muted-foreground">{query || pill !== 'All' ? 'Try a different search or filter' : 'Publish an event to start taking registrations'}</p>
+              <p className="text-[14px] text-foreground">{query || pill !== 'All' || hidePast ? 'No runners match this filter' : 'No runners registered yet'}</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">{query || pill !== 'All' || hidePast ? 'Try a different search or filter' : 'Publish an event to start taking registrations'}</p>
             </div>
           )}
         </div>
