@@ -4,6 +4,7 @@ import { Bell } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { cn } from '@/lib/utils'
 
 /**
  * Header bell (in-app badge). Starts from the server-rendered unread count
@@ -18,10 +19,12 @@ export function NotificationBell({
   userId,
   initialUnread,
   href = '/runner/notifications',
+  className,
 }: {
   userId?: string
   initialUnread?: number
   href?: string
+  className?: string
 }) {
   const [unread, setUnread] = useState(initialUnread ?? 0)
 
@@ -84,7 +87,10 @@ export function NotificationBell({
     <Link
       href={href}
       aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-      className="relative w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground transition-colors"
+      className={cn(
+        'relative flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground',
+        className,
+      )}
     >
       <Bell className="size-[22px]" />
       {unread > 0 && (

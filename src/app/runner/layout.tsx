@@ -25,16 +25,12 @@ function BottomNavLink({
     <Link
       href={href}
       aria-current={active ? 'page' : undefined}
-      className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-1 transition-[color,transform] active:scale-[0.97] ${
-        active
-          ? 'text-foreground'
-          : 'text-muted-foreground hover:text-foreground'
-      }`}
+      className="group flex min-h-[52px] flex-1 flex-col items-center gap-1 text-[13px] leading-4 font-medium text-muted-foreground outline-none transition-colors hover:text-foreground aria-[current=page]:font-bold aria-[current=page]:text-foreground"
     >
-      <Icon className={`size-5 ${active ? 'text-primary' : ''}`} strokeWidth={1.75} />
-      <span className="text-[11px] leading-4 font-medium">
-        {label}
+      <span className="flex h-8 w-full max-w-[60px] items-center justify-center rounded-full transition-colors group-hover:bg-muted group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-aria-[current=page]:bg-secondary group-aria-[current=page]:text-secondary-foreground">
+        <Icon aria-hidden="true" className="size-[21px]" strokeWidth={active ? 2.4 : 1.8} />
       </span>
+      {label}
     </Link>
   )
 }
@@ -97,12 +93,12 @@ export default function RunnerLayout({
     <div className="min-h-dvh bg-background flex justify-center overflow-hidden font-sans">
       <div className="flex flex-col w-full max-w-md h-[100dvh] bg-background overscroll-none select-none relative sm:border-x sm:border-border/60">
         {/* Main scrollable content area - padded for bottom nav */}
-        <main className={`flex-1 overflow-y-auto overflow-x-hidden pt-0 ${hideBottomNav ? '' : 'pb-24'}`}>{children}</main>
+        <main className={`flex-1 overflow-y-auto overflow-x-hidden ${hideBottomNav ? '' : 'scroll-pb-24 pb-24'}`}>{children}</main>
 
         {/* Docked bottom nav (hidden during full-screen GPS tracking) */}
         {!hideBottomNav && (
-          <nav className="absolute bottom-0 inset-x-0 z-50 border-t border-border/60 bg-background/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
-            <div className="flex h-16 items-center justify-around px-2">
+          <nav aria-label="Main" className="absolute inset-x-0 bottom-0 z-50 bg-card pb-[env(safe-area-inset-bottom)]">
+            <div className="flex px-2 pt-2.5 pb-2">
               {NAV_ITEMS.map((item) => {
                 const active =
                   pathname === item.href ||
