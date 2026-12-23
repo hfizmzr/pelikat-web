@@ -1,7 +1,10 @@
 'use client'
 
-import { Badge, Camera, CircleAlert, CloudUpload, FolderOpen, LoaderCircle, ShieldCheck, Trash2, TriangleAlert } from "lucide-react"
+import { Camera, CircleAlert, CloudUpload, FolderOpen, LoaderCircle, ShieldCheck, Trash2, TriangleAlert } from "lucide-react"
 import { useState, useRef, useCallback } from 'react'
+import { Notice } from '@/components/app/notice'
+import { SectionCard } from '@/components/app/section-card'
+import { Button } from '@/components/ui/button'
 import { deleteDocument } from '@/lib/actions/account'
 
 interface Props {
@@ -153,172 +156,114 @@ export default function DocumentCapture({ currentDocument, uploadBlocked = null,
   }
 
   return (
-    <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-      <div className="p-5 border-b border-border/60">
-        <h3 className="text-[16px] font-medium text-foreground flex items-center gap-2">
-          <Badge className="size-[20px] text-primary" />
-          Identification document
-        </h3>
-        <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
+    <SectionCard
+      title="Identification document"
+      description={
+        <>
           Document Pre-Check (for Race Insurance &amp; REPC). Upload a photo of
           your IC or Passport. Details are pre-checked automatically — values
           are pre-checked, not officially verified.
-        </p>
-      </div>
-
-      <div className="p-5 flex flex-col gap-4">
-        {hasDocument ? (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-2 rounded-xl bg-success/10 border border-success/20 px-4 py-3 text-[13px] text-success font-medium">
-              <ShieldCheck className="size-[18px]" />
-              Document securely stored
-            </div>
-            
-            {needsReview && (
-              <div className="flex items-center gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning font-medium">
-                <TriangleAlert className="size-[18px] shrink-0" />
-                Document needs review
-              </div>
-            )}
-
-            {warnings.map((w) => (
-              <div
-                key={w}
-                className="flex items-start gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning"
-              >
-                <TriangleAlert className="size-[18px] shrink-0" />
-                <span>{w}</span>
-              </div>
-            ))}
-            
-            <button
-              onClick={handleDelete}
-              disabled={deleting}
-              className="py-3 px-4 w-full rounded-xl border border-destructive/30 text-destructive bg-destructive/10 dark:bg-destructive/5 text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
+        </>
+      }
+    >
+      {hasDocument ? (
+        <>
+          <Notice tone="success" icon={ShieldCheck}>Document securely stored</Notice>
+          {needsReview && <Notice tone="warn" icon={TriangleAlert} role="status">Document needs review</Notice>}
+          {warnings.map((w) => (
+            <Notice key={w} tone="warn" icon={TriangleAlert}>{w}</Notice>
+          ))}
+          <Button
+            variant="outline"
+            onClick={handleDelete}
+            disabled={deleting}
+            className="w-full border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            {deleting ? <LoaderCircle className="animate-spin" /> : <Trash2 />}
+            {deleting ? 'Removing...' : 'Remove document'}
+          </Button>
+        </>
+      ) : previewUrl ? (
+        <>
+          <div className="overflow-hidden rounded-2xl bg-muted">
+            {/* Local blob preview — next/image adds no benefit for object URLs */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={previewUrl} alt="IC/Passport preview" className="max-h-60 w-full object-contain" />
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={handleUpload} disabled={encrypting || !!uploadBlocked} className="flex-1">
+              {encrypting ? <LoaderCircle className="animate-spin" /> : <CloudUpload />}
+              {encrypting ? 'Validating...' : 'Save document'}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRawFile(null)
+                setPreviewUrl(null)
+              }}
+              disabled={encrypting}
             >
-              {deleting ? (
-                <>
-                  <LoaderCircle className="animate-spin size-[16px]" />
-                  Removing...
-                </>
-              ) : (
-                <>
-                  <Trash2 className="size-[16px]" />
-                  Remove document
-                </>
-              )}
-            </button>
+              Cancel
+            </Button>
           </div>
-        ) : previewUrl ? (
-          <div className="flex flex-col gap-4">
-            <div className="relative overflow-hidden rounded-xl border border-border/60 bg-background">
-              {/* Local blob preview — next/image adds no benefit for object URLs */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewUrl}
-                alt="IC/Passport preview"
-                className="max-h-48 w-full object-contain"
-              />
-            </div>
-            
-            <div className="flex gap-2">
-              <button 
-                onClick={handleUpload} 
-                disabled={encrypting || !!uploadBlocked}
-                className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-              >
-                {encrypting ? (
-                  <>
-                    <LoaderCircle className="animate-spin size-[16px]" />
-                    Validating...
-                  </>
-                ) : (
-                  <>
-                    <CloudUpload className="size-[16px]" />
-                    Save document
-                  </>
-                )}
-              </button>
-              
-              <button
-                onClick={() => {
-                  setRawFile(null)
-                  setPreviewUrl(null)
-                }}
-                disabled={encrypting}
-                className="py-3 px-6 rounded-xl bg-accent text-foreground text-[13px] font-medium active:scale-[0.98] transition-transform disabled:opacity-50"
-              >
-                Cancel
-              </button>
-            </div>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={!!uploadBlocked}
+              className="h-20 flex-col rounded-2xl"
+            >
+              <FolderOpen className="size-6" />
+              Upload file
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => cameraInputRef.current?.click()}
+              disabled={!!uploadBlocked}
+              className="h-20 flex-col rounded-2xl"
+            >
+              <Camera className="size-6" />
+              Take photo
+            </Button>
           </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={!!uploadBlocked}
-                className="py-3.5 px-2 rounded-xl border border-border text-muted-foreground bg-muted text-[13px] font-medium flex flex-col items-center justify-center gap-1 active:scale-[0.98] transition-transform disabled:opacity-50"
-              >
-                <FolderOpen className="size-[24px]" />
-                Upload file
-              </button>
-              
-              <button
-                onClick={() => cameraInputRef.current?.click()}
-                disabled={!!uploadBlocked}
-                className="py-3.5 px-2 rounded-xl border border-border text-muted-foreground bg-muted text-[13px] font-medium flex flex-col items-center justify-center gap-1 active:scale-[0.98] transition-transform disabled:opacity-50"
-              >
-                <Camera className="size-[24px]" />
-                Take photo
-              </button>
-            </div>
 
-            {uploadBlocked && (
-              <p className="text-[12px] text-muted-foreground text-center">
-                {uploadBlocked}
-              </p>
-            )}
+          {uploadBlocked && <p className="text-sm text-muted-foreground">{uploadBlocked}</p>}
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) handleFile(file)
-                e.target.value = ''
-              }}
-            />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) handleFile(file)
+              e.target.value = ''
+            }}
+          />
 
-            <input
-              ref={cameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) handleFile(file)
-                e.target.value = ''
-              }}
-            />
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) handleFile(file)
+              e.target.value = ''
+            }}
+          />
 
-            <p className="text-[11px] text-muted-foreground text-center">
-              Accepted formats: JPEG, PNG, WebP. Max 10MB.<br/>
-              Image will be resized and pre-checked before storage.
-            </p>
-          </div>
-        )}
+          <p className="text-[13px] text-pretty text-muted-foreground">
+            Accepted formats: JPEG, PNG, WebP. Max 10MB. Image will be resized and pre-checked before storage.
+          </p>
+        </>
+      )}
 
-        {error && (
-          <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-            <CircleAlert className="size-[16px]" />
-            {error}
-          </div>
-        )}
-      </div>
-    </div>
+      {error && <Notice tone="error" icon={CircleAlert} role="alert">{error}</Notice>}
+    </SectionCard>
   )
 }

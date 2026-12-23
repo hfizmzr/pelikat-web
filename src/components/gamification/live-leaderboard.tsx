@@ -1,8 +1,12 @@
 "use client"
 
-import { Pause, Play } from "lucide-react"
+import { Pause, Play, Trophy } from "lucide-react"
 import { useEffect, useState, useRef, useCallback } from "react"
+import { EmptyState } from "@/components/app/empty-state"
+import { HeroCard } from "@/components/app/hero-card"
+import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/client"
+import { cn } from "@/lib/utils"
 
 export interface LeaderboardEntry {
   runner_id: string
@@ -123,80 +127,75 @@ export function LiveLeaderboard({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          {isLive && (
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
-            </span>
-          )}
-          <span className="text-[12px] text-muted-foreground">
-            {isLive ? "Live updates" : "Paused"}
-          </span>
-        </div>
-        <button
-          onClick={() => setIsLive(!isLive)}
-          className="flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
-        >
-          {isLive ? <Pause className="size-3.5" strokeWidth={1.75} /> : <Play className="size-3.5" strokeWidth={1.75} />}
-          {isLive ? "Pause" : "Resume"}
-        </button>
-      </div>
-
       {myStats && (
-        <div className="flex items-center justify-between rounded-xl border border-border/60 bg-card p-4">
-          <div>
-            <p className="text-[13px] text-muted-foreground">Your rank</p>
-            <p className="mt-1 text-[28px] leading-none font-medium tabular-nums text-foreground">#{myStats.rank}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-[13px] text-muted-foreground">Distance</p>
-            <p className="mt-1 text-[28px] leading-none font-medium tabular-nums text-foreground">
-              {myStats.total_km}<span className="ml-1 text-[14px] font-normal text-muted-foreground">km</span>
-            </p>
-          </div>
-        </div>
+        <HeroCard tone="event" aria-label="Your result" className="p-5">
+          <dl className="flex items-end justify-between gap-4">
+            <div>
+              <dt className="text-[15px]">Your rank</dt>
+              <dd className="mt-1 text-[52px] leading-none font-bold tracking-[-0.04em] tabular-nums">#{myStats.rank}</dd>
+            </div>
+            <div className="min-w-0 text-right">
+              <dt className="text-[15px]">Distance</dt>
+              <dd className="mt-1 text-[28px] leading-tight font-semibold tabular-nums">
+                {myStats.total_km}<span className="ml-1 text-base">km</span>
+              </dd>
+            </div>
+          </dl>
+        </HeroCard>
       )}
 
-      {entries.length > 0 && (
-        <ol className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60 bg-card">
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          {isLive && (
+            <span aria-hidden="true" className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-75 motion-reduce:animate-none" />
+              <span className="relative inline-flex size-2 rounded-full bg-success" />
+            </span>
+          )}
+          {isLive ? "Live updates" : "Paused"}
+        </p>
+        <Button variant="ghost" onClick={() => setIsLive(!isLive)} className="-mr-3">
+          {isLive ? <Pause /> : <Play />}
+          {isLive ? "Pause" : "Resume"}
+        </Button>
+      </div>
+
+      {entries.length > 0 ? (
+        <ol className="flex flex-col gap-0.5 rounded-3xl bg-card p-2">
           {entries.map((entry) => {
             const isMe = entry.runner_id === currentRunnerId
             return (
               <li
                 key={`${entry.runner_id}-${entry.event_id}`}
-                className={`relative flex min-h-14 items-center gap-3 px-4 py-2.5 ${isMe ? 'bg-primary/10' : ''}`}
+                className={cn("flex min-h-[60px] items-center gap-3 rounded-2xl px-2 py-1.5", isMe && "bg-secondary text-secondary-foreground")}
               >
-                {isMe && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-primary" aria-hidden="true" />}
-                <span className={`w-7 shrink-0 font-mono text-[13px] tabular-nums ${entry.rank <= 3 ? 'text-foreground' : 'text-muted-foreground'}`}>
-                  {String(entry.rank).padStart(2, '0')}
+                <span
+                  className={cn(
+                    "flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full px-1.5 text-sm font-semibold tabular-nums",
+                    entry.rank <= 3 ? "bg-primary text-primary-foreground" : !isMe && "text-muted-foreground",
+                  )}
+                >
+                  {entry.rank}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] text-foreground">
-                    {entry.full_name}
-                    {isMe && <span className="ml-2 text-[12px] text-muted-foreground">You</span>}
-                  </p>
-                  {entry.gender && (
-                    <p className="text-[12px] text-muted-foreground">
-                      {entry.gender === 'M' ? 'Male' : entry.gender === 'F' ? 'Female' : entry.gender}
+                  <p className="font-semibold wrap-break-word">{entry.full_name}</p>
+                  {(isMe || entry.gender) && (
+                    <p className={cn("text-[13px]", !isMe && "text-muted-foreground")}>
+                      {[isMe && "You", entry.gender === "M" ? "Male" : entry.gender === "F" ? "Female" : entry.gender]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                   )}
                 </div>
-                <p className="shrink-0 text-[15px] tabular-nums text-foreground">
-                  {entry.total_km}<span className="ml-1 text-[12px] text-muted-foreground">km</span>
+                <p className="shrink-0 pr-1 font-semibold tabular-nums">
+                  {entry.total_km}<span className={cn("ml-1 text-[13px] font-normal", !isMe && "text-muted-foreground")}>km</span>
                 </p>
               </li>
             )
           })}
         </ol>
-      )}
-
-      {entries.length === 0 && (
-        <div className="rounded-xl border border-border/60 bg-card px-6 py-12 text-center">
-          <p className="text-[15px] text-foreground">No runners yet</p>
-          <p className="mt-1 text-[13px] text-muted-foreground">Rankings appear once runners log distance</p>
-        </div>
+      ) : (
+        <EmptyState icon={Trophy} title="No runners yet">Rankings appear once runners log distance</EmptyState>
       )}
     </div>
   )

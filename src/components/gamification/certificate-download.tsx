@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { Download, LoaderCircle, Share2 } from 'lucide-react'
 import { generateBadgeCertificate } from '@/lib/actions/cert'
 import { CertDownloadButton } from '@/components/gamification/cert-download-button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 export interface BadgeCertificate {
   runnerId: string
@@ -101,29 +103,22 @@ export function BadgeCertificateButton({ badge }: { badge: BadgeCertificate }) {
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-wrap items-start gap-2">
       <CertDownloadButton
         action={generateBadgeCertificate}
         input={badge}
         label="Download certificate"
-        icon={<Download className="size-3.5" strokeWidth={1.75} />}
-        iconClassName="size-3.5"
-        buttonClassName="w-full min-h-9 rounded-lg border border-border/60 text-foreground text-[12px] flex items-center justify-center gap-1.5 transition-[background-color,transform] hover:bg-accent active:scale-[0.98] disabled:opacity-50"
-        linkClassName="text-[12px] text-foreground mt-1 text-center underline underline-offset-4"
-        errorClassName="text-[12px] text-destructive mt-1 text-center"
+        icon={<Download className="size-4" />}
+        iconClassName="size-4"
+        buttonClassName={cn(buttonVariants({ variant: 'secondary' }), 'w-full')}
+        linkClassName="mt-2 block text-center text-sm text-primary underline underline-offset-4"
+        errorClassName="mt-2 text-center text-sm text-destructive"
+        wrapperClassName="flex-auto"
       />
-      <button
-        onClick={handleShare}
-        disabled={sharing}
-        className="min-h-9 rounded-lg text-muted-foreground text-[12px] flex items-center justify-center gap-1.5 transition-[color,transform] hover:text-foreground active:scale-[0.98] disabled:opacity-50"
-      >
-        {sharing ? (
-          <LoaderCircle className="size-3.5 animate-spin" strokeWidth={1.75} />
-        ) : (
-          <Share2 className="size-3.5" strokeWidth={1.75} />
-        )}
+      <Button variant="outline" onClick={handleShare} disabled={sharing} className="flex-auto">
+        {sharing ? <LoaderCircle className="animate-spin" /> : <Share2 />}
         {sharing ? 'Preparing…' : (shareLabel ?? 'Share')}
-      </button>
+      </Button>
     </div>
   )
 }

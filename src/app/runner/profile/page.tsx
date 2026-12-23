@@ -1,7 +1,7 @@
 "use client";
 
 import { clearSavedPages } from "@/lib/bib-cache";
-import { ArrowLeft, CircleAlert, CircleCheck, Keyboard, LoaderCircle, Lock, LogOut, ShieldCheck, TriangleAlert } from "lucide-react"
+import { CircleAlert, CircleCheck, Keyboard, LoaderCircle, Lock, LogOut, ShieldCheck, TriangleAlert } from "lucide-react"
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -12,6 +12,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import DocumentCapture from "@/components/profile/document-capture";
+import { Notice } from "@/components/app/notice";
+import { PageHeader } from "@/components/app/page-header";
+import { SectionCard } from "@/components/app/section-card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ThemeSelect } from "@/components/theme-toggle";
 import { deleteRunnerAccount, storeEncryptedIc } from "@/lib/actions/account";
 import { profileGateMissing, profileIcBlockReason, profileSaveErrors } from "@/lib/profile-validation";
@@ -19,7 +25,7 @@ import { validateIdentityInput } from "@/lib/nric";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-
+import ProfileLoading from "./loading";
 
 export default function RunnerProfilePage() {
   const { user } = useAuth();
@@ -269,196 +275,119 @@ export default function RunnerProfilePage() {
     }
   };
 
-  if (loading) {
+  if (loading) return <ProfileLoading />;
+
+  const textField = (
+    key: "full_name" | "phone" | "dob" | "emergency_contact_name" | "emergency_contact_phone",
+    label: string,
+    props?: React.ComponentProps<"input">
+  ) => {
+    const error = key === "full_name" ? fieldErrors.full_name : undefined;
     return (
-      <div className="flex flex-col w-full min-h-full bg-background items-center justify-center">
-        <LoaderCircle className="size-[32px] text-muted-foreground animate-spin" />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={key}>{label}</Label>
+        <Input
+          id={key}
+          value={formData[key]}
+          onChange={(e) => updateField(key, e.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${key}-error` : undefined}
+          className="h-12"
+          {...props}
+        />
+        {error && <p id={`${key}-error`} className="text-sm text-destructive">{error}</p>}
       </div>
     );
-  }
+  };
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-        <div className="flex items-center h-14 px-4 pt-safe">
-          <Link href="/runner" className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2">
-            <ArrowLeft className="size-[24px]" />
-          </Link>
-          <div className="flex-1 flex flex-col items-center mr-8 truncate">
-            <h1 className="text-[16px] font-medium text-foreground leading-tight">
-              Profile
-            </h1>
-          </div>
-        </div>
-      </header>
+    <div className="flex w-full flex-col pb-6">
+      <PageHeader title="Profile" className="px-5 pt-5" />
 
-      <div className="flex flex-col px-5 py-6 gap-6 max-w-sm w-full mx-auto pb-24">
-
+      <div className="flex w-full flex-col gap-4 px-5 pt-4">
         {gateMissing.length > 0 && (
-          <div role="status" className="flex items-start gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning">
-            <CircleAlert className="size-[18px] shrink-0 mt-0.5" />
-            <span>
-              <span className="font-medium">Finish your profile to unlock Pelikat.</span>{" "}
-              Still needed: {gateMissing.join(", ")}. Save your details first, then add your IC/passport below.
-            </span>
-          </div>
+          <Notice tone="warn" icon={CircleAlert} role="status">
+            <span className="font-semibold">Finish your profile to unlock Pelikat.</span>{" "}
+            Still needed: {gateMissing.join(", ")}. Save your details first, then add your IC/passport below.
+          </Notice>
         )}
-        {/* Personal Info */}
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-          <div className="p-5 border-b border-border/60">
-            <h2 className="text-[16px] font-medium text-foreground">Personal information</h2>
-            <p className="text-[12px] text-muted-foreground">Your basic details</p>
-          </div>
-          <div className="p-5 flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="full_name" className="text-[12px] font-medium text-muted-foreground ml-1">Full name</label>
-              <input
-                id="full_name"
-                type="text"
-                value={formData.full_name}
-                onChange={(e) => updateField("full_name", e.target.value)}
-                className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-              />
-              {fieldErrors.full_name && (
-                <p className="text-[12px] text-destructive ml-1">{fieldErrors.full_name}</p>
-              )}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="phone" className="text-[12px] font-medium text-muted-foreground ml-1">Phone number</label>
-              <input
-                id="phone"
-                type="tel"
-                value={formData.phone}
-                onChange={(e) => updateField("phone", e.target.value)}
-                className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5 opacity-60">
-              <label htmlFor="email" className="text-[12px] font-medium text-muted-foreground ml-1">Email</label>
-              <input
-                id="email"
-                type="email"
-                value={user?.email || ""}
-                disabled
-                className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground"
-              />
-            </div>
-          </div>
-        </section>
 
-        {/* Runner Details */}
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-          <div className="p-5 border-b border-border/60">
-            <h2 className="text-[16px] font-medium text-foreground">Runner details</h2>
-            <p className="text-[12px] text-muted-foreground">Information for event registration</p>
+        <SectionCard title="Personal information" description="Your basic details">
+          {textField("full_name", "Full name", { type: "text", autoComplete: "name" })}
+          {textField("phone", "Phone number", { type: "tel", autoComplete: "tel" })}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" value={user?.email || ""} disabled className="h-12" />
           </div>
-          <div className="p-5 flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="dob" className="text-[12px] font-medium text-muted-foreground ml-1">Date of birth</label>
-              <input
-                id="dob"
-                type="date"
-                value={formData.dob}
-                onChange={(e) => updateField("dob", e.target.value)}
-                className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="gender" className="text-[12px] font-medium text-muted-foreground ml-1">Gender</label>
-              <Select value={formData.gender || undefined} onValueChange={(v) => updateField("gender", v)}>
-                <SelectTrigger id="gender" className="w-full h-12 rounded-xl bg-muted text-[14px]">
-                  <SelectValue placeholder="Select gender" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="M">Male</SelectItem>
-                  <SelectItem value="F">Female</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="t_shirt_size" className="text-[12px] font-medium text-muted-foreground ml-1">T-shirt size</label>
-              <Select value={formData.t_shirt_size || undefined} onValueChange={(v) => updateField("t_shirt_size", v)}>
-                <SelectTrigger id="t_shirt_size" className="w-full h-12 rounded-xl bg-muted text-[14px]">
-                  <SelectValue placeholder="Select size" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="XS">XS</SelectItem>
-                  <SelectItem value="S">S</SelectItem>
-                  <SelectItem value="M">M</SelectItem>
-                  <SelectItem value="L">L</SelectItem>
-                  <SelectItem value="XL">XL</SelectItem>
-                  <SelectItem value="XXL">XXL</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </section>
+        </SectionCard>
 
-        {/* Emergency Contact */}
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-          <div className="p-5 border-b border-border/60">
-            <h2 className="text-[16px] font-medium text-foreground">Emergency contact</h2>
-            <p className="text-[12px] text-muted-foreground">Contacted in case of an emergency on race day</p>
+        <SectionCard title="Runner details" description="Information for event registration">
+          {textField("dob", "Date of birth", { type: "date", autoComplete: "bday" })}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="gender">Gender</Label>
+            <Select value={formData.gender || undefined} onValueChange={(v) => updateField("gender", v)}>
+              <SelectTrigger id="gender" className="w-full text-base data-[size=default]:h-12 md:text-sm">
+                <SelectValue placeholder="Select gender" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="M">Male</SelectItem>
+                <SelectItem value="F">Female</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <div className="p-5 flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="emergency_contact_name" className="text-[12px] font-medium text-muted-foreground ml-1">Contact name</label>
-              <input
-                id="emergency_contact_name"
-                type="text"
-                value={formData.emergency_contact_name}
-                onChange={(e) => updateField("emergency_contact_name", e.target.value)}
-                className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="emergency_contact_phone" className="text-[12px] font-medium text-muted-foreground ml-1">Contact phone</label>
-              <input
-                id="emergency_contact_phone"
-                type="tel"
-                value={formData.emergency_contact_phone}
-                onChange={(e) => updateField("emergency_contact_phone", e.target.value)}
-                className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="t_shirt_size">T-shirt size</Label>
+            <Select value={formData.t_shirt_size || undefined} onValueChange={(v) => updateField("t_shirt_size", v)}>
+              <SelectTrigger id="t_shirt_size" className="w-full text-base data-[size=default]:h-12 md:text-sm">
+                <SelectValue placeholder="Select size" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="XS">XS</SelectItem>
+                <SelectItem value="S">S</SelectItem>
+                <SelectItem value="M">M</SelectItem>
+                <SelectItem value="L">L</SelectItem>
+                <SelectItem value="XL">XL</SelectItem>
+                <SelectItem value="XXL">XXL</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-        </section>
+        </SectionCard>
 
-        {/* PDPA */}
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden p-5">
-          <h2 className="text-[16px] font-medium text-foreground mb-1">PDPA consent</h2>
-          <div className="flex items-start gap-3 mt-4">
-            <div className="pt-1">
-              <input
-                type="checkbox"
-                id="pdpa"
-                checked={profile?.pdpa_agreed || false}
-                onChange={(e) => {
-                  const checked = e.target.checked
-                  setProfile({ ...profile, pdpa_agreed: checked })
-                  if (checked) setFieldErrors((prev) => ({ ...prev, pdpa: undefined }))
-                }}
-                className="w-5 h-5 rounded border-border bg-muted text-primary focus:ring-primary/50"
-              />
-            </div>
-            <label htmlFor="pdpa" className="text-[13px] text-muted-foreground leading-relaxed">
+        <SectionCard title="Emergency contact" description="Contacted in case of an emergency on race day">
+          {textField("emergency_contact_name", "Contact name", { type: "text" })}
+          {textField("emergency_contact_phone", "Contact phone", { type: "tel" })}
+        </SectionCard>
+
+        <SectionCard title="PDPA consent">
+          <div className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              id="pdpa"
+              checked={profile?.pdpa_agreed || false}
+              onChange={(e) => {
+                const checked = e.target.checked
+                setProfile({ ...profile, pdpa_agreed: checked })
+                if (checked) setFieldErrors((prev) => ({ ...prev, pdpa: undefined }))
+              }}
+              aria-invalid={fieldErrors.pdpa ? true : undefined}
+              aria-describedby={fieldErrors.pdpa ? "pdpa-error" : undefined}
+              className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            />
+            <label htmlFor="pdpa" className="cursor-pointer text-[15px] leading-relaxed text-muted-foreground">
               I consent to the collection and processing of my personal data in accordance with the{" "}
               <Link
                 href="/privacy"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline text-foreground hover:text-primary"
+                className="text-primary underline underline-offset-4"
               >
                 Privacy Policy
               </Link>{" "}
               (PDPA).
             </label>
           </div>
-          {fieldErrors.pdpa && (
-            <p className="text-[12px] text-destructive mt-2">{fieldErrors.pdpa}</p>
-          )}
-        </section>
+          {fieldErrors.pdpa && <p id="pdpa-error" className="text-sm text-destructive">{fieldErrors.pdpa}</p>}
+        </SectionCard>
 
         <DocumentCapture
           uploadBlocked={icBlockReason}
@@ -470,262 +399,181 @@ export default function RunnerProfilePage() {
         />
 
         {/* Manual IC/Passport fallback */}
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-          <div className="p-5 border-b border-border/60">
-            <h3 className="text-[16px] font-medium text-foreground flex items-center gap-2">
-              <Keyboard className="size-[20px] text-primary" />
-              Enter IC/passport manually
-            </h3>
-            <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
-              No photo handy? Type your IC or passport number instead. It is encrypted before storage and never shown again.
-            </p>
-          </div>
-
-          <div className="p-5 flex flex-col gap-4">
-            {profile?.ic_encrypted && (
-              <div className="flex items-center gap-2 rounded-xl bg-success/10 border border-success/20 px-4 py-3 text-[13px] text-success font-medium">
-                <ShieldCheck className="size-[18px]" />
-                IC/passport number securely stored
-              </div>
-            )}
-
-            {profile?.ic_encrypted && !editingIc ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingIc(true)
-                  setIcInput("")
-                  setIcError(null)
-                  setIcSaved(false)
-                  setIcNeedsReview(false)
-                  setIcWarnings([])
-                }}
-                className="w-full py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-              >
-                <Keyboard className="size-[16px]" />
-                Change IC / passport number
-              </button>
-            ) : (
-              <>
-                {icBlockReason ? (
-                  <p className="text-[12px] text-muted-foreground">{icBlockReason}</p>
-                ) : null}
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ic_number" className="text-[12px] font-medium text-muted-foreground ml-1">
-                    {profile?.ic_encrypted ? "New IC / passport number" : "IC / passport number"}
-                  </label>
-                  <input
-                    id="ic_number"
-                    type="text"
-                    value={icInput}
-                    onChange={(e) => {
-                      setIcInput(e.target.value)
-                      setIcError(null)
-                      setIcSaved(false)
-                    }}
-                    placeholder="000000-00-0000"
-                    className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-                  />
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleSaveIc}
-                    disabled={icSaving || !icInput.trim() || !!icBlockReason}
-                    className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-                  >
-                    {icSaving ? (
-                      <>
-                        <LoaderCircle className="size-[18px] animate-spin" />
-                        Saving...
-                      </>
-                    ) : (
-                      <>
-                        <Lock className="size-[18px]" />
-                        Save encrypted
-                      </>
-                    )}
-                  </button>
-                  {profile?.ic_encrypted && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingIc(false)
-                        setIcInput("")
-                        setIcError(null)
-                      }}
-                      disabled={icSaving}
-                      className="px-5 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium active:scale-[0.98] transition-transform disabled:opacity-50"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-
-            {icSaved && (
-              <>
-                <div className="flex items-center gap-2 rounded-xl bg-success/10 border border-success/20 px-4 py-3 text-[13px] text-success font-medium">
-                  <CircleCheck className="size-[18px]" />
-                  IC number saved securely
-                </div>
-                {icNeedsReview && (
-                  <div className="flex items-center gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning font-medium">
-                    <TriangleAlert className="size-[18px] shrink-0" />
-                    IC number needs review
-                  </div>
-                )}
-                {icWarnings.map((w) => (
-                  <div
-                    key={w}
-                    className="flex items-start gap-2 rounded-xl bg-warning/10 border border-warning/30 px-4 py-3 text-[13px] text-warning"
-                  >
-                    <TriangleAlert className="size-[18px] shrink-0" />
-                    <span>{w}</span>
-                  </div>
-                ))}
-              </>
-            )}
-
-            {icError && (
-              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-                <CircleAlert className="size-[16px]" />
-                {icError}
-              </div>
-            )}
-          </div>
-        </section>
-
-        <button
-          onClick={handleSave} 
-          disabled={saving}
-          className="w-full py-4 mt-2 rounded-xl bg-primary text-primary-foreground text-[15px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50 shadow-lg shadow-primary/10"
+        <SectionCard
+          title="Enter IC/passport manually"
+          description="No photo handy? Type your IC or passport number instead. It is encrypted before storage and never shown again."
         >
-          {saving ? (
-            <>
-              <LoaderCircle className="size-[20px] animate-spin" />
-              Saving...
-            </>
-          ) : (
-            'Save profile'
+          {profile?.ic_encrypted && (
+            <Notice tone="success" icon={ShieldCheck}>IC/passport number securely stored</Notice>
           )}
-        </button>
 
-        {saveError && (
-          <p className="text-[12px] text-destructive mt-2 text-center">{saveError}</p>
-        )}
-        {saveNotice && !saveError && (
-          <p className="text-[12px] text-warning mt-2 text-center">{saveNotice}</p>
-        )}
+          {profile?.ic_encrypted && !editingIc ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setEditingIc(true)
+                setIcInput("")
+                setIcError(null)
+                setIcSaved(false)
+                setIcNeedsReview(false)
+                setIcWarnings([])
+              }}
+              className="w-full"
+            >
+              <Keyboard />
+              Change IC / passport number
+            </Button>
+          ) : (
+            <>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="ic_number">
+                  {profile?.ic_encrypted ? "New IC / passport number" : "IC / passport number"}
+                </Label>
+                <Input
+                  id="ic_number"
+                  type="text"
+                  value={icInput}
+                  onChange={(e) => {
+                    setIcInput(e.target.value)
+                    setIcError(null)
+                    setIcSaved(false)
+                  }}
+                  placeholder="000000-00-0000"
+                  autoComplete="off"
+                  aria-invalid={icError ? true : undefined}
+                  aria-describedby={icBlockReason ? "ic-blocked" : undefined}
+                  className="h-12"
+                />
+                {icBlockReason && <p id="ic-blocked" className="text-sm text-muted-foreground">{icBlockReason}</p>}
+              </div>
 
-        {/* Appearance */}
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-          <div className="p-5 border-b border-border/60">
-            <h2 className="text-[16px] font-medium text-foreground">Appearance</h2>
-            <p className="text-[12px] text-muted-foreground">Saved on this device</p>
-          </div>
-          <div className="p-5">
-            <ThemeSelect />
-          </div>
-        </section>
-
-        <button
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="w-full py-3.5 mt-4 rounded-xl bg-accent text-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-        >
-          {loggingOut ? <LoaderCircle className="size-[18px] animate-spin" /> : <LogOut className="size-[18px]" />}
-          Log out
-        </button>
-
-        {logoutError && (
-          <p className="text-[12px] text-destructive mt-2 text-center">{logoutError}</p>
-        )}
-
-        {/* Danger Zone */}
-        <section className="bg-card rounded-2xl border border-destructive/30 overflow-hidden mt-8">
-          <div className="p-5 border-b border-destructive/30 dark:border-destructive/20 bg-destructive/10 dark:bg-destructive/5">
-            <h2 className="text-[16px] font-medium text-destructive flex items-center gap-2">
-              <TriangleAlert className="size-[20px]" />
-              Danger zone
-            </h2>
-          </div>
-          <div className="p-5 flex flex-col gap-4">
-            <p className="text-[12px] text-muted-foreground leading-relaxed">
-              Permanently delete your account and all personal data. This action cannot be undone.
-            </p>
-
-            {deleteStep === 'idle' && (
-              <button 
-                onClick={() => setDeleteStep('confirm')}
-                className="py-3 px-4 rounded-xl bg-destructive/10 text-destructive text-[13px] font-medium border border-destructive/30 dark:border-destructive/20 active:bg-destructive/10 dark:bg-destructive/20 transition-colors"
-              >
-                Delete my account
-              </button>
-            )}
-
-            {deleteStep === 'confirm' && (
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="delete-confirm" className="text-[12px] font-medium text-destructive ml-1">
-                    Type <span className="font-medium">DELETE</span> to confirm
-                  </label>
-                  <input
-                    id="delete-confirm"
-                    type="text"
-                    value={deleteConfirm}
-                    onChange={(e) => setDeleteConfirm(e.target.value)}
-                    placeholder="DELETE"
-                    className="w-full h-12 px-4 rounded-xl bg-muted border border-destructive/30 text-[14px] text-foreground focus:outline-none focus:border-destructive dark:border-destructive"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    disabled={deleteConfirm !== 'DELETE'}
-                    onClick={async () => {
-                      setDeleteStep('deleting')
-                      setDeleteError(null)
-                      try {
-                        await deleteRunnerAccount()
-                      } catch (err) {
-                        setDeleteError(err instanceof Error ? err.message : 'Deletion failed')
-                        setDeleteStep('idle')
-                      }
-                    }}
-                    className="flex-[2] py-3 rounded-xl bg-destructive text-white dark:text-background text-[13px] font-medium active:scale-[0.98] transition-transform disabled:opacity-50"
-                  >
-                    Confirm delete
-                  </button>
-                  <button
+              <div className="flex gap-2">
+                <Button onClick={handleSaveIc} disabled={icSaving || !icInput.trim() || !!icBlockReason} className="flex-1">
+                  {icSaving ? <LoaderCircle className="animate-spin" /> : <Lock />}
+                  {icSaving ? "Saving..." : "Save encrypted"}
+                </Button>
+                {profile?.ic_encrypted && (
+                  <Button
+                    type="button"
+                    variant="outline"
                     onClick={() => {
-                      setDeleteStep('idle')
-                      setDeleteConfirm('')
+                      setEditingIc(false)
+                      setIcInput("")
+                      setIcError(null)
                     }}
-                    className="flex-1 py-3 rounded-xl bg-accent text-foreground text-[13px] font-medium active:scale-[0.98] transition-transform"
+                    disabled={icSaving}
                   >
                     Cancel
-                  </button>
-                </div>
+                  </Button>
+                )}
               </div>
-            )}
+            </>
+          )}
 
-            {deleteStep === 'deleting' && (
-              <div className="flex items-center justify-center gap-2 text-[13px] text-destructive font-medium py-3 bg-destructive/10 rounded-xl">
-                <LoaderCircle className="size-[18px] animate-spin" />
-                Deleting...
-              </div>
-            )}
+          {icSaved && (
+            <>
+              <Notice tone="success" icon={CircleCheck} role="status">IC number saved securely</Notice>
+              {icNeedsReview && <Notice tone="warn" icon={TriangleAlert}>IC number needs review</Notice>}
+              {icWarnings.map((w) => (
+                <Notice key={w} tone="warn" icon={TriangleAlert}>{w}</Notice>
+              ))}
+            </>
+          )}
 
-            {deleteError && (
-              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-                <CircleAlert className="size-[16px]" />
-                {deleteError}
+          {icError && <Notice tone="error" icon={CircleAlert} role="alert">{icError}</Notice>}
+        </SectionCard>
+
+        <div className="flex flex-col gap-3 py-2">
+          <Button size="lg" onClick={handleSave} disabled={saving} className="h-14 w-full text-base">
+            {saving && <LoaderCircle className="animate-spin" />}
+            {saving ? "Saving..." : "Save profile"}
+          </Button>
+          {saveError && <Notice tone="error" icon={CircleAlert} role="alert">{saveError}</Notice>}
+          {saveNotice && !saveError && <Notice tone="warn" icon={CircleAlert} role="alert">{saveNotice}</Notice>}
+        </div>
+
+        <SectionCard title="Appearance" description="Saved on this device">
+          <ThemeSelect />
+        </SectionCard>
+
+        <Button variant="outline" size="lg" onClick={handleLogout} disabled={loggingOut} className="w-full">
+          {loggingOut ? <LoaderCircle className="animate-spin" /> : <LogOut />}
+          Log out
+        </Button>
+        {logoutError && <Notice tone="error" icon={CircleAlert} role="alert">{logoutError}</Notice>}
+
+        <SectionCard
+          danger
+          title="Danger zone"
+          description="Permanently delete your account and all personal data. This action cannot be undone."
+        >
+          {deleteStep === 'idle' && (
+            <Button
+              variant="outline"
+              onClick={() => setDeleteStep('confirm')}
+              className="w-full border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              Delete my account
+            </Button>
+          )}
+
+          {deleteStep === 'confirm' && (
+            <>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="delete-confirm">
+                  <span>Type <strong>DELETE</strong> to confirm</span>
+                </Label>
+                <Input
+                  id="delete-confirm"
+                  type="text"
+                  value={deleteConfirm}
+                  onChange={(e) => setDeleteConfirm(e.target.value)}
+                  placeholder="DELETE"
+                  autoComplete="off"
+                  className="h-12"
+                />
               </div>
-            )}
-          </div>
-        </section>
+              <div className="flex gap-2">
+                <Button
+                  variant="destructive"
+                  disabled={deleteConfirm !== 'DELETE'}
+                  onClick={async () => {
+                    setDeleteStep('deleting')
+                    setDeleteError(null)
+                    try {
+                      await deleteRunnerAccount()
+                    } catch (err) {
+                      setDeleteError(err instanceof Error ? err.message : 'Deletion failed')
+                      setDeleteStep('idle')
+                    }
+                  }}
+                  className="flex-1"
+                >
+                  Confirm delete
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setDeleteStep('idle')
+                    setDeleteConfirm('')
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </>
+          )}
+
+          {deleteStep === 'deleting' && (
+            <p role="status" className="flex min-h-11 items-center justify-center gap-2 text-sm font-medium text-destructive">
+              <LoaderCircle aria-hidden="true" className="size-[18px] animate-spin" />
+              Deleting...
+            </p>
+          )}
+
+          {deleteError && <Notice tone="error" icon={CircleAlert} role="alert">{deleteError}</Notice>}
+        </SectionCard>
       </div>
     </div>
   );

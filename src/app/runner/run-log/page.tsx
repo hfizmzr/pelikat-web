@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, CircleAlert, Download, Footprints, History, LoaderCircle, Plus, Satellite, Trash2, Trophy } from "lucide-react"
+import { CircleAlert, Download, Footprints, History, Link2, LoaderCircle, Plus, Satellite, Trash2, Trophy } from "lucide-react"
 
 import { useAuth } from '@/hooks/use-auth'
 import { createClient } from '@/lib/supabase/client'
@@ -9,8 +9,17 @@ import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { formatTotalTime } from '@/lib/format-duration'
+import { EmptyState } from '@/components/app/empty-state'
+import { HeroCard } from '@/components/app/hero-card'
+import { Notice } from '@/components/app/notice'
+import { PageHeader } from '@/components/app/page-header'
+import { SectionCard } from '@/components/app/section-card'
 import { RunShareCard } from '@/components/gamification/run-share-card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { drawRunCard, cardToBlob, uploadRunCard } from '@/lib/run-card'
+import RunLogLoading from './loading'
 
 const RouteMap = dynamic(
   () => import('@/components/gamification/route-map'),
@@ -64,6 +73,8 @@ export default function RunnerRunLogPage() {
   const [submitting, setSubmitting] = useState(false)
   const [newBadges, setNewBadges] = useState<AwardedBadge[]>([])
   const [gpsRoutePoints, setGpsRoutePoints] = useState<GpsPoint[]>([])
+  // A run from the tracker is only in the form until the runner logs it.
+  const [unsavedGpsRun, setUnsavedGpsRun] = useState(false)
   // The run just saved — powers the share card under the route card.
   const [lastSavedRun, setLastSavedRun] = useState<RunLogEntry | null>(null)
 
@@ -137,6 +148,7 @@ export default function RunnerRunLogPage() {
           duration_minutes: String(m),
           duration_seconds: String(s),
         })
+        setUnsavedGpsRun(true)
       } catch {}
       localStorage.removeItem("tracker_result")
     }
@@ -179,6 +191,7 @@ export default function RunnerRunLogPage() {
     setRunLogs([data as RunLogEntry, ...runLogs])
     const savedRun = data as RunLogEntry
     setLastSavedRun(savedRun)
+    setUnsavedGpsRun(false)
     gpsTrackDataRef.current = []
     // Do NOT clear gpsRoutePoints here — the route card + share button stay
     // visible until the page reloads or a new track starts.
@@ -231,67 +244,72 @@ export default function RunnerRunLogPage() {
   const totalDistance = runLogs.reduce((acc, l) => acc + Number(l.distance_km || 0), 0)
   const totalTime = runLogs.reduce((acc, l) => acc + (l.duration_sec || 0), 0)
 
-  if (loading) {
-    return (
-      <div className="flex flex-col w-full min-h-full bg-background items-center justify-center">
-        <LoaderCircle className="size-[32px] text-muted-foreground animate-spin" />
-      </div>
-    )
-  }
+  if (loading) return <RunLogLoading />
+
+  const field = (key: keyof typeof newRun, label: string, props: React.ComponentProps<'input'>) => (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Label htmlFor={`run-${key}`}>{label}</Label>
+      <Input
+        id={`run-${key}`}
+        type="number"
+        value={newRun[key]}
+        onChange={(e) => setNewRun({ ...newRun, [key]: e.target.value })}
+        {...props}
+      />
+    </div>
+  )
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-        <div className="flex items-center h-14 px-4 pt-safe">
-          <Link href="/runner" className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2">
-            <ArrowLeft className="size-[24px]" />
-          </Link>
-          <div className="flex-1 flex flex-col items-center mr-8 truncate">
-            <h1 className="text-[16px] font-medium text-foreground leading-tight">
-              Run log
-            </h1>
-          </div>
-        </div>
-      </header>
+    <div className="flex w-full flex-col pb-6">
+      <PageHeader title="Run log" className="px-5 pt-5" />
 
-      <div className="flex flex-col px-5 py-6 gap-6 max-w-sm w-full mx-auto pb-24">
-        
-        {/* Below 360px (e.g. 320px phones) three cards leave ~55px for the
-            value; tighten padding/gap and step the number down so "573.2 km"
-            and "48h 36m" fit instead of truncating. */}
-        <div className="grid grid-cols-3 gap-3 max-[359px]:gap-2">
-          {[
-            { label: 'Distance', value: totalDistance.toFixed(1), unit: 'km' },
-            {
-              label: 'Time',
-              // "48h 36m": h/m styled like Distance's "km" (small, muted) so the
-              // total fits a third of a 320px-wide row. Exact time on hover.
-              value: formatTotalTime(totalTime).split(/(\d+)/).filter(Boolean).map((part, i) =>
-                /^\d+$/.test(part)
-                  ? part
-                  : <span key={i} className="text-[13px] font-normal text-muted-foreground">{part}</span>
-              ),
-              unit: '',
-              title: formatTime(totalTime),
-            },
-            { label: 'Runs', value: runLogs.length.toLocaleString(), unit: '' },
-          ].map((s) => (
-            <div key={s.label} className="rounded-xl border border-border/60 bg-card p-3.5 max-[359px]:p-3">
-              <p className="text-[12px] text-muted-foreground">{s.label}</p>
-              <p title={s.title} className="mt-1.5 truncate text-[17px] max-[359px]:text-[15px] leading-6 font-medium tabular-nums text-foreground">
-                {s.value}{s.unit && <span className="ml-0.5 text-[13px] font-normal text-muted-foreground">{s.unit}</span>}
-              </p>
+      <div className="flex w-full flex-col gap-6 px-5 pt-4">
+        <HeroCard aria-label="Your totals" className="p-5">
+          <p className="text-[15px]">Distance</p>
+          <p className="mt-1 text-[52px] leading-none font-bold tracking-[-0.04em] tabular-nums">
+            {totalDistance.toFixed(1)}
+            <span className="ml-1.5 text-xl font-semibold tracking-normal">km</span>
+          </p>
+          <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2">
+            {/* Whole hours and minutes; the exact time shows on hover. */}
+            <div>
+              <dt className="text-sm">Time</dt>
+              <dd title={formatTime(totalTime)} className="text-xl font-semibold tabular-nums">{formatTotalTime(totalTime)}</dd>
             </div>
-          ))}
-        </div>
+            <div>
+              <dt className="text-sm">Runs</dt>
+              <dd className="text-xl font-semibold tabular-nums">{runLogs.length.toLocaleString()}</dd>
+            </div>
+          </dl>
+          <Button
+            asChild
+            size="lg"
+            className="mt-5 h-14 w-full bg-hero-foreground text-base text-hero hover:bg-hero-foreground/90 focus-visible:ring-hero-foreground/60"
+          >
+            <Link href={linkedEventId ? `/runner/run-log/track?event=${linkedEventId}` : "/runner/run-log/track"}>
+              <Satellite aria-hidden="true" />
+              Start GPS tracking
+            </Link>
+          </Button>
+        </HeroCard>
+
+        {unsavedGpsRun && (
+          <Notice tone="warn" icon={CircleAlert} role="status">
+            <span className="font-semibold">Your GPS run is not saved yet.</span> Check it below, then tap Log run.
+          </Notice>
+        )}
+
+        {linkedEventId && (
+          <Notice tone="info" icon={Link2}>This run counts toward your linked event progress</Notice>
+        )}
 
         {gpsRoutePoints.length >= 2 && (
-          <section className="bg-card rounded-2xl border border-border/60 overflow-hidden flex flex-col">
-            <div className="p-4 border-b border-border/60 flex items-center justify-between">
-              <h2 className="text-[14px] font-medium text-foreground">Your last route</h2>
-              <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{gpsRoutePoints.length} points</span>
+          <section aria-labelledby="last-route" className="overflow-hidden rounded-3xl bg-card">
+            <div className="flex items-baseline justify-between gap-3 px-5 pt-5 pb-3">
+              <h2 id="last-route" className="text-lg leading-snug font-semibold">Your last route</h2>
+              <span className="text-[13px] tabular-nums text-muted-foreground">{gpsRoutePoints.length} points</span>
             </div>
-            <div className="p-2 aspect-video bg-background">
+            <div className="px-2 pb-2">
               <RouteMap points={gpsRoutePoints} />
             </div>
             {/* Gate the share card on the SAVED run's OWN gps_data — the route
@@ -299,7 +317,7 @@ export default function RunnerRunLogPage() {
                 the save, so a later manual save must not pair the old route
                 with its stats. Robust to null/non-array gps_data jsonb. */}
             {lastSavedRun && Array.isArray(lastSavedRun.gps_data) && lastSavedRun.gps_data.length >= 2 && (
-              <div className="p-4 border-t border-border/60">
+              <div className="px-5 pt-2 pb-5">
                 <RunShareCard
                   distanceKm={Number(lastSavedRun.distance_km)}
                   durationSec={lastSavedRun.duration_sec}
@@ -312,201 +330,108 @@ export default function RunnerRunLogPage() {
           </section>
         )}
 
-        {/* Log a Run */}
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden flex flex-col">
-          <div className="p-4 border-b border-border/60">
-            <h2 className="text-[14px] font-medium text-foreground">Log a run</h2>
-            {linkedEventId ? (
-              <p className="text-[12px] text-muted-foreground">This run counts toward your linked event progress</p>
-            ) : (
-              <p className="text-[12px] text-muted-foreground">Add your virtual run activity</p>
-            )}
+        <SectionCard title="Log a run" description="Enter the distance and time of your run">
+          {field('distance_km', 'Distance (km)', { step: '0.001', placeholder: '5.0', inputMode: 'decimal' })}
+          <div className="grid grid-cols-3 gap-3">
+            {field('duration_hours', 'Hours', { min: '0', inputMode: 'numeric' })}
+            {field('duration_minutes', 'Minutes', { min: '0', max: '59', inputMode: 'numeric' })}
+            {field('duration_seconds', 'Seconds', { min: '0', max: '59', inputMode: 'numeric' })}
           </div>
-          
-          <div className="p-5 flex flex-col gap-4">
-            <Link
-              href={linkedEventId ? `/runner/run-log/track?event=${linkedEventId}` : "/runner/run-log/track"}
-              className="w-full min-h-11 rounded-[10px] border border-border/60 text-foreground text-[14px] font-medium flex items-center justify-center gap-2 transition-[background-color,transform] hover:bg-accent active:scale-[0.98]"
-            >
-              <Satellite className="size-4 text-muted-foreground" strokeWidth={1.75} />
-              Start GPS tracking
-            </Link>
 
-            <div className="w-full h-px bg-accent/40 my-1 relative flex items-center justify-center">
-              <span className="bg-card px-2 text-muted-foreground text-[11px] font-medium absolute">or manual</span>
-            </div>
+          {logError && <Notice tone="error" icon={CircleAlert} role="alert">{logError}</Notice>}
 
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-medium text-muted-foreground ml-1">Distance (km)</label>
-                <input
-                  type="number"
-                  step="0.001"
-                  placeholder="5.0"
-                  value={newRun.distance_km}
-                  onChange={(e) => setNewRun({ ...newRun, distance_km: e.target.value })}
-                  className="w-full h-12 px-4 rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-medium text-muted-foreground ml-1">Hrs</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newRun.duration_hours}
-                    onChange={(e) => setNewRun({ ...newRun, duration_hours: e.target.value })}
-                    className="w-full h-12 px-3 text-center rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-medium text-muted-foreground ml-1">Min</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="59"
-                    value={newRun.duration_minutes}
-                    onChange={(e) => setNewRun({ ...newRun, duration_minutes: e.target.value })}
-                    className="w-full h-12 px-3 text-center rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-medium text-muted-foreground ml-1">Sec</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="59"
-                    value={newRun.duration_seconds}
-                    onChange={(e) => setNewRun({ ...newRun, duration_seconds: e.target.value })}
-                    className="w-full h-12 px-3 text-center rounded-xl bg-muted border border-border text-[14px] text-foreground focus:outline-none focus:border-primary/50"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {logError && (
-              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-                <CircleAlert className="size-[16px]" />
-                {logError}
-              </div>
-            )}
-
-            <button
-              onClick={handleAddRun}
-              disabled={submitting}
-              className="w-full py-3.5 mt-2 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-            >
-              {submitting ? (
-                <>
-                  <LoaderCircle className="size-[18px] animate-spin" />
-                  Logging...
-                </>
-              ) : (
-                <>
-                  <Plus className="size-[18px]" />
-                  Log run
-                </>
-              )}
-            </button>
-          </div>
-        </section>
+          <Button size="lg" onClick={handleAddRun} disabled={submitting} className="w-full">
+            {submitting ? <LoaderCircle className="animate-spin" /> : <Plus />}
+            {submitting ? 'Logging...' : 'Log run'}
+          </Button>
+        </SectionCard>
 
         {newBadges.length > 0 && (
-          <section className="bg-success/10 border border-success/30 rounded-2xl p-5 flex flex-col gap-4 relative overflow-hidden">
-            <div className="flex items-center gap-2 text-success">
-              <Trophy className="size-[24px]" />
-              <h2 className="text-[16px] font-medium">Badges earned</h2>
-            </div>
-            <div className="grid grid-cols-2 gap-3 relative z-10">
+          <section aria-labelledby="new-badges" role="status" className="flex flex-col gap-4 rounded-3xl bg-attention p-5 text-attention-foreground">
+            <h2 id="new-badges" className="flex items-center gap-2.5 text-lg leading-snug font-semibold">
+              <Trophy aria-hidden="true" className="size-5 shrink-0" />
+              Badges earned
+            </h2>
+            <ul className="flex flex-col gap-2">
               {newBadges.map((badge) => (
-                <div key={badge.badge_key} className="bg-background/80 p-3 rounded-xl border border-success/20 flex flex-col items-center text-center">
-                  <span className="text-[24px] mb-2">{badge.icon}</span>
-                  <p className="text-[12px] font-medium text-foreground leading-tight">{badge.name}</p>
+                <li key={badge.badge_key} className="flex flex-col gap-3 rounded-2xl bg-card p-4 text-card-foreground">
+                  <p className="flex items-center gap-3 font-semibold">
+                    <span aria-hidden="true" className="text-2xl leading-none">{badge.icon}</span>
+                    {badge.name}
+                  </p>
                   {badge.cert_url && (
-                    <a
-                      href={badge.cert_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-2 w-full py-1.5 rounded-md bg-primary text-primary-foreground text-[11px] font-medium flex items-center justify-center gap-1 active:scale-[0.98] transition-transform"
-                    >
-                      <Download className="size-[12px]" />
-                      Download certificate
-                    </a>
+                    <Button asChild variant="secondary" className="w-full">
+                      <a href={badge.cert_url} target="_blank" rel="noopener noreferrer">
+                        <Download />
+                        Download certificate
+                      </a>
+                    </Button>
                   )}
-                </div>
+                </li>
               ))}
-            </div>
-            <button 
+            </ul>
+            <Button
+              variant="ghost"
               onClick={() => setNewBadges([])}
-              className="w-full py-2.5 rounded-lg bg-success/20 text-success text-[12px] font-medium active:scale-[0.98] transition-transform"
+              className="hover:bg-attention-foreground/10 hover:text-attention-foreground dark:hover:bg-attention-foreground/10"
             >
               Dismiss
-            </button>
+            </Button>
           </section>
         )}
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-[16px] font-medium text-foreground ml-1">Run history</h2>
-          
-          {runLogs.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              {runLogs.map((log) => (
-                <div key={log.id} className="bg-card rounded-xl border border-border/60 p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="size-10 rounded-lg flex items-center justify-center border border-border/60 text-muted-foreground">
-                        {log.gps_data ? (
-                          <Satellite className="size-[20px]" />
-                        ) : (
-                          <Footprints className="size-[20px]" />
-                        )}
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[15px] font-medium text-foreground">{log.distance_km} km</span>
-                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                          <span>{formatTime(log.duration_sec)}</span>
-                          <span>•</span>
-                          <span>{(log.pace_min_km || 0).toFixed(1)} min/km</span>
-                        </div>
-                      </div>
-                    </div>
+        <section aria-labelledby="run-history" className="flex flex-col gap-2.5">
+          <h2 id="run-history" className="text-lg leading-snug font-semibold">Run history</h2>
 
-                    <div className="flex flex-col items-end gap-2">
-                      <span className="text-[11px] text-muted-foreground">
-                        {new Date(log.logged_at).toLocaleDateString('en-MY', { month: 'short', day: 'numeric' })}
+          {runLogs.length > 0 ? (
+            <ul className="flex flex-col gap-2">
+              {runLogs.map((log) => {
+                const day = new Date(log.logged_at).toLocaleDateString('en-MY', { month: 'short', day: 'numeric' })
+                return (
+                  <li key={log.id} className="rounded-3xl bg-card py-3 pr-2 pl-4">
+                    <div className="flex items-center gap-3.5">
+                      <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-secondary text-secondary-foreground">
+                        {log.gps_data ? <Satellite className="size-5" /> : <Footprints className="size-5" />}
                       </span>
-                      <button
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-baseline justify-between gap-2">
+                          <span className="font-semibold tabular-nums">{log.distance_km} km</span>
+                          <span className="shrink-0 text-[13px] text-muted-foreground">{day}</span>
+                        </p>
+                        <p className="text-[13px] tabular-nums text-muted-foreground">
+                          {formatTime(log.duration_sec)} · {(log.pace_min_km || 0).toFixed(1)} min/km
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
                         onClick={() => handleDelete(log.id)}
-                        className="w-8 h-8 rounded-full bg-destructive/10 text-destructive flex items-center justify-center active:scale-[0.98] transition-transform"
+                        aria-label={`Delete run: ${log.distance_km} km, ${day}`}
+                        className="text-muted-foreground hover:text-destructive"
                       >
-                        <Trash2 className="size-[16px]" />
-                      </button>
+                        <Trash2 />
+                      </Button>
                     </div>
-                  </div>
-                  {/* Manual entries (no gps_data) get no share button. */}
-                  {log.gps_data && log.gps_data.length >= 2 && (
-                    <div className="mt-3">
-                      <RunShareCard
-                        distanceKm={Number(log.distance_km)}
-                        durationSec={log.duration_sec}
-                        paceMinKm={log.pace_min_km}
-                        gpsPoints={log.gps_data}
-                        runId={log.id}
-                      />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                    {/* Manual entries (no gps_data) get no share button. */}
+                    {log.gps_data && log.gps_data.length >= 2 && (
+                      <div className="mt-3 mb-1 pr-2">
+                        <RunShareCard
+                          distanceKm={Number(log.distance_km)}
+                          durationSec={log.duration_sec}
+                          paceMinKm={log.pace_min_km}
+                          gpsPoints={log.gps_data}
+                          runId={log.id}
+                        />
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
           ) : (
-            <div className="bg-card rounded-2xl border border-border/60 p-8 flex flex-col items-center text-center">
-              <History className="size-[32px] text-muted-foreground/50 mb-2" />
-              <p className="text-[13px] text-muted-foreground">No runs logged yet</p>
-            </div>
+            <EmptyState icon={History} title="No runs logged yet" />
           )}
         </section>
-
       </div>
     </div>
   )

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import { ArrowLeft } from 'lucide-react'
-import Link from 'next/link'
+import { TopBar } from '@/components/app/top-bar'
 import { createClient } from '@/lib/supabase/server'
 import { NotificationList, type InboxItem } from '@/components/notifications/notification-list'
 import { PushSettingsCard } from '@/components/notifications/push-settings-card'
@@ -35,23 +34,9 @@ export default async function RunnerNotificationsPage() {
   })
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-        <div className="flex items-center h-14 px-4 pt-safe">
-          <Link
-            href="/runner"
-            aria-label="Back"
-            className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2"
-          >
-            <ArrowLeft className="size-[24px]" />
-          </Link>
-          <div className="flex-1 flex flex-col items-center mr-8 truncate">
-            <h1 className="text-[16px] font-medium text-foreground leading-tight">Notifications</h1>
-          </div>
-        </div>
-      </header>
-
-      <div className="flex flex-col px-5 py-5 gap-5">
+    <div className="flex w-full flex-col">
+      <TopBar href="/runner" title="Notifications" />
+      <div className="flex flex-col gap-5 px-5 pt-1 pb-6">
         <PushSettingsCard />
         <NotificationList items={items} />
       </div>

@@ -1,19 +1,45 @@
 'use client'
 
-import { CircleAlert, CircleCheck, Hourglass, LoaderCircle, ShieldCheck } from 'lucide-react'
+import { CircleAlert, CircleCheck, Hourglass, LoaderCircle, ShieldCheck, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 // ── Checkout state cards ────────────────────────────────────────
 // One visual shell for every payment state so switching between
 // creating → qr → awaiting → confirmed/failed never shifts layout.
-// Mobile-first: every interactive element is ≥44px tall.
+// Mobile-first: every interactive element is ≥44px tall (Button lg, h-12).
 
-function StateCard({ children, className = '' }: { children: ReactNode; className?: string }) {
+const TONES = {
+  busy: 'bg-secondary text-secondary-foreground',
+  neutral: 'bg-muted text-muted-foreground',
+  success: 'bg-success/12 text-success',
+  error: 'bg-destructive/10 text-destructive',
+}
+
+function StateCard({
+  icon: Icon,
+  tone,
+  title,
+  text,
+  children,
+}: {
+  icon: LucideIcon
+  tone: keyof typeof TONES
+  title: string
+  text: ReactNode
+  children?: ReactNode
+}) {
   return (
-    <section
-      className={`bg-card rounded-2xl border border-border/60 p-5 flex flex-col items-center text-center gap-3 ${className}`}
-    >
+    <section className="flex min-h-[200px] flex-col items-center justify-center gap-4 rounded-3xl bg-card p-5 text-center">
+      <span aria-hidden="true" className={cn('flex size-14 items-center justify-center rounded-full', TONES[tone])}>
+        <Icon className={cn('size-7', tone === 'busy' && 'animate-spin motion-reduce:animate-none')} />
+      </span>
+      <div>
+        <h3 className="text-lg leading-snug font-semibold text-balance">{title}</h3>
+        <p className="mt-1 text-[15px] text-pretty text-muted-foreground">{text}</p>
+      </div>
       {children}
     </section>
   )
@@ -22,35 +48,23 @@ function StateCard({ children, className = '' }: { children: ReactNode; classNam
 /** Provider session is being created. Spinner only — no layout shift. */
 export function CreatingState() {
   return (
-    <StateCard className="min-h-[168px] justify-center">
-      <LoaderCircle className="size-[32px] text-primary animate-spin motion-reduce:animate-none" aria-hidden="true" />
-      <div>
-        <h3 className="text-[15px] font-medium text-foreground">Preparing your payment…</h3>
-        <p className="text-[12px] text-muted-foreground mt-1">Setting up a secure DuitNow session.</p>
-      </div>
-    </StateCard>
+    <StateCard icon={LoaderCircle} tone="busy" title="Preparing your payment…" text="Setting up a secure DuitNow session." />
   )
 }
 
 /** Handing off to the HitPay hosted checkout (FPX / e-wallet). */
 export function RedirectingState({ checkoutUrl }: { checkoutUrl?: string | null }) {
   return (
-    <StateCard className="min-h-[168px] justify-center">
-      <LoaderCircle className="size-[32px] text-primary animate-spin motion-reduce:animate-none" aria-hidden="true" />
-      <div>
-        <h3 className="text-[15px] font-medium text-foreground">Redirecting to secure checkout…</h3>
-        <p className="text-[12px] text-muted-foreground mt-1">
-          FPX online banking and e-wallets open in HitPay&apos;s secure window. You&apos;ll come back here
-          automatically.
-        </p>
-      </div>
+    <StateCard
+      icon={LoaderCircle}
+      tone="busy"
+      title="Redirecting to secure checkout…"
+      text="FPX online banking and e-wallets open in HitPay's secure window. You'll come back here automatically."
+    >
       {checkoutUrl && (
-        <a
-          href={checkoutUrl}
-          className="mt-1 inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-accent text-accent-foreground text-[13px] font-medium"
-        >
-          Not redirected? Tap here
-        </a>
+        <Button asChild variant="secondary" size="lg">
+          <a href={checkoutUrl}>Not redirected? Tap here</a>
+        </Button>
       )}
     </StateCard>
   )
@@ -59,17 +73,12 @@ export function RedirectingState({ checkoutUrl }: { checkoutUrl?: string | null 
 /** Back from hosted checkout / QR scanned — confirmation is pending. */
 export function AwaitingState() {
   return (
-    <StateCard className="min-h-[168px] justify-center">
-      <div className="relative size-[40px] flex items-center justify-center" aria-hidden="true">
-        <LoaderCircle className="size-[24px] text-primary animate-spin motion-reduce:animate-none" />
-      </div>
-      <div>
-        <h3 className="text-[15px] font-medium text-foreground">Confirming your payment…</h3>
-        <p className="text-[12px] text-muted-foreground mt-1">
-          Keep this page open — we&apos;re checking with your bank. This usually takes a few seconds.
-        </p>
-      </div>
-    </StateCard>
+    <StateCard
+      icon={LoaderCircle}
+      tone="busy"
+      title="Confirming your payment…"
+      text="Keep this page open — we're checking with your bank. This usually takes a few seconds."
+    />
   )
 }
 
@@ -91,42 +100,28 @@ export function ConfirmedState({
 }) {
   const isVirtual = eventType === 'virtual'
   return (
-    <div className="bg-success/10 border border-success/30 p-5 rounded-2xl flex flex-col items-center text-center gap-3">
-      <CircleCheck className="size-[40px] text-success" aria-hidden="true" />
-      <div>
-        <h3 className="text-[16px] font-medium text-success mb-1">{title}</h3>
-        <p className="text-[13px] text-success/80">{subtitle}</p>
-      </div>
+    <StateCard icon={CircleCheck} tone="success" title={title} text={subtitle}>
       {bibNumber && !isVirtual && (
-        <div className="w-full bg-card/60 rounded-xl border border-success/20 px-4 py-3 flex items-center justify-between">
-          <span className="text-[11px] font-medium text-muted-foreground">Your BIB</span>
-          <span className="font-mono text-[18px] font-medium text-foreground">{bibNumber}</span>
+        <div className="flex w-full items-center justify-between gap-4 rounded-2xl bg-muted px-4 py-3">
+          <span className="text-sm text-muted-foreground">Your BIB</span>
+          <span className="font-mono text-2xl font-bold">{bibNumber}</span>
         </div>
       )}
       {isVirtual ? (
-        <Link
-          href={`/runner/events/${eventId}`}
-          className="w-full inline-flex items-center justify-center min-h-[44px] py-3 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium active:scale-[0.98] transition-transform"
-        >
-          Back to event
-        </Link>
+        <Button asChild size="lg" className="w-full">
+          <Link href={`/runner/events/${eventId}`}>Back to event</Link>
+        </Button>
       ) : (
-        <>
-          <Link
-            href={`/runner/events/${eventId}/bib`}
-            className="w-full inline-flex items-center justify-center min-h-[44px] py-3 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium active:scale-[0.98] transition-transform"
-          >
-            View digital BIB
-          </Link>
-          <Link
-            href={`/runner/events/${eventId}`}
-            className="inline-flex items-center min-h-[44px] text-[12px] font-medium text-muted-foreground underline underline-offset-2"
-          >
-            Back to event
-          </Link>
-        </>
+        <div className="flex w-full flex-col gap-1">
+          <Button asChild size="lg" className="w-full">
+            <Link href={`/runner/events/${eventId}/bib`}>View digital BIB</Link>
+          </Button>
+          <Button asChild variant="ghost" size="lg" className="w-full">
+            <Link href={`/runner/events/${eventId}`}>Back to event</Link>
+          </Button>
+        </div>
       )}
-    </div>
+    </StateCard>
   )
 }
 
@@ -142,30 +137,20 @@ export function PaymentErrorState({
 }) {
   const expired = kind === 'expired'
   return (
-    <StateCard>
-      {expired ? (
-        <Hourglass className="size-[40px] text-muted-foreground" aria-hidden="true" />
-      ) : (
-        <CircleAlert className="size-[40px] text-destructive" aria-hidden="true" />
-      )}
-      <div>
-        <h3 className="text-[15px] font-medium text-foreground">
-          {expired ? 'Payment session expired' : "Payment didn't go through"}
-        </h3>
-        <p className="text-[12px] text-muted-foreground mt-1">
-          {reason ??
-            (expired
-              ? 'The payment session timed out before it was completed. Start a new payment to continue.'
-              : 'No payment was taken. You can safely try again.')}
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="w-full inline-flex items-center justify-center min-h-[44px] py-3 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium active:scale-[0.98] transition-transform"
-      >
+    <StateCard
+      icon={expired ? Hourglass : CircleAlert}
+      tone={expired ? 'neutral' : 'error'}
+      title={expired ? 'Payment session expired' : "Payment didn't go through"}
+      text={
+        reason ??
+        (expired
+          ? 'The payment session timed out before it was completed. Start a new payment to continue.'
+          : 'No payment was taken. You can safely try again.')
+      }
+    >
+      <Button type="button" size="lg" onClick={onRetry} className="w-full">
         Try again
-      </button>
+      </Button>
     </StateCard>
   )
 }
@@ -176,41 +161,33 @@ export function PaymentErrorState({
  */
 export function StillConfirmingState() {
   return (
-    <StateCard className="min-h-[168px] justify-center">
-      <Hourglass className="size-[40px] text-muted-foreground" aria-hidden="true" />
-      <div>
-        <h3 className="text-[15px] font-medium text-foreground">
-          Still confirming your payment
-        </h3>
-        <p className="text-[12px] text-muted-foreground mt-1">
-          We&apos;re still confirming your payment. Please check back in a few
-          minutes — do NOT pay again while it is confirming.
-        </p>
-      </div>
-    </StateCard>
+    <StateCard
+      icon={Hourglass}
+      tone="neutral"
+      title="Still confirming your payment"
+      text="We're still confirming your payment. Please check back in a few minutes — do NOT pay again while it is confirming."
+    />
   )
 }
 
 /** Idle entry card for the HitPay flow: what you pay and how. */
 export function PayMethodCard({ amount, onStart }: { amount: number; onStart: () => void }) {
   return (
-    <section className="bg-card rounded-2xl border border-border/60 p-5 flex flex-col gap-4">
-      <div className="flex items-start gap-3">
-        <ShieldCheck className="size-[20px] text-primary shrink-0 mt-0.5" aria-hidden="true" />
-        <div className="flex flex-col gap-1">
-          <span className="text-[14px] font-medium text-foreground">DuitNow QR / FPX</span>
-          <span className="text-[12px] text-muted-foreground">
+    <section className="flex flex-col gap-5 rounded-3xl bg-card p-5">
+      <div className="flex items-start gap-3.5">
+        <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-secondary text-secondary-foreground">
+          <ShieldCheck className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="font-semibold">DuitNow QR / FPX</h3>
+          <p className="mt-0.5 text-sm text-pretty text-muted-foreground">
             Scan with your banking app, or pay by FPX online banking / e-wallet. Secured by HitPay.
-          </span>
+          </p>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={onStart}
-        className="w-full inline-flex items-center justify-center min-h-[44px] py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium active:scale-[0.98] transition-transform"
-      >
+      <Button type="button" size="lg" onClick={onStart} className="h-14 w-full text-base">
         Pay RM {amount}
-      </button>
+      </Button>
     </section>
   )
 }

@@ -16,7 +16,9 @@ import {
   formatShippingAddress,
   type RunnerMerchOrder,
 } from '@/lib/merch'
-import { DetailRow, Notice, OrderStatusChip, formatOrderDate } from '@/components/merch/store/store-ui'
+import { DetailRow } from '@/components/app/detail-row'
+import { Notice } from '@/components/app/notice'
+import { OrderStatusChip, formatOrderDate } from '@/components/merch/store/store-ui'
 import { cn } from '@/lib/utils'
 import { PendingOrderActions } from '@/components/merch/store/pending-order-actions'
 

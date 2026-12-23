@@ -164,5 +164,5 @@ export default function RouteMap({ points }: { points: GpsPoint[] }) {
     updateData()
   }, [updateData])
 
-  return <div ref={containerRef} className="h-64 w-full rounded-lg" />
+  return <div ref={containerRef} className="h-64 w-full overflow-hidden rounded-2xl" />
 }

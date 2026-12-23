@@ -1,11 +1,12 @@
-import { ArrowLeft } from "lucide-react"
+import { Lock } from "lucide-react"
+import { EmptyState } from '@/components/app/empty-state'
+import { TopBar } from '@/components/app/top-bar'
 import { createClient } from '@/lib/supabase/server'
 import { LiveLeaderboard, type LeaderboardEntry } from '@/components/gamification/live-leaderboard'
 import { EventThemeScope } from '@/components/theme/event-theme-scope'
 import { scopedLeaderboardEventId } from './scope'
 import { LeaderboardFilters } from './filters'
 import { ExportCSV } from './export-csv'
-import Link from 'next/link'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
@@ -111,53 +112,27 @@ export default async function RunnerLeaderboardPage({
         : 'Rankings across physical and virtual events'
 
   const content = (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-        <div className="flex items-center h-14 px-4 pt-safe">
-          <Link href="/runner" className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2">
-            <ArrowLeft className="size-[24px]" />
-          </Link>
-          <div className="flex-1 flex flex-col items-center mr-8 truncate">
-            <h1 className="text-[16px] font-medium text-foreground leading-tight">
-              Leaderboard
-            </h1>
-          </div>
-        </div>
-      </header>
+    <div className="flex w-full flex-col">
+      <TopBar href="/runner" title="Leaderboard" action={<ExportCSV eventId={event_id} gender={gender} />} />
 
-      <div className="flex flex-col px-5 py-6 gap-6 max-w-sm w-full mx-auto pb-24">
-        
+      <div className="flex w-full flex-col gap-4 px-5 pt-1 pb-6">
         <div>
-          <h2 className="text-[20px] font-medium text-foreground">
+          <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-balance wrap-break-word">
             {selectedEvent ? selectedEvent.name : 'Global rankings'}
           </h2>
-          <p className="text-[13px] text-muted-foreground mt-0.5">{rankingsSubtitle}</p>
+          <p className="mt-1 text-[15px] text-muted-foreground">{rankingsSubtitle}</p>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <LeaderboardFilters
-              events={events ?? []}
-              categories={(categories as { id: string; name: string }[]) ?? []}
-              showCategories={!!event_id && event_id !== 'all'}
-            />
-            <ExportCSV
-              eventId={event_id}
-              gender={gender}
-            />
-          </div>
-        </div>
+        <LeaderboardFilters
+          events={events ?? []}
+          categories={(categories as { id: string; name: string }[]) ?? []}
+          showCategories={!!event_id && event_id !== 'all'}
+        />
 
         {resultsLocked ? (
-          <div className="bg-card rounded-xl border border-border/60 p-10 flex flex-col items-center text-center gap-3">
-            <div>
-              <h2 className="text-[16px] font-medium text-foreground mb-1">Results are not published yet</h2>
-              <p className="text-[13px] text-muted-foreground">
-                The organizer hasn&apos;t published results for this event yet.
-              </p>
-            </div>
-          </div>
+          <EmptyState icon={Lock} title="Results are not published yet">
+            The organizer hasn&apos;t published results for this event yet.
+          </EmptyState>
         ) : (
           <LiveLeaderboard
             initialData={leaderboard || []}
@@ -170,7 +145,6 @@ export default async function RunnerLeaderboardPage({
             publishedIds={publishedIds}
           />
         )}
-
       </div>
     </div>
   )

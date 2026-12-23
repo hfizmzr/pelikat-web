@@ -1,7 +1,6 @@
 'use client'
 
-import { statusLabel } from '@/components/ui/status-tag'
-import { ArrowLeft, CircleAlert, CreditCard, LoaderCircle, ReceiptText, TriangleAlert } from "lucide-react"
+import { CircleAlert, LoaderCircle, TriangleAlert } from "lucide-react"
 import { useState, useTransition, useEffect, useCallback, useRef } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -10,6 +9,13 @@ import Link from 'next/link'
 import { confirmFreeRegistration, createHitpayCheckout, getPaymentStatus } from '@/components/events/actions'
 import { confirmDummyPayment } from '@/lib/actions/payments'
 import { createCheckout, confirmPayment, getPaymentProvider } from '@/lib/payments/mock'
+import { DetailRow } from '@/components/app/detail-row'
+import { EmptyState } from '@/components/app/empty-state'
+import { Notice } from '@/components/app/notice'
+import { SectionCard } from '@/components/app/section-card'
+import { TopBar } from '@/components/app/top-bar'
+import { Button } from '@/components/ui/button'
+import { StatusTag, statusLabel } from '@/components/ui/status-tag'
 import DuitNowQrPanel from '@/components/payments/duitnow-qr-panel'
 import {
   CreatingState,
@@ -20,6 +26,7 @@ import {
   StillConfirmingState,
   PayMethodCard,
 } from '@/components/payments/checkout-states'
+import PaymentLoading from './loading'
 
 type HitpayPhase =
   | 'idle'
@@ -305,27 +312,25 @@ export default function PaymentPage() {
     })
   }
 
-  if (loading) {
-    return (
-      <div className="flex flex-col w-full min-h-full bg-background items-center justify-center">
-        <LoaderCircle className="size-[32px] text-muted-foreground animate-spin motion-reduce:animate-none" />
-      </div>
-    )
-  }
+  if (loading) return <PaymentLoading />
+
+  const topBar = <TopBar href={`/runner/events/${id}`} title="Payment" />
 
   if (!registration) {
     return (
-      <div className="flex flex-col w-full min-h-full bg-background items-center justify-center px-5 text-center">
-        <div className="w-16 h-16 bg-card rounded-full flex items-center justify-center mb-4 border border-border/60">
-          <TriangleAlert className="size-[32px] text-muted-foreground" />
+      <div className="flex w-full flex-col">
+        {topBar}
+        <div className="px-5 pt-1 pb-6">
+          <EmptyState
+            icon={TriangleAlert}
+            title="Registration not found"
+            action={
+              <Button asChild>
+                <Link href={`/runner/events/${id}`}>Back to event</Link>
+              </Button>
+            }
+          />
         </div>
-        <p className="text-[14px] text-foreground font-medium mb-4">Registration not found</p>
-        <Link
-          href={`/runner/events/${id}`}
-          className="px-6 py-3 rounded-xl bg-accent text-accent-foreground text-[13px] font-medium"
-        >
-          Back to event
-        </Link>
       </div>
     )
   }
@@ -336,53 +341,32 @@ export default function PaymentPage() {
   const amount = rawPrice ?? 0
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-        <div className="flex items-center h-14 px-4 pt-safe">
-          <Link href={`/runner/events/${id}`} className="w-11 h-11 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2">
-            <ArrowLeft className="size-[24px]" />
-          </Link>
-          <h1 className="flex-1 text-[16px] font-medium text-foreground text-center mr-8 truncate">
-            Payment
-          </h1>
-        </div>
-      </header>
+    <div className="flex w-full flex-col">
+      {topBar}
 
-      <div className="flex flex-col px-5 py-6 gap-6 max-w-sm w-full mx-auto">
-        <div className="flex flex-col text-center">
-          <h2 className="text-[20px] font-medium text-foreground mb-1">Complete registration</h2>
-          <p className="text-[13px] text-muted-foreground">{registration.events?.name}</p>
+      <div className="flex w-full flex-col gap-4 px-5 pt-1 pb-6">
+        <div>
+          <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-balance">Complete registration</h2>
+          <p className="mt-1 text-[15px] wrap-break-word text-muted-foreground">{registration.events?.name}</p>
         </div>
 
-        <section className="bg-card rounded-2xl border border-border/60 overflow-hidden">
-          <div className="bg-muted p-4 flex items-center gap-2 border-b border-border/60">
-            <ReceiptText className="size-[18px] text-muted-foreground" />
-            <span className="text-[14px] font-medium text-foreground">Order summary</span>
-          </div>
-          <div className="p-4 flex flex-col gap-3">
-            <div className="flex justify-between items-center text-[13px]">
-              <span className="text-muted-foreground">Category</span>
-              <span className="text-foreground font-medium">{registration.race_categories?.name}</span>
+        <SectionCard title="Order summary">
+          <dl className="flex flex-col gap-3 text-[15px]">
+            <DetailRow label="Category">
+              <span className="font-semibold">{registration.race_categories?.name}</span>
+            </DetailRow>
+            <DetailRow label="BIB">
+              <span className="font-mono font-semibold">{registration.bib_number ?? 'TBA'}</span>
+            </DetailRow>
+            <DetailRow label="Status">
+              <StatusTag status={registration.payment_status} />
+            </DetailRow>
+            <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-border pt-4">
+              <dt className="font-semibold">Total to pay</dt>
+              <dd className="text-2xl font-semibold tabular-nums">{isFreeCategory ? 'Free (RM 0)' : `RM ${amount}`}</dd>
             </div>
-            <div className="flex justify-between items-center text-[13px]">
-              <span className="text-muted-foreground">BIB</span>
-              <span className="font-mono text-foreground font-medium">{registration.bib_number ?? 'TBA'}</span>
-            </div>
-            <div className="flex justify-between items-center text-[13px]">
-              <span className="text-muted-foreground">Status</span>
-              <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-accent text-muted-foreground">
-                {statusLabel(registration.payment_status)}
-              </span>
-            </div>
-            <div className="border-t border-border/40 pt-3 mt-1 flex justify-between items-center">
-              <span className="text-[14px] font-medium text-foreground">Total to pay</span>
-              <span className="text-[16px] font-medium text-primary">
-                {isFreeCategory ? 'Free (RM 0)' : `RM ${amount}`}
-              </span>
-            </div>
-          </div>
-        </section>
+          </dl>
+        </SectionCard>
 
         {isFreeCategory ? (
           phase === 'confirmed' || isConfirmedStatus(registration.payment_status) ? (
@@ -394,58 +378,28 @@ export default function PaymentPage() {
               subtitle="No payment required. See you at the start line."
             />
           ) : registration.payment_status === 'pending' ? (
-            <section className="bg-card rounded-2xl border border-border/60 p-5 flex flex-col gap-4">
-              <div className="flex flex-col gap-1">
-                <span className="text-[14px] font-medium text-foreground">Free category — no payment required</span>
-                <span className="text-[12px] text-muted-foreground">
-                  Confirm your free registration to receive your BIB and confirmation message.
-                </span>
-              </div>
-
-              {error && (
-                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-[12px] flex items-center gap-2">
-                  <CircleAlert className="size-[16px]" />
-                  {error}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleConfirmFree}
-                disabled={isPending}
-                className="w-full inline-flex items-center justify-center min-h-[44px] py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-              >
-                {isPending ? (
-                  <>
-                    <LoaderCircle className="size-[18px] animate-spin motion-reduce:animate-none" />
-                    Confirming...
-                  </>
-                ) : (
-                  'Confirm free registration'
-                )}
-              </button>
-            </section>
+            <SectionCard
+              title="Free category — no payment required"
+              description="Confirm your free registration to receive your BIB and confirmation message."
+            >
+              {error && <Notice tone="error" icon={CircleAlert} role="alert">{error}</Notice>}
+              <Button type="button" size="lg" onClick={handleConfirmFree} disabled={isPending} className="w-full">
+                {isPending && <LoaderCircle className="animate-spin motion-reduce:animate-none" />}
+                {isPending ? 'Confirming...' : 'Confirm free registration'}
+              </Button>
+            </SectionCard>
           ) : (
-            <section className="bg-card rounded-2xl border border-border/60 p-5 flex flex-col items-center text-center gap-3">
-              <CircleAlert className="size-[32px] text-muted-foreground" aria-hidden="true" />
-              <div>
-                <h3 className="text-[15px] font-medium text-foreground">
-                  Registration {statusLabel(registration.payment_status).toLowerCase()}
-                </h3>
-                <p className="text-[12px] text-muted-foreground mt-1">
-                  This free registration cannot be confirmed from here.
-                </p>
-              </div>
-              <Link
-                href={`/runner/events/${id}`}
-                className="w-full inline-flex items-center justify-center min-h-[44px] py-3 rounded-xl bg-accent text-accent-foreground text-[13px] font-medium"
-              >
-                Back to event
-              </Link>
-            </section>
+            <SectionCard
+              title={`Registration ${statusLabel(registration.payment_status).toLowerCase()}`}
+              description="This free registration cannot be confirmed from here."
+            >
+              <Button asChild variant="secondary" size="lg" className="w-full">
+                <Link href={`/runner/events/${id}`}>Back to event</Link>
+              </Button>
+            </SectionCard>
           )
         ) : isHitpay ? (
-          <div ref={stateRegionRef} tabIndex={-1} role="status" aria-live="polite" className="flex flex-col rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <div ref={stateRegionRef} tabIndex={-1} role="status" aria-live="polite" className="flex flex-col rounded-3xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
             {phase === 'idle' && <PayMethodCard amount={amount} onStart={startCheckout} />}
             {phase === 'creating' && <CreatingState />}
 
@@ -477,37 +431,16 @@ export default function PaymentPage() {
             {phase === 'confirmed' ? (
               <ConfirmedState bibNumber={bibNumber} eventId={id} eventType={registration.events?.event_type} />
             ) : (
-              <section className="bg-card rounded-2xl border border-border/60 p-5 flex flex-col gap-4">
-                <div className="flex items-start gap-3">
-                  <CreditCard className="size-[20px] text-primary" />
-                  <div className="flex flex-col">
-                    <span className="text-[14px] font-medium text-foreground">Mock gateway</span>
-                    <span className="text-[12px] text-muted-foreground">This simulates a successful payment (PAYMENT_PROVIDER=mock). No real transaction occurs.</span>
-                  </div>
-                </div>
-
-                {error && (
-                  <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-[12px] flex items-center gap-2">
-                    <CircleAlert className="size-[16px]" />
-                    {error}
-                  </div>
-                )}
-
-                <button
-                  onClick={handleMockPayment}
-                  disabled={isPending}
-                  className="w-full py-3.5 mt-2 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-                >
-                  {isPending ? (
-                    <>
-                      <LoaderCircle className="size-[18px] animate-spin motion-reduce:animate-none" />
-                      Processing...
-                    </>
-                  ) : (
-                    'Confirm payment'
-                  )}
-                </button>
-              </section>
+              <SectionCard
+                title="Mock gateway"
+                description="This simulates a successful payment (PAYMENT_PROVIDER=mock). No real transaction occurs."
+              >
+                {error && <Notice tone="error" icon={CircleAlert} role="alert">{error}</Notice>}
+                <Button size="lg" onClick={handleMockPayment} disabled={isPending} className="w-full">
+                  {isPending && <LoaderCircle className="animate-spin motion-reduce:animate-none" />}
+                  {isPending ? 'Processing...' : 'Confirm payment'}
+                </Button>
+              </SectionCard>
             )}
           </>
         )}

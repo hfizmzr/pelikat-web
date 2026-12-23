@@ -50,13 +50,13 @@ export function LeaderboardFilters({
     router.push(`${pathname}?${params.toString()}`)
   }
 
+  const hasCategories = !!showCategories && !!categories?.length
+
   return (
-    <div className="flex gap-2 flex-1 min-w-0 flex-wrap">
-      {/* Triggers use w-0/min-w-0 (overriding the shadcn w-fit base) so flex
-      sizing governs and long event names truncate instead of pushing the
-      gender select off the max-w-sm container. */}
+    // Category and gender share a row while both fit; min-w-0 lets a long name shorten.
+    <div className="flex flex-wrap gap-2">
       <Select value={currentEvent} onValueChange={(v) => updateParams('event_id', v)}>
-        <SelectTrigger size="sm" className="flex-[2] w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+        <SelectTrigger aria-label="Event" className="w-full min-w-0 bg-card">
           <SelectValue className="min-w-0" />
         </SelectTrigger>
         <SelectContent>
@@ -67,14 +67,14 @@ export function LeaderboardFilters({
         </SelectContent>
       </Select>
 
-      {showCategories && categories && categories.length > 0 && (
+      {hasCategories && (
         <Select value={currentCategory} onValueChange={(v) => updateParams('category_id', v)}>
-          <SelectTrigger size="sm" className="flex-1 w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+          <SelectTrigger aria-label="Category" className="max-w-full min-w-0 flex-auto bg-card">
             <SelectValue className="min-w-0" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All categories</SelectItem>
-            {categories.map((c) => (
+            {categories?.map((c) => (
               <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
             ))}
           </SelectContent>
@@ -82,11 +82,11 @@ export function LeaderboardFilters({
       )}
 
       <Select value={currentGender} onValueChange={(v) => updateParams('gender', v)}>
-        <SelectTrigger size="sm" className="flex-1 w-0 min-w-0 rounded-xl bg-muted text-[13px]">
+        <SelectTrigger aria-label="Gender" className="max-w-full min-w-0 flex-auto bg-card">
           <SelectValue className="min-w-0" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">All</SelectItem>
+          <SelectItem value="all">All genders</SelectItem>
           <SelectItem value="M">Male</SelectItem>
           <SelectItem value="F">Female</SelectItem>
         </SelectContent>

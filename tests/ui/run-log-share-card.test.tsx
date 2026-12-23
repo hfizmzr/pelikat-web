@@ -261,3 +261,37 @@ describe('run-log page share card wiring', () => {
     expect(screen.queryByText(/failed to log run/i)).not.toBeInTheDocument()
   })
 })
+
+describe('run-log page unsaved GPS run', () => {
+  it('says a tracked run is not saved until it is logged', async () => {
+    localStorage.setItem(
+      'tracker_result',
+      JSON.stringify({ distance_km: 5.02, duration_sec: 1595, pace_min_km: 5.3, gps_points: GPS_POINTS }),
+    )
+    h.rpcResult = { data: GPS_RUN, error: null }
+    render(<RunnerRunLogPage />)
+    expect(await screen.findByText('Your GPS run is not saved yet.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Log run' }))
+    await waitFor(() => expect(screen.queryByText('Your GPS run is not saved yet.')).toBeNull())
+    expect(h.rpcArgs[0].p_gps_data).toEqual(GPS_POINTS)
+  })
+
+  it('keeps saying so when saving fails', async () => {
+    localStorage.setItem(
+      'tracker_result',
+      JSON.stringify({ distance_km: 5.02, duration_sec: 1595, pace_min_km: 5.3, gps_points: GPS_POINTS }),
+    )
+    h.rpcResult = { data: null, error: { message: 'Network down' } }
+    render(<RunnerRunLogPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Log run' }))
+    expect(await screen.findByText('Network down')).toBeInTheDocument()
+    expect(screen.getByText('Your GPS run is not saved yet.')).toBeInTheDocument()
+  })
+
+  it('does not show for a run typed by hand', async () => {
+    render(<RunnerRunLogPage />)
+    await screen.findByRole('button', { name: 'Log run' })
+    expect(screen.queryByText('Your GPS run is not saved yet.')).toBeNull()
+  })
+})

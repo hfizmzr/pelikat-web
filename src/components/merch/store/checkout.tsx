@@ -30,7 +30,9 @@ import {
 import { cn } from '@/lib/utils'
 import { startMerchCheckout } from '@/components/merch/store-actions'
 import { useMerchCart } from './use-merch-cart'
-import { DetailRow, Notice, ProductThumb } from './store-ui'
+import { DetailRow } from '@/components/app/detail-row'
+import { Notice } from '@/components/app/notice'
+import { ProductThumb } from './store-ui'
 import { QuantityStepper } from './storefront'
 import { getCartProducts, type CheckoutData, type StoreProduct } from './queries'
 
