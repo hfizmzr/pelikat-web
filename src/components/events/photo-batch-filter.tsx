@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { usePhotoManagerNavigation } from '@/components/events/photo-manager-navigation'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -18,14 +18,10 @@ interface PhotoBatchOption {
 
 interface PhotoBatchFilterProps {
   batches: PhotoBatchOption[]
-  selectedBatchId: string | null
 }
 
-export function PhotoBatchFilter({
-  batches,
-  selectedBatchId,
-}: PhotoBatchFilterProps) {
-  const router = useRouter()
+export function PhotoBatchFilter({ batches }: PhotoBatchFilterProps) {
+  const { activeTab, shown, isPending, navigate } = usePhotoManagerNavigation()
 
   const handleChange = (value: string) => {
     const nextParams = new URLSearchParams(new URL(window.location.href).searchParams)
@@ -34,6 +30,9 @@ export function PhotoBatchFilter({
     nextParams.delete('galleryPage')
     nextParams.delete('rejectedPage')
 
+    // A tab tapped a moment ago may not be in the address yet.
+    if (shown.tab !== activeTab) nextParams.set('tab', shown.tab)
+
     if (value === 'all') {
       nextParams.delete('batchId')
     } else {
@@ -41,14 +40,21 @@ export function PhotoBatchFilter({
     }
 
     const query = nextParams.toString()
-    router.push(query ? `?${query}` : '?')
+    navigate(
+      { batchId: value === 'all' ? null : value, reviewPage: 1, galleryPage: 1, rejectedPage: 1 },
+      query ? `?${query}` : '?'
+    )
   }
 
   return (
     <div className="flex w-full min-w-0 items-center gap-2.5 sm:w-auto">
       <Label htmlFor="photo-batch" className="shrink-0">Batch</Label>
-      <Select value={selectedBatchId ?? 'all'} onValueChange={handleChange}>
-        <SelectTrigger id="photo-batch" className="min-w-0 flex-1 bg-card sm:w-[240px] sm:flex-none">
+      <Select value={shown.batchId ?? 'all'} onValueChange={handleChange}>
+        <SelectTrigger
+          id="photo-batch"
+          aria-busy={isPending}
+          className="min-w-0 flex-1 bg-card aria-busy:opacity-60 sm:w-[240px] sm:flex-none"
+        >
           <SelectValue placeholder="Choose batch" />
         </SelectTrigger>
         <SelectContent>
