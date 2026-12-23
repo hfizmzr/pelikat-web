@@ -175,7 +175,7 @@ export function PhotoPreviewDialog({
     return (
       <div className={thumbnailClassName}>
         <div className="absolute inset-0 flex items-center justify-center">
-          <ImageIcon className="h-10 w-10 text-muted-foreground" />
+          <ImageIcon aria-hidden="true" className="size-10 text-muted-foreground" />
         </div>
         {children}
       </div>
@@ -196,7 +196,7 @@ export function PhotoPreviewDialog({
           type="button"
           className={cn(
             thumbnailClassName,
-            'group block overflow-hidden text-left outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
+            'group block overflow-hidden text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset'
           )}
           aria-label={`Open larger view: ${alt}`}
         >
@@ -209,112 +209,87 @@ export function PhotoPreviewDialog({
             className={cn('transition duration-200 group-hover:scale-[1.01]', thumbnailImageClassName)}
             sizes={sizes}
           />
-          <span className="pointer-events-none absolute left-3 top-3 rounded-md border border-white/15 bg-black/55 p-1.5 text-white opacity-0 shadow-sm transition group-hover:opacity-100 group-focus-visible:opacity-100">
-            <Maximize2 className="h-4 w-4" />
+          <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/60 p-2 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            <Maximize2 aria-hidden="true" className="size-4" />
           </span>
           {children}
         </button>
       </DialogTrigger>
-      <DialogContent className="max-w-[calc(100vw-2rem)] border-border bg-background/95 p-3 sm:max-w-7xl">
+      <DialogContent className="flex max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-1.5rem)] flex-col gap-3 p-3 sm:max-w-7xl">
         <DialogHeader className="sr-only">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description ?? alt}</DialogDescription>
         </DialogHeader>
-        <div className="mb-2 flex min-h-9 items-center justify-end gap-1 pr-10">
-          {previousTriggerId ? (
+        {/* The right side stays free for the dialog's close button. */}
+        <div className="flex items-center justify-between gap-2 pr-11">
+          <div role="group" aria-label="Zoom" className="flex items-center">
             <Button
               type="button"
-              size="sm"
-              variant="secondary"
-              className="bg-black/70 text-white hover:bg-black/80 hover:text-white"
-              onClick={() => openLinkedPreview(previousTriggerId)}
+              size="icon-sm"
+              variant="ghost"
+              onClick={() => setZoomLevel(Number((zoomRef.current - ZOOM_STEP).toFixed(2)))}
+              disabled={zoom <= MIN_ZOOM}
+              aria-label="Zoom out"
             >
-              <ChevronLeft className="h-4 w-4" />
-              Prev
+              <ZoomOut aria-hidden="true" />
             </Button>
-          ) : previousHref ? (
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              className="bg-black/70 text-white hover:bg-black/80 hover:text-white"
-            >
-              <Link href={previousHref}>
-                <ChevronLeft className="h-4 w-4" />
-                Prev page
-              </Link>
-            </Button>
-          ) : null}
-          {nextTriggerId ? (
+            <span className="min-w-11 text-center text-sm font-medium tabular-nums">{Math.round(zoom * 100)}%</span>
             <Button
               type="button"
-              size="sm"
-              variant="secondary"
-              className="bg-black/70 text-white hover:bg-black/80 hover:text-white"
-              onClick={() => openLinkedPreview(nextTriggerId)}
+              size="icon-sm"
+              variant="ghost"
+              onClick={() => setZoomLevel(Number((zoomRef.current + ZOOM_STEP).toFixed(2)))}
+              disabled={zoom >= MAX_ZOOM}
+              aria-label="Zoom in"
             >
-              Next
-              <ChevronRight className="h-4 w-4" />
+              <ZoomIn aria-hidden="true" />
             </Button>
-          ) : nextHref ? (
             <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              className="bg-black/70 text-white hover:bg-black/80 hover:text-white"
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              onClick={resetZoom}
+              disabled={zoom === MIN_ZOOM && !hasMoved}
+              aria-label="Reset zoom"
             >
-              <Link href={nextHref}>
-                Next page
-                <ChevronRight className="h-4 w-4" />
-              </Link>
+              <RotateCcw aria-hidden="true" />
             </Button>
-          ) : null}
+          </div>
+          <div className="flex items-center gap-1">
+            {previousTriggerId ? (
+              <Button type="button" size="sm" variant="secondary" onClick={() => openLinkedPreview(previousTriggerId)}>
+                <ChevronLeft aria-hidden="true" />
+                <span className="max-sm:sr-only">Previous</span>
+              </Button>
+            ) : previousHref ? (
+              <Button asChild size="sm" variant="secondary">
+                <Link href={previousHref}>
+                  <ChevronLeft aria-hidden="true" />
+                  <span className="max-sm:sr-only">Previous page</span>
+                </Link>
+              </Button>
+            ) : null}
+            {nextTriggerId ? (
+              <Button type="button" size="sm" variant="secondary" onClick={() => openLinkedPreview(nextTriggerId)}>
+                <span className="max-sm:sr-only">Next</span>
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            ) : nextHref ? (
+              <Button asChild size="sm" variant="secondary">
+                <Link href={nextHref}>
+                  <span className="max-sm:sr-only">Next page</span>
+                  <ChevronRight aria-hidden="true" />
+                </Link>
+              </Button>
+            ) : null}
+          </div>
         </div>
-        <div className="absolute left-5 top-5 z-10 flex items-center gap-1 rounded-md border border-white/15 bg-black/70 p-1 text-white shadow-sm">
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-8 w-8 text-white hover:bg-white/15 hover:text-white"
-            onClick={() => setZoomLevel(Number((zoomRef.current - ZOOM_STEP).toFixed(2)))}
-            disabled={zoom <= MIN_ZOOM}
-            title="Zoom out"
-          >
-            <ZoomOut className="h-4 w-4" />
-            <span className="sr-only">Zoom out</span>
-          </Button>
-          <span className="min-w-12 text-center text-xs font-medium tabular-nums">
-            {Math.round(zoom * 100)}%
-          </span>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-8 w-8 text-white hover:bg-white/15 hover:text-white"
-            onClick={() => setZoomLevel(Number((zoomRef.current + ZOOM_STEP).toFixed(2)))}
-            disabled={zoom >= MAX_ZOOM}
-            title="Zoom in"
-          >
-            <ZoomIn className="h-4 w-4" />
-            <span className="sr-only">Zoom in</span>
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-8 w-8 text-white hover:bg-white/15 hover:text-white"
-            onClick={resetZoom}
-            disabled={zoom === MIN_ZOOM && !hasMoved}
-            title="Reset zoom"
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span className="sr-only">Reset zoom</span>
-          </Button>
-        </div>
-        <div className={cn('grid gap-3', details && 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
+        <div className={cn('grid min-h-0 gap-3 overflow-y-auto', details && 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
           <div
             className={cn(
-              'relative h-[82vh] max-h-[82vh] w-full touch-none overflow-hidden rounded-md bg-black',
+              'relative w-full touch-none overflow-hidden rounded-2xl bg-black',
+              // On a phone the details need room under the photo.
+              details ? 'h-[50dvh] lg:h-[82dvh]' : 'h-[82dvh]',
               zoom > MIN_ZOOM && (isDragging ? 'cursor-grabbing' : 'cursor-grab')
             )}
             onDoubleClick={() => (zoomRef.current > MIN_ZOOM ? resetZoom() : setZoomLevel(2))}
@@ -337,7 +312,7 @@ export function PhotoPreviewDialog({
             </div>
           </div>
           {details && (
-            <div className="max-h-[82vh] overflow-y-auto rounded-md border border-border bg-card p-4">
+            <div className="p-1 lg:max-h-[82dvh] lg:overflow-y-auto">
               {details}
             </div>
           )}
