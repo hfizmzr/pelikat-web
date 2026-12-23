@@ -1,6 +1,7 @@
 'use client'
 import { Download, Share2 } from "lucide-react"
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 
 /** P4 smoke carry: the download filename prefix is the RESOLVED bib label,
  * slugified — lowercase, non-alnum folded to '-', trimmed; empty/unset →
@@ -108,21 +109,15 @@ export function BibActionButtons({
   }
 
   return (
-    <div className="flex w-full gap-2 mt-4">
-      <button 
-        onClick={handleSave}
-        className="flex-1 py-3 rounded-xl bg-accent text-accent-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-      >
-        <Download className="size-[18px]" />
+    <div className="grid w-full grid-cols-2 gap-2">
+      <Button variant="secondary" size="lg" onClick={handleSave}>
+        <Download aria-hidden="true" />
         Save image
-      </button>
-      <button 
-        onClick={handleShare}
-        className="flex-1 py-3 rounded-xl bg-accent text-accent-foreground text-[13px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-      >
-        <Share2 className="size-[18px]" />
+      </Button>
+      <Button variant="secondary" size="lg" onClick={handleShare}>
+        <Share2 aria-hidden="true" />
         Share
-      </button>
+      </Button>
     </div>
   )
 }

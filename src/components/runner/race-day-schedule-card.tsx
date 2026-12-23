@@ -28,22 +28,20 @@ export function RaceDayScheduleCard({ startTime, flagOffTime, cutoffTime }: Race
   ]
 
   return (
-    <div className="bg-card p-4 rounded-2xl border border-border/60">
-      <h3 className="text-[13px] font-medium text-foreground mb-3">Race-day schedule</h3>
+    <section className="rounded-3xl bg-card p-5 text-card-foreground">
+      <h2 className="mb-3 text-lg leading-snug font-semibold">Race-day schedule</h2>
       {rows.every((row) => !row.value) ? (
-        <p className="text-[12px] text-muted-foreground">Schedule to be announced</p>
+        <p className="text-[15px] text-muted-foreground">Schedule to be announced</p>
       ) : (
-        <dl className="flex flex-col gap-2">
+        <dl className="flex flex-col gap-2.5 text-[15px]">
           {rows.map((row) => (
-            <div key={row.label} className="flex justify-between items-center">
-              <dt className="text-[12px] text-muted-foreground">{row.label}</dt>
-              <dd className="text-[12px] font-medium text-foreground">
-                {row.value ? formatTime(row.value) : 'To be announced'}
-              </dd>
+            <div key={row.label} className="flex items-center justify-between gap-3">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className="font-semibold tabular-nums">{row.value ? formatTime(row.value) : 'To be announced'}</dd>
             </div>
           ))}
         </dl>
       )}
-    </div>
+    </section>
   )
 }

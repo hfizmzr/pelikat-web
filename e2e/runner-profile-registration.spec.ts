@@ -28,14 +28,18 @@ test.describe('UC10–UC11 unauthenticated redirects', () => {
 })
 
 test.describe('UC10 runner dashboard & profile (PDPA / PII / IC states)', () => {
-  test('runner home renders shortcuts, stats, and upcoming race bib', async ({ page }) => {
+  test('runner home renders the next race, what is left to do, stats and shortcuts', async ({ page }) => {
     await login(page, RUNNER_COMPLETE)
     await goto(page, '/runner')
 
-    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('heading', { name: 'Hi, Adam', exact: true })).toBeVisible({ timeout: 15000 })
+    // Races move into the past as the seed data ages, so accept both states.
+    await expect(
+      page.getByRole('link', { name: 'Race details' }).or(page.getByRole('link', { name: 'Explore events' })).first(),
+    ).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Shortcuts' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Your stats' })).toBeVisible()
-    for (const stat of ['Total distance', 'Current streak', 'Badges earned', 'Past races']) {
+    await expect(page.getByRole('heading', { name: 'Your running' })).toBeVisible()
+    for (const stat of ['Total distance', 'Current streak']) {
       await expect(page.getByText(stat, { exact: true })).toBeVisible()
     }
   })

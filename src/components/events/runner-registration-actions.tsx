@@ -1,11 +1,14 @@
 'use client'
 
-import { CircleAlert, LoaderCircle, User } from "lucide-react"
+import { Check, CircleAlert, LoaderCircle, User } from "lucide-react"
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { MERCH_SIZE_PRESETS } from '@/lib/merch'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -55,6 +58,32 @@ function formatCategoryPrice(price: number | null) {
   if (price != null && Number(price) === 0) return 'Free (RM 0)'
   if (price == null) return 'Price TBA'
   return `RM ${price}`
+}
+
+function DetailRow({ label, value, tone }: { label: string; value: React.ReactNode; tone?: 'success' | 'warning' }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          'min-w-0 text-right font-medium wrap-break-word',
+          tone === 'success' && 'text-success',
+          tone === 'warning' && 'text-warning',
+        )}
+      >
+        {value}
+      </dd>
+    </div>
+  )
+}
+
+function ErrorNote({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="alert" className="flex items-center gap-2.5 rounded-xl bg-destructive/10 p-4 text-sm text-destructive">
+      <CircleAlert aria-hidden="true" className="size-5 shrink-0" />
+      {children}
+    </p>
+  )
 }
 
 export function RunnerRegistrationActions({
@@ -149,39 +178,43 @@ export function RunnerRegistrationActions({
   return (
     <div className="flex flex-col gap-4">
       {categories.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <div role="group" aria-label="Race category" className="flex flex-col gap-2">
           {categories.map((category) => {
             const isSelected = selectedCategoryId === category.id
             return (
               <button
                 key={category.id}
+                type="button"
+                aria-pressed={isSelected}
                 onClick={() => setSelectedCategoryId(category.id)}
                 disabled={isPending}
-                className={`flex flex-col text-left p-4 rounded-xl border transition-[color,background-color,border-color,opacity] ${
-                  isSelected 
-                    ? 'bg-primary/10 border-primary' 
-                    : 'bg-card border-border/60 hover:border-muted-foreground/30'
-                }`}
+                className={cn(
+                  'flex items-center gap-3.5 rounded-2xl p-4 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60 forced-colors:aria-pressed:outline-2',
+                  isSelected ? 'bg-secondary text-secondary-foreground' : 'bg-card text-card-foreground hover:bg-muted',
+                )}
               >
-                <div className="flex justify-between items-center w-full mb-1">
-                  <span className={`text-[14px] font-medium ${isSelected ? 'text-primary' : 'text-foreground'}`}>
-                    {category.name}
-                  </span>
-                  <span className={`text-[14px] font-medium ${isSelected ? 'text-primary' : 'text-foreground'}`}>
-                    {formatCategoryPrice(category.price)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                  <span>{category.gender || 'Any'}</span>
-                  <span>•</span>
-                  <span>{!category.min_age && !category.max_age ? 'All ages' : `Ages ${category.min_age || 0} to ${category.max_age || 99}`}</span>
-                  {category.max_slots && (
-                    <>
-                      <span>•</span>
-                      <span>{category.max_slots} slots max</span>
-                    </>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'flex size-6 shrink-0 items-center justify-center rounded-full',
+                    isSelected ? 'bg-secondary-foreground text-secondary' : 'border-2 border-input',
                   )}
-                </div>
+                >
+                  {isSelected && <Check className="size-4" strokeWidth={3} />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-3 font-semibold">
+                    <span className="min-w-0 wrap-break-word">{category.name}</span>
+                    <span className="shrink-0">{formatCategoryPrice(category.price)}</span>
+                  </span>
+                  <span className={cn('mt-0.5 block text-sm', !isSelected && 'text-muted-foreground')}>
+                    {[
+                      category.gender || 'Any',
+                      !category.min_age && !category.max_age ? 'All ages' : `Ages ${category.min_age || 0} to ${category.max_age || 99}`,
+                      category.max_slots && `${category.max_slots} slots max`,
+                    ].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
               </button>
             )
           })}
@@ -190,93 +223,71 @@ export function RunnerRegistrationActions({
 
       {/* Re-registration prefill (FR-46): one-glance saved profile data */}
       {hasRunnerProfile && (
-        <div className={`p-4 rounded-xl border ${
-          runner.tShirtSize
-            ? 'bg-card border-border/60'
-            : 'bg-warning/5 border-warning/30'
-        } flex flex-col gap-3`}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <User className="size-[18px] text-success" />
-              <span className="text-[12px] font-medium text-foreground">Using your saved profile</span>
-            </div>
-            <a href="/runner/profile" className="text-[11px] font-medium text-primary hover:underline shrink-0">
-              Edit
-            </a>
+        <Card className="gap-3 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2.5 font-semibold">
+              <User aria-hidden="true" className="size-5 shrink-0" />
+              Using your saved profile
+            </p>
+            <Button asChild variant="link" size="sm" className="-my-2 -mr-3">
+              {/* A plain link on purpose: Next.js reuses this page on Back after a
+                  <Link>, which would still show the details from before the edit. */}
+              <a href="/runner/profile">Edit</a>
+            </Button>
           </div>
 
-          <div className="grid gap-2 text-[12px]">
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Name</span>
-              <span className="text-foreground font-medium text-right truncate">{runner.name || 'Not set'}</span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Email</span>
-              <span className="text-foreground font-medium text-right truncate">{runner.email || 'Not set'}</span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Date of birth</span>
-              <span className="text-foreground font-medium text-right truncate">
-                {runner.dob ? new Date(runner.dob).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set'}
-              </span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Gender</span>
-              <span className="text-foreground font-medium text-right truncate">
-                {!!runner.gender && (runner.gender === 'M' ? 'Male' : runner.gender === 'F' ? 'Female' : runner.gender)}
-              </span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">IC / passport</span>
-              <span className={runner.icOnFile ? 'text-success font-medium' : 'text-warning font-medium'}>
-                {/* IC count never leaves the database encrypted; display matches the profile page's own policy. */}
-                {runner.icOnFile ? 'Securely on file (encrypted)' : 'Not set'}
-              </span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Phone</span>
-              <span className="text-foreground font-medium text-right truncate">{runner.phone || 'Not set'}</span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">T-shirt size</span>
-              <span className={`font-medium text-right ${runner.tShirtSize ? 'text-foreground' : 'text-warning'}`}>
-                {runner.tShirtSize || 'Not set'}
-              </span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Emergency contact</span>
-              <span className={`font-medium text-right truncate ${runner.emergencyContactName ? 'text-foreground' : 'text-warning'}`}>
-                {runner.emergencyContactName
-                  ? `${runner.emergencyContactName}${runner.emergencyContactPhone ? ` · ${runner.emergencyContactPhone}` : ''}`
-                  : 'Not set'}
-              </span>
-            </div>
-          </div>
+          <dl className="flex flex-col gap-2 text-sm">
+            <DetailRow label="Name" value={runner.name || 'Not set'} />
+            <DetailRow label="Email" value={runner.email || 'Not set'} />
+            <DetailRow
+              label="Date of birth"
+              value={runner.dob ? new Date(runner.dob).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set'}
+            />
+            <DetailRow
+              label="Gender"
+              value={runner.gender === 'M' ? 'Male' : runner.gender === 'F' ? 'Female' : runner.gender || 'Not set'}
+            />
+            {/* IC count never leaves the database encrypted; display matches the profile page's own policy. */}
+            <DetailRow
+              label="IC / passport"
+              value={runner.icOnFile ? 'Securely on file (encrypted)' : 'Not set'}
+              tone={runner.icOnFile ? 'success' : 'warning'}
+            />
+            <DetailRow label="Phone" value={runner.phone || 'Not set'} />
+            <DetailRow label="T-shirt size" value={runner.tShirtSize || 'Not set'} tone={runner.tShirtSize ? undefined : 'warning'} />
+            <DetailRow
+              label="Emergency contact"
+              value={
+                runner.emergencyContactName
+                  ? [runner.emergencyContactName, runner.emergencyContactPhone].filter(Boolean).join(' · ')
+                  : 'Not set'
+              }
+              tone={runner.emergencyContactName ? undefined : 'warning'}
+            />
+          </dl>
 
           {!runner.tShirtSize && (
-            <p className="text-[11px] text-warning">Set a t-shirt size in your profile so the right shirt is reserved at REPC.</p>
+            <p className="rounded-xl bg-attention p-3 text-sm text-attention-foreground">
+              Set a t-shirt size in your profile so the right shirt is reserved at REPC.
+            </p>
           )}
-        </div>
+        </Card>
       )}
 
-      {error && !reviewOpen && (
-        <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-          <CircleAlert className="size-[16px]" />
-          {error}
-        </div>
-      )}
+      {error && !reviewOpen && <ErrorNote>{error}</ErrorNote>}
 
-      <button
+      <Button
         type="button"
+        size="lg"
         onClick={handleOpenReview}
         disabled={isPending || categories.length === 0}
-        className="w-full py-3.5 mt-2 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
+        className="h-14 w-full text-base"
       >
         Register now
-      </button>
+      </Button>
 
       <Dialog open={reviewOpen} onOpenChange={(open) => !isPending && setReviewOpen(open)}>
-        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Review registration</DialogTitle>
             <DialogDescription>
@@ -284,35 +295,21 @@ export function RunnerRegistrationActions({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-4 py-1">
-            <div className="rounded-xl border border-border/60 bg-card p-3.5 grid gap-2 text-[13px]">
-              <div className="flex justify-between gap-3">
-                <span className="text-muted-foreground">Category</span>
-                <span className="text-foreground font-medium text-right">{selectedCategory?.name}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-muted-foreground">Fee</span>
-                <span className={`font-medium text-right ${isFreeCategory ? 'text-success' : 'text-foreground'}`}>
-                  {formatCategoryPrice(selectedCategory?.price ?? null)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-muted-foreground">Runner</span>
-                <span className="text-foreground font-medium text-right truncate">{runner.name || 'Not set'}</span>
-              </div>
-              {runner.emergencyContactName && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Emergency contact</span>
-                  <span className="text-foreground font-medium text-right truncate">
-                    {runner.emergencyContactName}
-                  </span>
-                </div>
-              )}
-            </div>
+          <div className="flex flex-col gap-4">
+            <dl className="flex flex-col gap-2 rounded-2xl bg-muted p-4 text-[15px]">
+              <DetailRow label="Category" value={selectedCategory?.name} />
+              <DetailRow
+                label="Fee"
+                value={formatCategoryPrice(selectedCategory?.price ?? null)}
+                tone={isFreeCategory ? 'success' : undefined}
+              />
+              <DetailRow label="Runner" value={runner.name || 'Not set'} />
+              {runner.emergencyContactName && <DetailRow label="Emergency contact" value={runner.emergencyContactName} />}
+            </dl>
 
             {!isVirtual && (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="review_t_shirt_size" className="text-[12px] font-medium text-muted-foreground">
+              <div className="flex flex-col gap-2">
+                <label htmlFor="review_t_shirt_size" className="text-sm font-medium">
                   T-shirt size
                 </label>
                 <Select
@@ -323,7 +320,7 @@ export function RunnerRegistrationActions({
                     if (error) setError(null)
                   }}
                 >
-                  <SelectTrigger id="review_t_shirt_size" className="w-full min-h-[44px] rounded-xl bg-muted text-[14px]">
+                  <SelectTrigger id="review_t_shirt_size" className="w-full">
                     <SelectValue placeholder="Select size" />
                   </SelectTrigger>
                   <SelectContent>
@@ -336,37 +333,22 @@ export function RunnerRegistrationActions({
             )}
 
             {isFreeCategory && (
-              <p className="text-[12px] text-success">
+              <p className="text-sm text-success">
                 No payment required — your registration{isVirtual ? '' : ' and BIB'} will be confirmed immediately.
               </p>
             )}
 
-            {error && (
-              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 dark:border-destructive/20 text-destructive text-[12px] flex items-center gap-2">
-                <CircleAlert className="size-[16px] shrink-0" />
-                {error}
-              </div>
-            )}
+            {error && <ErrorNote>{error}</ErrorNote>}
           </div>
 
           <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setReviewOpen(false)}
-              disabled={isPending}
-              className="min-h-[44px] px-4 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium disabled:opacity-50"
-            >
+            <Button type="button" variant="ghost" size="lg" onClick={() => setReviewOpen(false)} disabled={isPending}>
               Back
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirmRegister}
-              disabled={isPending}
-              className="min-h-[44px] px-5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
-            >
+            </Button>
+            <Button type="button" size="lg" onClick={handleConfirmRegister} disabled={isPending}>
               {isPending ? (
                 <>
-                  <LoaderCircle className="size-[16px] animate-spin" />
+                  <LoaderCircle aria-hidden="true" className="animate-spin" />
                   Processing...
                 </>
               ) : isFreeCategory ? (
@@ -374,7 +356,7 @@ export function RunnerRegistrationActions({
               ) : (
                 'Confirm registration'
               )}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

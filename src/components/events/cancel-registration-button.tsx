@@ -4,6 +4,7 @@ import { X } from "lucide-react"
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { cancelRegistration } from '@/components/events/actions'
+import { Button } from '@/components/ui/button'
 
 export function CancelRegistrationButton({ eventId }: { eventId: string }) {
   const router = useRouter()
@@ -23,34 +24,28 @@ export function CancelRegistrationButton({ eventId }: { eventId: string }) {
 
   if (!showConfirm) {
     return (
-      <button
+      <Button
+        variant="ghost"
+        size="lg"
         onClick={() => setShowConfirm(true)}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-destructive/10 text-destructive text-[13px] font-medium active:scale-[0.98] transition-transform"
+        className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
       >
-        <X className="size-[18px]" />
+        <X aria-hidden="true" />
         Cancel registration
-      </button>
+      </Button>
     )
   }
 
   return (
-    <div className="flex flex-col gap-3 p-4 rounded-xl bg-destructive/10 dark:bg-destructive/5 border border-destructive/30 dark:border-destructive/20">
-      <p className="text-[12px] text-destructive text-center font-medium">Are you sure you want to cancel?</p>
-      <div className="flex gap-2">
-        <button
-          onClick={handleCancel}
-          disabled={isPending}
-          className="flex-1 py-2.5 rounded-lg bg-destructive text-white dark:text-background text-[12px] font-medium active:scale-[0.98] transition-transform disabled:opacity-50"
-        >
+    <div className="flex flex-col gap-4 rounded-3xl bg-card p-5">
+      <p className="text-center font-semibold">Are you sure you want to cancel?</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="destructive" size="lg" onClick={handleCancel} disabled={isPending}>
           {isPending ? 'Canceling...' : 'Yes, cancel'}
-        </button>
-        <button
-          onClick={() => setShowConfirm(false)}
-          disabled={isPending}
-          className="flex-1 py-2.5 rounded-lg bg-accent text-accent-foreground text-[12px] font-medium active:scale-[0.98] transition-transform disabled:opacity-50"
-        >
+        </Button>
+        <Button variant="secondary" size="lg" onClick={() => setShowConfirm(false)} disabled={isPending}>
           Keep it
-        </button>
+        </Button>
       </div>
     </div>
   )

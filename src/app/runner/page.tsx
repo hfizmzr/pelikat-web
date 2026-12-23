@@ -1,6 +1,24 @@
-import { Award, ChevronRight, ShoppingBag, Trophy } from "lucide-react"
+import { Check, ChevronRight, CreditCard, Footprints, Hash, Package, ShoppingBag, Trophy, type LucideIcon } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
+import { HeroCard } from '@/components/app/hero-card'
+import { ListRow } from '@/components/app/list-row'
+import { StatTile } from '@/components/app/stat-tile'
 import { NotificationBell } from '@/components/notifications/notification-bell'
+import { RaceBib } from '@/components/runner/race-bib'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { daysUntil, formatDay } from '@/lib/event-dates'
+import { isConfirmedStatus } from '@/lib/registration-status'
+import {
+  isVirtualRace,
+  raceSteps,
+  stepsHeading,
+  upcomingRaces,
+  type HomeRegistration,
+  type RaceStep,
+  type UpcomingRace,
+} from '@/lib/runner-home'
+import { cn } from '@/lib/utils'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 
@@ -11,45 +29,133 @@ export const metadata: Metadata = {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-function StatCard({ label, value, unit, sub }: { label: string, value: string | number, unit?: string, sub?: string }) {
+const heroButton = 'h-14 bg-hero-foreground text-base text-hero hover:bg-hero-foreground/90 focus-visible:ring-hero-foreground/60'
+const heroGhost =
+  'h-14 text-base hover:bg-hero-foreground/10 hover:text-hero-foreground focus-visible:ring-hero-foreground/60 dark:hover:bg-hero-foreground/10'
+
+const STEP_ICON: Record<RaceStep['key'], LucideIcon> = {
+  entry: CreditCard,
+  bib: Hash,
+  kit: Package,
+  distance: Footprints,
+}
+
+/** The one thing to do next for this race. */
+function mainAction(race: UpcomingRace): { href: string; label: string } {
+  const base = `/runner/events/${race.events.id}`
+  if (!isConfirmedStatus(race.payment_status)) {
+    const isFree = race.race_categories?.price != null && Number(race.race_categories.price) === 0
+    return { href: `${base}/payment`, label: isFree ? 'Confirm entry' : 'Pay now' }
+  }
+  if (isVirtualRace(race)) return { href: `/runner/run-log?event=${race.events.id}`, label: 'Log a run' }
+  if (race.bib_number) return { href: `${base}/bib`, label: race.checked_in ? 'Show my bib' : 'Show kit QR' }
+  return { href: base, label: 'Race details' }
+}
+
+function NextRace({ race, loggedKm }: { race: UpcomingRace; loggedKm: number | null }) {
+  const { id, name, event_date, target_distance_km } = race.events
+  const days = daysUntil(event_date)
+  const date = formatDay(event_date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  const virtual = isVirtualRace(race)
+  const target = Number(target_distance_km || 0)
+  const action = mainAction(race)
+  const details = `/runner/events/${id}`
+
   return (
-    <div className="rounded-xl border border-border/60 bg-card p-4">
-      <p className="text-[13px] text-muted-foreground">{label}</p>
-      <p className="mt-2 text-[28px] leading-none font-medium tabular-nums text-foreground">
-        {value}
-        {unit && <span className="ml-1 text-[15px] font-normal text-muted-foreground">{unit}</span>}
-      </p>
-      {sub && <p className="mt-2 text-[12px] text-muted-foreground">{sub}</p>}
-    </div>
+    <>
+      <div className="flex items-end gap-3">
+        <p className={cn(days > 0 ? 'text-[88px]' : 'text-[56px]', 'leading-[0.8] font-bold tracking-[-0.05em] tabular-nums')}>
+          {days > 0 ? days : 'Today'}
+        </p>
+        <h2 id="next-race" className="min-w-0 text-xl leading-tight font-semibold wrap-break-word">
+          {days > 0 ? `${days === 1 ? 'day' : 'days'} to ${name}` : name}
+        </h2>
+      </div>
+      {virtual ? (
+        <div>
+          <p className="text-[15px]">{[race.race_categories?.name, date].filter(Boolean).join(' · ')}</p>
+          {target > 0 && loggedKm === null && (
+            <p className="mt-3 text-[17px] font-semibold">Could not load your distance. Open this page again.</p>
+          )}
+          {target > 0 && loggedKm !== null && (
+            <>
+              <p className="mt-3 text-[28px] leading-tight font-semibold tabular-nums">
+                {loggedKm.toFixed(1)} <span className="text-base font-medium">of {target} km</span>
+              </p>
+              <div
+                role="progressbar"
+                aria-label="Distance logged"
+                aria-valuemin={0}
+                aria-valuemax={target}
+                aria-valuenow={Math.min(loggedKm, target)}
+                aria-valuetext={`${loggedKm.toFixed(1)} of ${target} km`}
+                className="mt-2 h-2.5 overflow-hidden rounded-full bg-hero-foreground/20 forced-colors:border"
+              >
+                <div
+                  className="h-full rounded-full bg-hero-foreground forced-colors:bg-[CanvasText]"
+                  style={{ width: `${Math.min(100, (loggedKm / target) * 100)}%` }}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <RaceBib
+          eventName={name}
+          bib={race.bib_number}
+          emptyText={isConfirmedStatus(race.payment_status) ? undefined : 'Your bib number shows here once your entry is confirmed'}
+        >
+          <p className="mt-2 text-[15px] font-medium">
+            {[race.race_categories?.name, date].filter(Boolean).join(' · ')}
+          </p>
+        </RaceBib>
+      )}
+      <div className="flex gap-2">
+        <Button asChild size="lg" className={cn(heroButton, 'flex-1')}>
+          <Link href={action.href}>{action.label}</Link>
+        </Button>
+        {action.href !== details && (
+          <Button asChild size="lg" variant="ghost" className={heroGhost}>
+            <Link href={details}>Race details</Link>
+          </Button>
+        )}
+      </div>
+    </>
   )
 }
 
-// The next race, drawn as the bib the runner will pin on: Tyvek white with
-// dark ink and a teal band, the same in both themes.
-function RaceBib({ eventName, date, bib, category }: { eventName: string, date: string, bib: string | null, category?: string }) {
-  return (
-    <div className="relative overflow-hidden rounded-xl bg-[oklch(0.985_0.004_90)] text-[oklch(0.2_0.01_240)] shadow-[0_1px_2px_rgba(0,0,0,0.12),0_12px_24px_-12px_rgba(0,0,0,0.35)]">
-      {(['left-2 top-2', 'right-2 top-2', 'bottom-2 left-2', 'bottom-2 right-2'] as const).map((pos) => (
-        <span
-          key={pos}
-          aria-hidden="true"
-          className={`absolute size-1.5 rounded-full bg-[oklch(0.2_0.01_240/0.18)] shadow-[inset_0_1px_1px_rgba(0,0,0,0.25)] ${pos}`}
-        />
-      ))}
-      <div className="bg-[oklch(0.45_0.09_195)] px-5 py-2.5 text-white">
-        <p className="truncate text-[13px] font-medium">{eventName}</p>
-      </div>
-      <div className="px-5 pb-5 pt-4 text-center">
-        {bib ? (
-          <p className="font-mono text-[40px] leading-none font-medium tabular-nums">{bib}</p>
-        ) : (
-          <p className="py-2 text-[15px] text-[oklch(0.2_0.01_240/0.6)]">Bib number not assigned yet</p>
+function Step({ step }: { step: RaceStep }) {
+  const Icon = step.done ? Check : STEP_ICON[step.key]
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex size-9 shrink-0 items-center justify-center',
+          step.done ? 'rounded-full bg-secondary text-secondary-foreground' : 'rounded-xl bg-attention text-attention-foreground',
         )}
-        <p className="mt-3 text-[13px] text-[oklch(0.2_0.01_240/0.65)]">
-          {[category, date].filter(Boolean).join(' · ')}
-        </p>
-      </div>
-    </div>
+      >
+        <Icon className="size-[18px]" strokeWidth={2.3} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{step.title}</span>
+        {step.detail && <span className="block text-sm text-muted-foreground">{step.detail}</span>}
+      </span>
+      {step.done && <span className="text-[13px] text-muted-foreground">Done</span>}
+      {step.href && <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />}
+    </>
+  )
+  const row = 'flex min-h-[60px] items-center gap-3.5 px-4 py-2'
+  return (
+    <li className="border-b border-border last:border-b-0">
+      {step.href ? (
+        <Link href={step.href} className={cn(row, 'outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset')}>
+          {content}
+        </Link>
+      ) : (
+        <div className={row}>{content}</div>
+      )}
+    </li>
   )
 }
 
@@ -60,157 +166,149 @@ export default async function RunnerDashboard() {
 
   const { data: profile } = await supabase
     .from('runner_profiles')
-    .select('*')
+    .select('id, full_name')
     .eq('user_id', user?.id)
     .single()
 
-  const [totalRunDistance, { data: streakData }, { data: registrations }, { data: badges }, { count: unreadCount }] = await Promise.all([
+  const [{ data: runs, error: runsError }, { data: streak }, { data: registrations, error: racesError }, { count: unreadCount }] = await Promise.all([
     supabase
       .from('run_logs')
       .select('distance_km')
-      .eq('runner_id', profile?.id)
-      .then(({ data }) => data?.reduce((acc, r) => acc + Number(r.distance_km || 0), 0) || 0),
+      .eq('runner_id', profile?.id),
     supabase
       .from('runner_streaks')
       .select('current_streak, longest_streak')
       .eq('runner_id', profile?.id)
-      .single(),
+      .maybeSingle(),
     supabase
       .from('registrations')
-      .select('*, events(*), race_categories(*)')
-      .eq('runner_id', profile?.id)
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('runner_badges')
-      .select('*')
-      .eq('runner_id', profile?.id)
-      .order('awarded_at', { ascending: false })
-      .limit(5),
+      .select('id, bib_number, payment_status, checked_in, events(id, name, event_date, status, event_type, target_distance_km), race_categories(name, price)')
+      .eq('runner_id', profile?.id),
     supabase
       .from('notifications')
       .select('id', { count: 'exact', head: true })
       .is('read_at', null),
   ])
 
-  const upcomingEvents = registrations
-    ?.filter(r => r.events?.status === 'published' && new Date(r.events.event_date) >= new Date())
-    .slice(0, 3) || []
-
-  const nextEvent = upcomingEvents[0]
-
-  const currentStreak = streakData?.current_streak || 0
-  const longestStreak = streakData?.longest_streak || 0
-  const racesDone = registrations?.filter(r => r.events?.status === 'closed').length || 0
+  const sumKm = (rows: { distance_km: number | null }[]) => rows.reduce((acc, r) => acc + Number(r.distance_km || 0), 0)
+  const races = upcomingRaces((registrations ?? []) as unknown as HomeRegistration[])
+  const race = races[0]
+  // Its own query: the read above stops at 1,000 rows, so adding up this
+  // race's runs from it could come out too low.
+  let loggedKm: number | null = 0
+  if (race && isVirtualRace(race)) {
+    const { data, error } = await supabase
+      .from('run_logs')
+      .select('distance_km')
+      .eq('event_id', race.events.id)
+      .eq('runner_id', profile?.id)
+    loggedKm = error ? null : sumKm(data ?? [])
+  }
+  const steps = race ? raceSteps(race, loggedKm) : []
+  const currentStreak = streak?.current_streak || 0
+  const firstName = profile?.full_name?.trim().split(/\s+/)[0]
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background">
-      <header className="sticky top-0 z-40 bg-background/95 backdrop-blur-md px-5 pt-safe">
-        <div className="h-16 flex items-center justify-between">
-          <div>
-            <h1 className="text-[20px] leading-7 font-medium text-foreground">Home</h1>
-            <p className="text-[13px] text-muted-foreground">
-              {upcomingEvents.length > 0 ? `${plural(upcomingEvents.length, 'upcoming race')}` : 'No upcoming races'}
-            </p>
+    <div className="flex w-full flex-col gap-6 pb-6">
+      <HeroCard aria-labelledby="next-race" className="rounded-none rounded-b-3xl px-5 pt-4 pb-6">
+        <div className="flex flex-col gap-5">
+          <div className="flex min-h-12 items-center justify-between gap-3">
+            <h1 className="min-w-0 truncate text-[17px] font-semibold">{firstName ? `Hi, ${firstName}` : 'Hi there'}</h1>
+            {user && (
+              <NotificationBell
+                userId={user.id}
+                initialUnread={unreadCount ?? 0}
+                className="size-12 shrink-0 bg-hero-foreground text-hero hover:text-hero focus-visible:ring-[3px] focus-visible:ring-hero-foreground/60"
+              />
+            )}
           </div>
-          {user && <NotificationBell userId={user.id} initialUnread={unreadCount ?? 0} />}
+          {race ? (
+            <NextRace race={race} loggedKm={loggedKm} />
+          ) : (
+            <>
+              <div>
+                <h2 id="next-race" className="text-[28px] leading-tight font-semibold text-balance">
+                  {racesError ? 'Could not load your races' : 'No race booked yet'}
+                </h2>
+                <p className="mt-1 text-[15px]">
+                  {racesError
+                    ? 'Check your connection and open this page again.'
+                    : 'Register for a race and the countdown starts here.'}
+                </p>
+              </div>
+              <Button asChild size="lg" className={heroButton}>
+                <Link href="/runner/events">Explore events</Link>
+              </Button>
+            </>
+          )}
         </div>
-      </header>
+      </HeroCard>
 
-      <div className="flex flex-col gap-8 px-5 pb-8 pt-4">
-        {nextEvent ? (
-          <section aria-labelledby="next-race" className="flex flex-col gap-3">
-            <h2 id="next-race" className="text-[13px] text-muted-foreground">Next race</h2>
-            <RaceBib
-              eventName={nextEvent.events?.name}
-              date={new Date(nextEvent.events?.event_date).toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-              bib={nextEvent.bib_number || null}
-              category={nextEvent.race_categories?.name}
-            />
-            <div className="flex gap-2">
-              <Link
-                href={`/runner/events/${nextEvent.events?.id}`}
-                className="flex flex-1 min-h-11 items-center justify-center rounded-[10px] bg-primary px-4 text-[14px] font-medium text-primary-foreground transition-[transform,opacity] hover:opacity-90 active:scale-[0.98]"
-              >
-                Event details
-              </Link>
-              <Link
-                href="/runner/merch"
-                className="flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-border/60 bg-card px-4 text-[14px] font-medium text-foreground transition-[transform,background-color] hover:bg-muted active:scale-[0.98]"
-              >
-                <ShoppingBag className="size-4 text-muted-foreground" strokeWidth={1.75} />
-                Merch
-              </Link>
-            </div>
-          </section>
-        ) : (
-          <section className="rounded-xl border border-border/60 bg-card px-5 py-8 text-center">
-            <h2 className="text-[15px] font-medium text-foreground">No upcoming races</h2>
-            <p className="mt-1 text-[13px] text-muted-foreground">Races you register for show up here with your bib</p>
-            <Link
-              href="/runner/events"
-              className="mt-5 inline-flex min-h-11 items-center justify-center rounded-[10px] bg-primary px-5 text-[14px] font-medium text-primary-foreground transition-[transform,opacity] hover:opacity-90 active:scale-[0.98]"
-            >
-              Explore events
-            </Link>
-          </section>
-        )}
-
-        <nav aria-label="Shortcuts" className="overflow-hidden rounded-xl border border-border/60 bg-card">
-          {[
-            { href: '/runner/leaderboard', icon: Trophy, label: 'Leaderboard' },
-            { href: '/runner/merch', icon: ShoppingBag, label: 'Merch store' },
-          ].map(({ href, icon: Icon, label }, i) => (
-            <Link
-              key={href}
-              href={href}
-              className={`flex min-h-12 items-center gap-3 px-4 text-[14px] text-foreground transition-colors hover:bg-muted/60 ${i > 0 ? 'border-t border-border/60' : ''}`}
-            >
-              <Icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} />
-              <span className="flex-1">{label}</span>
-              <ChevronRight className="size-4 text-muted-foreground" strokeWidth={1.75} />
-            </Link>
-          ))}
-        </nav>
-
-        <section aria-labelledby="your-stats">
-          <h2 id="your-stats" className="mb-3 text-[15px] font-medium text-foreground">Your stats</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <StatCard label="Total distance" value={totalRunDistance.toFixed(1)} unit="km" />
-            <StatCard
-              label="Current streak"
-              value={currentStreak}
-              unit={currentStreak === 1 ? 'day' : 'days'}
-              sub={`Best ${plural(longestStreak, 'day')}`}
-            />
-            <StatCard label="Badges earned" value={badges?.length || 0} />
-            <StatCard label="Past races" value={racesDone} />
-          </div>
+      {race && (
+        <section aria-labelledby="race-steps" className="flex flex-col gap-2.5 px-5">
+          <h2 id="race-steps" className="text-lg leading-snug font-semibold text-balance">
+            {loggedKm === null ? 'Your race' : stepsHeading(steps, isVirtualRace(race))}
+          </h2>
+          <Card className="gap-0 overflow-hidden py-1">
+            <ul>
+              {steps.map((step) => (
+                <Step key={step.key} step={step} />
+              ))}
+            </ul>
+          </Card>
         </section>
+      )}
 
-        {badges && badges.length > 0 && (
-          <section aria-labelledby="recent-badges">
-            <div className="mb-3 flex items-baseline justify-between">
-              <h2 id="recent-badges" className="text-[15px] font-medium text-foreground">Recent badges</h2>
-              <Link href="/runner/badges" className="text-[13px] text-muted-foreground hover:text-foreground transition-colors">View all</Link>
-            </div>
-            <div className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-2 scrollbar-none">
-              {badges.map(badge => {
-                const name = badge.badge_key.replace(/_/g, ' ')
-                return (
-                  <div key={badge.id} className="flex w-[120px] shrink-0 snap-start flex-col items-center rounded-xl border border-border/60 bg-card p-4 text-center">
-                    <span className="mb-3 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                      <Award className="size-5" strokeWidth={1.75} />
-                    </span>
-                    <span className="text-[12px] leading-4 text-foreground">
-                      {name.charAt(0).toUpperCase() + name.slice(1)}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        )}
-      </div>
+      {races.length > 1 && (
+        <section aria-labelledby="more-races" className="flex flex-col gap-2.5 px-5">
+          <h2 id="more-races" className="text-lg leading-snug font-semibold">Also coming up</h2>
+          {/* Linked one by one: Explore leaves out races with closed registration. */}
+          <Card className="gap-0 px-1 py-1">
+            <ul>
+              {races.slice(1).map((other) => (
+                <li key={other.id}>
+                  <ListRow
+                    href={`/runner/events/${other.events.id}`}
+                    title={other.events.name}
+                    description={[
+                      formatDay(other.events.event_date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
+                      other.race_categories?.name,
+                    ].filter(Boolean).join(' · ')}
+                  />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      )}
+
+      <section aria-labelledby="your-running" className="flex flex-col gap-2.5 px-5">
+        <h2 id="your-running" className="text-lg leading-snug font-semibold">Your running</h2>
+        <div className="grid grid-cols-2 gap-2.5">
+          <StatTile label="Total distance" value={runsError ? '–' : sumKm(runs ?? []).toFixed(1)} unit="km" />
+          <StatTile
+            label="Current streak"
+            value={currentStreak}
+            unit={currentStreak === 1 ? 'day' : 'days'}
+            hint={streak?.longest_streak ? `Best ${plural(streak.longest_streak, 'day')}` : undefined}
+          />
+        </div>
+      </section>
+
+      <nav aria-label="Shortcuts" className="grid grid-cols-2 gap-2.5 px-5">
+        <Button asChild variant="secondary" className="h-14 px-3 text-[15px]">
+          <Link href="/runner/leaderboard">
+            <Trophy aria-hidden="true" className="size-5" />
+            Leaderboard
+          </Link>
+        </Button>
+        <Button asChild variant="secondary" className="h-14 px-3 text-[15px]">
+          <Link href="/runner/merch">
+            <ShoppingBag aria-hidden="true" className="size-5" />
+            Merch store
+          </Link>
+        </Button>
+      </nav>
     </div>
   )
 }

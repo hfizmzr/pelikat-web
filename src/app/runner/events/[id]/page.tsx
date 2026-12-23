@@ -1,6 +1,13 @@
-import { StatusTag, statusLabel } from '@/components/ui/status-tag'
-import { ArrowLeft, CircleCheck, CreditCard, Footprints, Images, MapPin, QrCode, ShoppingBag, Smartphone, Trophy } from "lucide-react"
+import { HeroCard } from '@/components/app/hero-card'
+import { ListRow } from '@/components/app/list-row'
+import { TopBar } from '@/components/app/top-bar'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
+import { StatusTag } from '@/components/ui/status-tag'
+import { CalendarDays, Check, CreditCard, Footprints, Images, MapPin, QrCode, ShoppingBag, Smartphone, Trophy } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
+import { daysUntil, formatDay } from '@/lib/event-dates'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -96,230 +103,207 @@ export default async function RunnerEventDetailPage({
   const loggedKm = (myLogs ?? []).reduce((acc, l) => acc + Number(l.distance_km || 0), 0)
   const targetKm = Number(event.target_distance_km || 0)
   const raceCategories = (event.race_categories ?? []) as RaceCategory[]
-  const eventDate = new Date(event.event_date)
+  const days = daysUntil(event.event_date)
+  const confirmed = isRegistered && isConfirmedStatus(registration.payment_status)
+  const unpaid =
+    isRegistered && !isConfirmedStatus(registration.payment_status) && registration.payment_status !== 'refunded'
+
+  const registrationSection = (
+    <section aria-labelledby="my-registration" className="flex flex-col gap-2.5">
+      <h2 id="my-registration" className="text-lg leading-snug font-semibold">My registration</h2>
+
+      {isRegistered ? (
+        <Card className="gap-5 p-5">
+          <div className="flex items-center gap-3.5">
+            <span
+              aria-hidden="true"
+              className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] ${
+                confirmed ? 'bg-secondary text-secondary-foreground' : 'bg-attention text-attention-foreground'
+              }`}
+            >
+              {confirmed ? <Check className="size-5" strokeWidth={2.4} /> : <CreditCard className="size-5" />}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[17px] leading-snug font-semibold">
+                {confirmed ? <>You&apos;re registered</> : unpaid ? 'Your entry is not confirmed yet' : 'Your entry was refunded'}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {confirmed
+                  ? 'See you at the start line'
+                  : unpaid
+                    ? 'Finish the step below to keep your place'
+                    : 'You are no longer in this race'}
+              </p>
+            </div>
+          </div>
+
+          <dl className="flex flex-col gap-2.5 text-[15px]">
+            {!isVirtual && (
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted-foreground">{labels.bib_label}</dt>
+                <dd className={registration.bib_number ? 'font-mono text-lg font-semibold' : 'text-right'}>
+                  {registration.bib_number || 'Not assigned yet'}
+                </dd>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted-foreground">Category</dt>
+              <dd className="text-right font-semibold">{registration.race_categories?.name}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted-foreground">Payment status</dt>
+              <dd><StatusTag status={registration.payment_status} /></dd>
+            </div>
+          </dl>
+
+          {isVirtual && targetKm > 0 && (
+            <div>
+              <div className="mb-2 flex items-baseline justify-between gap-3 text-[15px]">
+                <span id="distance-progress" className="text-muted-foreground">Progress</span>
+                <span className="font-semibold tabular-nums">
+                  {loggedKm.toFixed(1)} / {targetKm} km
+                </span>
+              </div>
+              <Progress
+                aria-labelledby="distance-progress"
+                value={Math.min(100, Math.round((loggedKm / targetKm) * 100))}
+                className="bg-muted"
+              />
+            </div>
+          )}
+
+          {/* A refund keeps the bib number, but the runner is out of the race. */}
+          {(confirmed || unpaid) && (
+            <div className="flex flex-col gap-2">
+              {unpaid && (
+                <Button asChild size="lg" className="w-full">
+                  <Link href={`/runner/events/${event.id}/payment`}>
+                    <CreditCard aria-hidden="true" />
+                    {registration.race_categories?.price != null && Number(registration.race_categories.price) === 0
+                      ? 'Confirm free registration'
+                      : 'Complete payment'}
+                  </Link>
+                </Button>
+              )}
+              {/* Organizers can set these two labels (up to 40 characters), so they may wrap. */}
+              {!isVirtual && registration.bib_number && (
+                <Button asChild size="lg" variant={unpaid ? 'secondary' : 'default'} className="h-auto min-h-12 w-full py-2 whitespace-normal">
+                  <Link href={`/runner/events/${event.id}/bib`}>
+                    <QrCode aria-hidden="true" />
+                    <span className="min-w-0 text-center wrap-break-word">View {labels.bib_label}</span>
+                  </Link>
+                </Button>
+              )}
+              {isVirtual && (
+                <Button asChild size="lg" variant={unpaid ? 'secondary' : 'default'} className="h-auto min-h-12 w-full py-2 whitespace-normal">
+                  <Link href={`/runner/run-log?event=${event.id}`}>
+                    <Footprints aria-hidden="true" />
+                    <span className="min-w-0 text-center wrap-break-word">{labels.run_label}</span>
+                  </Link>
+                </Button>
+              )}
+              {isVirtual && targetKm > 0 && loggedKm >= targetKm && (
+                <VirtualCertificateButton eventId={event.id} />
+              )}
+            </div>
+          )}
+        </Card>
+      ) : registrationOpen ? (
+        <RunnerRegistrationActions
+          eventId={event.id}
+          eventName={event.name}
+          isVirtual={isVirtual}
+          categories={raceCategories}
+          hasRunnerProfile={!!profile}
+          runner={{
+            name: profile?.full_name ?? null,
+            email: user?.email ?? null,
+            tShirtSize: profile?.t_shirt_size ?? null,
+            emergencyContactName: profile?.emergency_contact_name ?? null,
+            emergencyContactPhone: profile?.emergency_contact_phone ?? null,
+            dob: profile?.dob ?? null,
+            gender: profile?.gender ?? null,
+            phone: profile?.phone ?? null,
+            icOnFile: !!(profile?.ic_encrypted || profile?.ic_document_path),
+          }}
+        />
+      ) : (
+        // Closed unregistered: 045 rejects new registrations (RPC also
+        // rejects out-of-window submits with a 400 — this card is the
+        // upfront gate), so no CTA — neutral card instead. Registered
+        // runners keep their view above.
+        <Card className="p-5">
+          <p className="text-[15px] text-muted-foreground">Registration is closed for this event.</p>
+        </Card>
+      )}
+    </section>
+  )
 
   return (
     <EventThemeScope event={event} showAssets>
-      <div className="flex flex-col w-full min-h-full bg-background">
-        {/* Sticky Header */}
-        <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border">
-          <div className="flex items-center h-14 px-4 pt-safe">
-            <Link href="/runner/events" className="w-10 h-10 flex items-center justify-center rounded-full text-muted-foreground active:bg-card transition-colors -ml-2">
-              <ArrowLeft className="size-[24px]" />
-            </Link>
-            <h1 className="flex-1 text-[16px] font-medium text-foreground text-center mr-8 truncate">
+      <div className="flex w-full flex-col">
+        <TopBar href="/runner/events" title="Race details" backLabel="Back to events" as="p" />
+
+        <div className="flex flex-col gap-6 px-5 pt-1 pb-6">
+          <HeroCard tone="event" aria-labelledby="event-name" className="p-5">
+            {isVirtual && (
+              <p className="mb-3 inline-flex min-h-7 items-center gap-1.5 rounded-full border border-current px-3 text-sm font-medium">
+                <Smartphone aria-hidden="true" className="size-4" />
+                Virtual run
+              </p>
+            )}
+            <h1 id="event-name" className="text-[28px] leading-tight font-semibold text-balance wrap-break-word">
               {event.name}
             </h1>
-          </div>
-        </header>
-
-        <div className="flex flex-col gap-3 px-5 pt-6">
-          <div className="flex items-center gap-2">
-            <StatusTag status={event.status}>{statusLabel(event.status)}</StatusTag>
-            {isVirtual && <StatusTag tone="primary" icon={Smartphone}>Virtual run</StatusTag>}
-          </div>
-          <h2 className="text-[26px] leading-8 font-medium text-foreground">
-            {event.name}
-          </h2>
-        </div>
-
-        <div className="flex flex-col px-5 py-6 gap-6">
-        
-          {/* Date & Location */}
-          <section className="flex flex-col gap-4">
-            <div className="flex items-center gap-4 rounded-xl border border-border/60 bg-card p-4">
-              <div className="flex w-12 shrink-0 flex-col items-center rounded-lg border border-border/60 py-1.5">
-                <span className="text-[11px] text-muted-foreground">{eventDate.toLocaleDateString('en-MY', { month: 'short' })}</span>
-                <span className="text-[18px] leading-6 font-medium tabular-nums text-foreground">{eventDate.getDate()}</span>
-              </div>
-              <span className="text-[15px] text-foreground">
-                {eventDate.toLocaleDateString('en-MY', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-              </span>
-            </div>
-
-            <RaceDayScheduleCard
-              startTime={(event.start_time as string | null) ?? null}
-              flagOffTime={(event.flag_off_time as string | null) ?? null}
-              cutoffTime={(event.cutoff_time as string | null) ?? null}
-            />
-          
-            {event.location && (
-              <div className="flex items-center gap-4 rounded-xl border border-border/60 bg-card p-4">
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-border/60">
-                  <MapPin className="size-5 text-muted-foreground" strokeWidth={1.75} />
-                </div>
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-[13px] text-muted-foreground">Location</span>
-                  <span className="text-[15px] text-foreground">{event.location}</span>
-                </div>
-              </div>
+            {days >= 0 && (
+              <p className="mt-1 text-[17px] font-semibold">
+                {days === 0 ? 'Today' : `${days} ${days === 1 ? 'day' : 'days'} to go`}
+              </p>
             )}
-          </section>
+            <ul className="mt-5 flex flex-col gap-2 text-[15px]">
+              <li className="flex gap-2.5">
+                <CalendarDays aria-hidden="true" className="mt-px size-5 shrink-0" />
+                {formatDay(event.event_date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              </li>
+              {event.location && (
+                <li className="flex gap-2.5">
+                  <MapPin aria-hidden="true" className="mt-px size-5 shrink-0" />
+                  <span className="min-w-0 wrap-break-word">{event.location}</span>
+                </li>
+              )}
+            </ul>
+          </HeroCard>
 
-          {/* About */}
-          <section className="flex flex-col gap-2">
-            <h3 className="text-[16px] font-medium text-foreground">About the race</h3>
-            <p className="text-[13px] text-muted-foreground leading-relaxed">
+          {/* Registered runners come here for their entry; others read first, then register. */}
+          {isRegistered && registrationSection}
+
+          <RaceDayScheduleCard
+            startTime={(event.start_time as string | null) ?? null}
+            flagOffTime={(event.flag_off_time as string | null) ?? null}
+            cutoffTime={(event.cutoff_time as string | null) ?? null}
+          />
+
+          <section aria-labelledby="about-race" className="flex flex-col gap-1.5">
+            <h2 id="about-race" className="text-lg leading-snug font-semibold">About the race</h2>
+            <p className="text-[15px] leading-relaxed text-pretty wrap-break-word text-muted-foreground">
               {event.description || 'No description available for this event.'}
             </p>
-            <div className="flex items-center gap-2 mt-2">
-              <span className="text-[12px] text-muted-foreground">Organized by</span>
-              <span className="text-[12px] font-medium text-foreground">{organizerName}</span>
-            </div>
+            <p className="text-sm text-muted-foreground">
+              Organized by <span className="font-semibold text-foreground">{organizerName}</span>
+            </p>
           </section>
 
-          {/* Registration Section */}
-          <section className="mt-4 pt-6 border-t border-border/60 flex flex-col gap-4">
-            <h3 className="text-[16px] font-medium text-foreground">My registration</h3>
-          
-            {isRegistered ? (
-              <div className="flex flex-col gap-4">
-                <div className="p-5 rounded-2xl bg-success/10 border border-success/20 flex flex-col gap-4 relative overflow-hidden">
-                  <div className="flex items-center gap-3">
-                    <CircleCheck className="size-[24px] text-success" />
-                    <div className="flex flex-col">
-                      <span className="text-[14px] font-medium text-success">You&apos;re registered</span>
-                      <span className="text-[12px] text-muted-foreground">See you at the start line</span>
-                    </div>
-                  </div>
-                
-                  <div className="grid grid-cols-2 gap-4 mt-2">
-                    {!isVirtual && (
-                      <div className="flex flex-col">
-                        <span className="text-[11px] text-muted-foreground font-medium mb-1">{labels.bib_label}</span>
-                        <span className="text-[16px] font-mono font-medium text-foreground">{registration.bib_number || 'TBA'}</span>
-                      </div>
-                    )}
-                    <div className="flex flex-col">
-                      <span className="text-[11px] text-muted-foreground font-medium mb-1">Category</span>
-                      <span className="text-[14px] font-medium text-foreground truncate">{registration.race_categories?.name}</span>
-                    </div>
-                    {isVirtual && targetKm > 0 && (
-                      <div className="flex flex-col col-span-2 pt-3 border-t border-success/20">
-                        <div className="flex justify-between items-center mb-1.5">
-                          <span className="text-[11px] text-muted-foreground font-medium">Progress</span>
-                          <span className="text-[11px] font-medium text-success">
-                            {loggedKm.toFixed(1)} / {targetKm} km
-                          </span>
-                        </div>
-                        <div className="h-2 rounded-full bg-muted overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-success"
-                            style={{ width: `${Math.min(100, Math.round((loggedKm / targetKm) * 100))}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                    <div className="flex justify-between items-center pt-3 border-t border-success/20 col-span-2">
-                      <span className="text-[11px] text-muted-foreground font-medium">Payment status</span>
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-muted text-foreground">
-                        {statusLabel(registration.payment_status)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+          {!isRegistered && registrationSection}
 
-                <div className="flex flex-col gap-3 mt-2">
-                  {!isVirtual && (
-                    <Link
-                      href={`/runner/events/${event.id}/bib`}
-                      className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                    >
-                      <QrCode className="size-[18px]" />
-                      View {labels.bib_label}
-                    </Link>
-                  )}
+          {isRegistered && (
+            <Card className="gap-0 px-2 py-2">
+              <ListRow icon={ShoppingBag} title="Event merch" href={`/runner/merch?event=${event.id}`} />
+              {!isVirtual && <ListRow icon={Images} title="Event photos" href={`/runner/events/${event.id}/gallery`} />}
+              <ListRow icon={Trophy} title="Event leaderboard" href={`/runner/leaderboard?event_id=${event.id}`} />
+            </Card>
+          )}
 
-                  {!isConfirmedStatus(registration.payment_status) && (
-                    <Link
-                      href={`/runner/events/${event.id}/payment`}
-                      className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                    >
-                      <CreditCard className="size-[18px]" />
-                      {registration.race_categories?.price != null && Number(registration.race_categories.price) === 0
-                        ? 'Confirm free registration'
-                        : 'Complete payment'}
-                    </Link>
-                  )}
-                  <Link
-                    href={`/runner/merch?event=${event.id}`}
-                    className="w-full py-3.5 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                  >
-                    <ShoppingBag className="size-[18px]" />
-                    Event merch
-                  </Link>
-
-                  {isVirtual && targetKm > 0 && loggedKm >= targetKm && (
-                    <VirtualCertificateButton eventId={event.id} />
-                  )}
-
-                  {isVirtual && (
-                    <Link
-                      href={`/runner/run-log?event=${event.id}`}
-                      className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                    >
-                      <Footprints className="size-[18px]" />
-                      {labels.run_label}
-                    </Link>
-                  )}
-
-                  {!isVirtual && (
-                    <Link
-                      href={`/runner/events/${event.id}/gallery`}
-                      className="w-full py-3.5 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                    >
-                      <Images className="size-[18px]" />
-                      Event photos
-                    </Link>
-                  )}
-
-                  <Link
-                    href={`/runner/leaderboard?event_id=${event.id}`}
-                    className="w-full py-3.5 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                  >
-                    <Trophy className="size-[18px]" />
-                    Event leaderboard
-                  </Link>
-
-                  {!registration.checked_in && (
-                    <div className="mt-4 pt-4 border-t border-border/40">
-                      <CancelRegistrationButton eventId={event.id} />
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : registrationOpen ? (
-              <RunnerRegistrationActions
-                eventId={event.id}
-                eventName={event.name}
-                isVirtual={isVirtual}
-                categories={raceCategories}
-                hasRunnerProfile={!!profile}
-                runner={{
-                  name: profile?.full_name ?? null,
-                  email: user?.email ?? null,
-                  tShirtSize: profile?.t_shirt_size ?? null,
-                  emergencyContactName: profile?.emergency_contact_name ?? null,
-                  emergencyContactPhone: profile?.emergency_contact_phone ?? null,
-                  dob: profile?.dob ?? null,
-                  gender: profile?.gender ?? null,
-                  phone: profile?.phone ?? null,
-                  icOnFile: !!(profile?.ic_encrypted || profile?.ic_document_path),
-                }}
-              />
-            ) : (
-              // Closed unregistered: 045 rejects new registrations (RPC also
-              // rejects out-of-window submits with a 400 — this card is the
-              // upfront gate), so no CTA — neutral card instead. Registered
-              // runners keep their view above.
-              <div className="p-5 rounded-2xl bg-card border border-border/60">
-                <p className="text-[14px] text-muted-foreground">
-                  Registration is closed for this event.
-                </p>
-              </div>
-            )}
-          </section>
-
+          {isRegistered && !registration.checked_in && <CancelRegistrationButton eventId={event.id} />}
         </div>
       </div>
     </EventThemeScope>
