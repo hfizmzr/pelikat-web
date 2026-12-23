@@ -4,7 +4,6 @@ import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import {
   AlertDialog,
@@ -24,7 +23,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Upload, Loader2, CheckCircle2, AlertCircle, ImageIcon, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, RefreshCw, RotateCcw, Upload, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import {
   triggerPhotoProcessing,
   triggerPhotoProcessingForPrefix,
@@ -297,91 +297,85 @@ export function PhotoUploader({ eventId, ownerChoices = ['organizer', 'third_par
 
   return (
     <div className="space-y-4">
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => handleFiles(e.target.files)}
+      />
+
       {state === 'idle' && (
-        <PhotoOwnerFields choices={ownerChoices} value={owner} onChange={setOwner} />
-      )}
-      {state === 'idle' && !showExistingTools && errorMsg && (
-        <p className="text-sm text-destructive" role="alert">{errorMsg}</p>
-      )}
-      {state === 'idle' && (
-        <div
-          className={`border-2 border-dashed rounded-lg p-10 text-center transition-colors cursor-pointer ${
-            isDragging
-              ? 'border-primary bg-primary/5'
-              : 'border-border hover:border-primary/50 hover:bg-muted/30'
-          }`}
-          onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
-          onClick={() => inputRef.current?.click()}
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => handleFiles(e.target.files)}
-          />
-          <Upload className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
-          <p className="text-base font-medium mb-1">Drop photos here or click to browse</p>
-          <p className="text-sm text-muted-foreground">
-            Supports JPG, PNG, WebP · up to 10 MB each · multiple files allowed
-          </p>
-          <Button variant="outline" className="mt-4" type="button">
-            <Upload className="mr-2 h-4 w-4" />
-            Select photos
-          </Button>
-          {!showExistingTools && (
-            <div className="mt-4" onClick={(event) => event.stopPropagation()}>
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
-                onClick={handleLoadExistingBatches}
-                disabled={isLoadingBatches || isPending}
-              >
-                {isLoadingBatches ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <ImageIcon className="mr-2 h-4 w-4" />
-                )}
-                Reprocess existing uploads
-              </Button>
-            </div>
+        <>
+          <PhotoOwnerFields choices={ownerChoices} value={owner} onChange={setOwner} />
+          {!showExistingTools && errorMsg && (
+            <p className="text-sm text-destructive" role="alert">{errorMsg}</p>
           )}
-          {showExistingTools && (
-            <div
-              className="mx-auto mt-5 w-full max-w-xl cursor-default rounded-md border border-border bg-background/80 p-4 text-left shadow-sm"
-              onClick={(event) => event.stopPropagation()}
+          <div
+            className={cn(
+              'flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed px-5 py-8 text-center transition-colors',
+              isDragging ? 'border-primary bg-secondary text-secondary-foreground' : 'border-input bg-muted hover:bg-accent'
+            )}
+            onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            onClick={() => inputRef.current?.click()}
+          >
+            {/* The button is the keyboard way in; its click reaches the area around it. */}
+            <Button type="button">
+              <Upload aria-hidden="true" />
+              Select photos
+            </Button>
+            <p className="mt-3 font-medium">or drop them here</p>
+            <p className="mt-1 text-[13px] text-muted-foreground">JPG, PNG or WebP, up to 10 MB each</p>
+          </div>
+
+          {!showExistingTools ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              className="w-full"
+              onClick={handleLoadExistingBatches}
+              disabled={isLoadingBatches || isPending}
             >
-              <div className="mb-3 flex items-start justify-between gap-3">
+              {isLoadingBatches ? (
+                <Loader2 aria-hidden="true" className="animate-spin" />
+              ) : (
+                <RotateCcw aria-hidden="true" />
+              )}
+              Reprocess existing uploads
+            </Button>
+          ) : (
+            <section aria-labelledby="reprocess-title" className="space-y-3 rounded-2xl bg-muted p-4">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium">Reprocess existing uploads</p>
-                  <p className="text-xs text-muted-foreground">
+                  <h3 id="reprocess-title" className="font-semibold">Reprocess existing uploads</h3>
+                  <p className="mt-1 text-[13px] text-muted-foreground">
                     Choose one uploaded batch, or run AI tagging on all uploaded photos for this event. Photos
                     processed before keep their original owner and link.
                   </p>
                 </div>
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   type="button"
-                  className="h-8 w-8 shrink-0"
+                  className="-mt-2 -mr-2"
                   onClick={handleHideExistingTools}
                   aria-label="Close existing upload controls"
                 >
-                  <X className="h-4 w-4" />
+                  <X aria-hidden="true" />
                 </Button>
               </div>
 
-              <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="flex gap-2">
                 <Select
                   value={selectedExistingPrefix ?? undefined}
                   onValueChange={setSelectedExistingPrefix}
                   disabled={isLoadingBatches}
                 >
-                  <SelectTrigger size="sm" className="w-full sm:flex-1">
+                  <SelectTrigger aria-label="Uploaded batch" className="min-w-0 flex-1 bg-card">
                     <SelectValue placeholder="Choose uploaded batch" />
                   </SelectTrigger>
                   <SelectContent>
@@ -400,25 +394,20 @@ export function PhotoUploader({ eventId, ownerChoices = ['organizer', 'third_par
 
                 <Button
                   variant="outline"
-                  size="sm"
+                  size="icon"
                   type="button"
                   onClick={handleLoadExistingBatches}
                   disabled={isLoadingBatches || isPending}
+                  aria-label="Refresh the list of batches"
                 >
-                  {isLoadingBatches ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <ImageIcon className="mr-2 h-4 w-4" />
-                  )}
-                  Refresh
+                  <RefreshCw aria-hidden="true" className={isLoadingBatches ? 'animate-spin' : undefined} />
                 </Button>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-3">
                 <ReprocessConfirm
                   trigger={
                     <Button size="sm" type="button" disabled={isPending || !selectedExistingPrefix}>
-                      <ImageIcon className="mr-2 h-4 w-4" />
                       Reprocess uploads
                     </Button>
                   }
@@ -426,97 +415,82 @@ export function PhotoUploader({ eventId, ownerChoices = ['organizer', 'third_par
                   description="This queues the selected upload folder for AI tagging again and replaces earlier AI tags for the same images. Tags you confirmed or rejected are kept, and runner galleries won't get duplicate photos."
                   onConfirm={handleRunExistingAutoTagging}
                 />
-
                 {existingBatches.length > 0 && (
-                  <Badge variant="outline">
+                  <p className="text-[13px] text-muted-foreground">
                     {existingBatches.length} batch{existingBatches.length !== 1 ? 'es' : ''} found
-                  </Badge>
+                  </p>
                 )}
               </div>
 
-              {errorMsg && state === 'idle' && (
-                <p className="mt-3 text-xs text-destructive">{errorMsg}</p>
+              {errorMsg && (
+                <p role="alert" className="text-sm text-destructive">{errorMsg}</p>
               )}
-            </div>
+            </section>
           )}
-        </div>
+        </>
       )}
 
       {(state === 'uploading' || state === 'queuing') && (
-        <div className="rounded-lg border border-border p-6 space-y-4">
+        <div role="status" className="space-y-4 rounded-2xl bg-muted p-5">
           <div className="flex items-center gap-3">
-            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-primary" />
             <div>
-              <p className="text-sm font-medium">
+              <p className="font-semibold">
                 {state === 'uploading'
                   ? `Uploading photos… (${uploadedCount}/${totalCount})`
                   : 'Queuing photos for AI tagging…'}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[13px] text-muted-foreground">
                 {state === 'uploading' ? 'Please keep this page open until the upload finishes' : 'Almost done'}
               </p>
             </div>
           </div>
-          {state === 'uploading' && (
-            <>
-              <Progress value={progress} className="h-2" />
-              <p className="text-xs text-muted-foreground text-right">{progress}%</p>
-            </>
-          )}
+          {state === 'uploading' && <Progress value={progress} aria-label="Photos uploaded" />}
         </div>
       )}
 
       {state === 'queued' && (
-        <div className="rounded-lg border border-success/30 bg-success/5 p-6 space-y-3">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 text-success" />
-            <div>
-              <p className="text-sm font-medium text-success">
+        <div className="space-y-4 rounded-2xl bg-success/12 p-5">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-success" />
+            <div role="status">
+              <p className="font-semibold text-success">
                 {queuedBatch?.total ?? 0} photo{queuedBatch?.total !== 1 ? 's' : ''} queued for AI tagging
               </p>
-              {batchId && (
-                <p className="text-xs text-muted-foreground">Batch {batchId.slice(0, 8)}</p>
-              )}
+              {batchId && <p className="text-[13px]">Batch {batchId.slice(0, 8)}</p>}
+              <p className="mt-1 text-sm">
+                You can leave this page. Progress and results show under Processing batches.
+              </p>
             </div>
-            <Badge variant="outline" className="ml-auto">In background</Badge>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Tagging runs in the background. You can leave this page; progress and results show under
-            Processing Batches.
-          </p>
-          <Button variant="outline" size="sm" onClick={handleReset}>
-            <ImageIcon className="mr-2 h-4 w-4" />
+          <Button variant="secondary" size="sm" onClick={handleReset}>
             Upload more photos
           </Button>
         </div>
       )}
 
       {state === 'error' && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-6 space-y-3">
-          <div className="flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-destructive" />
-            <div>
-              <p className="text-sm font-medium text-destructive">
+        <div className="space-y-4 rounded-2xl bg-destructive/10 p-5">
+          <div role="alert" className="flex items-start gap-3 text-destructive">
+            <AlertCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <div className="min-w-0">
+              <p className="font-semibold">
                 {storagePaths.length > 0 || currentUserId ? 'Could not queue AI tagging' : 'Upload failed'}
               </p>
-              <p className="text-xs text-muted-foreground">{errorMsg}</p>
+              <p className="text-sm wrap-break-word">{errorMsg}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {storagePaths.length > 0 && (
               <Button size="sm" onClick={handleRetryQueue} disabled={isPending}>
-                {isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <ImageIcon className="mr-2 h-4 w-4" />
-                )}
+                {isPending && <Loader2 aria-hidden="true" className="animate-spin" />}
                 Retry Queuing
               </Button>
             )}
             <ReprocessConfirm
               trigger={
                 <Button variant="outline" size="sm" disabled={isPending || !selectedExistingPrefix}>
-                Reprocess existing uploads
+                  Reprocess existing uploads
                 </Button>
               }
               title="Run auto tagging again?"
