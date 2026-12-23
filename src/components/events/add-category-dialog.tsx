@@ -50,7 +50,7 @@ export function AddCategoryDialog({ eventId }: AddCategoryDialogProps) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button>
-          <Plus className="mr-2 h-4 w-4" />
+          <Plus />
           Add category
         </Button>
       </DialogTrigger>
@@ -63,7 +63,7 @@ export function AddCategoryDialog({ eventId }: AddCategoryDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 mt-2">
+        <form ref={formRef} onSubmit={handleSubmit} className="mt-2 flex flex-col gap-4">
           <CategoryFormFields
             idPrefix="cat"
             gender={gender}
@@ -72,7 +72,7 @@ export function AddCategoryDialog({ eventId }: AddCategoryDialogProps) {
           />
 
           {error && (
-            <p className="text-sm text-destructive rounded-md bg-destructive/10 px-3 py-2">
+            <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {error}
             </p>
           )}
@@ -82,7 +82,7 @@ export function AddCategoryDialog({ eventId }: AddCategoryDialogProps) {
               Cancel
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isPending && <Loader2 className="animate-spin" />}
               Add category
             </Button>
           </DialogFooter>

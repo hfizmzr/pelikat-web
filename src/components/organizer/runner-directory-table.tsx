@@ -1,9 +1,13 @@
 'use client'
 
-import { Search } from "lucide-react"
+import { Search, Users } from "lucide-react"
+import { EmptyState } from '@/components/app/empty-state'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { StatusTag, type StatusTone } from '@/components/ui/status-tag'
 import { useMemo, useState } from 'react'
+import { cn } from '@/lib/utils'
 import { isConfirmedStatus } from '@/lib/registration-status'
 
 export interface RunnerDirectoryRow {
@@ -81,29 +85,33 @@ export function RunnerDirectoryTable({
   const bibOf = (r: RunnerDirectoryRow) =>
     r.bib_number && r.bibPrefix && !r.bib_number.startsWith(r.bibPrefix) ? `${r.bibPrefix}${r.bib_number}` : r.bib_number
 
-  const COLS = 'grid grid-cols-[40px_minmax(200px,1.2fr)_minmax(220px,1.4fr)_140px_110px] items-center gap-4'
+  // One row on a wide card. On a narrow one the event moves under the name and the bib above the payment.
+  const COLS =
+    'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-6 @3xl:grid-cols-[32px_minmax(0,1.2fr)_minmax(0,1.4fr)_120px_120px]'
+  const isFiltered = query || pill !== 'All' || hidePast
 
   return (
     <>
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <div className="flex h-10 flex-1 items-center gap-2 rounded-lg border border-border bg-card px-3 focus-within:ring-2 focus-within:ring-ring/40">
-          <Search className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-          <input
-            className="min-w-0 flex-1 bg-transparent text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none"
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative flex-1">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="h-12 rounded-full bg-card pr-4 pl-11"
             placeholder="Search"
             aria-label="Search by name, bib number, event or category"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div className="flex h-10 items-center gap-0.5 rounded-lg border border-border bg-card p-1" role="tablist" aria-label="Filter runners">
+        <div className="flex h-12 w-fit max-w-full items-center rounded-full bg-card p-1" role="tablist" aria-label="Filter runners">
           {PILLS.map((f) => (
             <button
               key={f}
+              type="button"
               role="tab"
               aria-selected={pill === f}
               onClick={() => setPill(f)}
-              className={`h-8 rounded-md px-3 text-[13px] transition-colors ${pill === f ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              className="h-10 cursor-pointer rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset aria-selected:bg-secondary aria-selected:text-secondary-foreground max-sm:px-3 forced-colors:aria-selected:outline-2"
             >
               {f === 'No BIB' ? 'No bib' : f}
             </button>
@@ -112,7 +120,7 @@ export function RunnerDirectoryTable({
       </div>
 
       {(hidePast || filtered.length > MAX_SHOWN) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
           {filtered.length > MAX_SHOWN && (
             <p>
               Showing the newest {MAX_SHOWN} of {filtered.length.toLocaleString('en-MY')}. Search to find others.
@@ -129,49 +137,55 @@ export function RunnerDirectoryTable({
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <div className="min-w-[760px]">
-          <div className={`${COLS} border-b border-border px-5 py-2.5 text-[12px] text-muted-foreground`}>
+      {filtered.length > 0 ? (
+        <Card className="@container gap-0 py-2">
+          <div aria-hidden="true" className={cn(COLS, 'hidden py-2 text-[13px] text-muted-foreground @3xl:grid')}>
             <span className="text-right">#</span>
             <span>Runner</span>
             <span>Event and category</span>
             <span>Bib</span>
             <span>Payment</span>
           </div>
-
-          {filtered.length > 0 ? (
-            <ul className="divide-y divide-border">
-              {filtered.slice(0, MAX_SHOWN).map((reg, i) => {
-                const bib = bibOf(reg)
-                return (
-                  <li key={reg.id} className={`${COLS} min-h-14 px-5 py-2.5`}>
-                    <span className="text-right font-mono text-[12px] tabular-nums text-muted-foreground">{i + 1}</span>
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-medium text-foreground">
-                        {(reg.runnerName || 'U').charAt(0).toUpperCase()}
-                      </span>
-                      <span className="truncate text-[14px] text-foreground">{reg.runnerName || 'Unknown runner'}</span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-[14px] text-foreground">{reg.eventName || '—'}</p>
-                      <p className="truncate text-[12px] text-muted-foreground">{reg.categoryName || '—'}</p>
-                    </div>
-                    <span className={`font-mono text-[13px] tabular-nums ${bib ? 'text-foreground' : 'text-muted-foreground'}`}>
-                      {bib || (reg.isVirtual ? 'Virtual' : 'Not assigned')}
+          <ul className="divide-y divide-border">
+            {filtered.slice(0, MAX_SHOWN).map((reg, i) => {
+              const bib = bibOf(reg)
+              const bibText = bib || (reg.isVirtual ? 'Virtual' : 'Not assigned')
+              return (
+                <li key={reg.id} className={cn(COLS, 'min-h-16 py-3')}>
+                  <span className="hidden text-right text-[13px] tabular-nums text-muted-foreground @3xl:block">{i + 1}</span>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary font-semibold text-secondary-foreground"
+                    >
+                      {(reg.runnerName || 'U').charAt(0).toUpperCase()}
                     </span>
-                    <span><StatusTag status={reg.payment_status} tone={statusTone[reg.payment_status] ?? 'destructive'} /></span>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <div className="px-6 py-16 text-center">
-              <p className="text-[14px] text-foreground">{query || pill !== 'All' || hidePast ? 'No runners match this filter' : 'No runners registered yet'}</p>
-              <p className="mt-1 text-[13px] text-muted-foreground">{query || pill !== 'All' || hidePast ? 'Try a different search or filter' : 'Publish an event to start taking registrations'}</p>
-            </div>
-          )}
-        </div>
-      </div>
+                    <div className="min-w-0">
+                      <span className="block truncate font-medium">{reg.runnerName || 'Unknown runner'}</span>
+                      <p className="text-[13px] text-muted-foreground @3xl:hidden">
+                        {[reg.eventName, reg.categoryName].filter(Boolean).join(' · ') || '—'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="hidden min-w-0 @3xl:block">
+                    <p className="truncate">{reg.eventName || '—'}</p>
+                    <p className="truncate text-[13px] text-muted-foreground">{reg.categoryName || '—'}</p>
+                  </div>
+                  <span className={cn('hidden tabular-nums @3xl:block', bib ? 'font-medium' : 'text-muted-foreground')}>{bibText}</span>
+                  <div className="flex flex-col items-end gap-1 @3xl:items-start">
+                    <StatusTag status={reg.payment_status} tone={statusTone[reg.payment_status] ?? 'destructive'} />
+                    <span className={cn('text-[13px] tabular-nums @3xl:hidden', bib ? 'font-medium' : 'text-muted-foreground')}>{bibText}</span>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </Card>
+      ) : (
+        <EmptyState icon={Users} title={isFiltered ? 'No runners match this filter' : 'No runners registered yet'}>
+          {isFiltered ? 'Try a different search or filter' : 'Publish an event to start taking registrations'}
+        </EmptyState>
+      )}
     </>
   )
 }

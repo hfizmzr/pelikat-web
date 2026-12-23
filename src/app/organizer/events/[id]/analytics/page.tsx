@@ -1,10 +1,10 @@
-import { statusLabel } from '@/components/ui/status-tag'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { StatusTag } from '@/components/ui/status-tag'
 import { createClient } from '@/lib/supabase/server'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, BarChart3 } from 'lucide-react'
-import Link from 'next/link'
+import { BarChart3 } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import { CopyPublicEventLink } from '@/components/events/copy-public-link-button'
 import CategoryBreakdownChart, { type CategoryStat } from '@/components/organizer/category-breakdown-chart'
@@ -122,78 +122,44 @@ export default async function OrganizerEventAnalyticsPage({
   const canSharePublicLink = Boolean(event.slug && event.status !== 'draft')
 
   return (
-    <div className="space-y-6 px-4 sm:px-6 py-6">
-      <div className="flex items-center gap-4">
-        <Link href={`/organizer/events/${id}`}>
-          <ArrowLeft className="h-5 w-5 text-muted-foreground hover:text-foreground" />
-        </Link>
-        <div className="flex-1">
-          <h1 className="text-[28px] leading-none font-medium tabular-nums">Analytics — {event.name}</h1>
-          <p className="text-sm text-muted-foreground">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader
+        back={{ href: `/organizer/events/${id}`, label: `Back to ${event.name}` }}
+        title={`Analytics — ${event.name}`}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
             {new Date(event.event_date).toLocaleDateString('en-MY', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </p>
-        </div>
-        <Badge variant={event.status === 'published' ? 'default' : 'secondary'}>
-          {statusLabel(event.status)}
-        </Badge>
+            <StatusTag status={event.status} />
+          </span>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Total registrations" value={total.toLocaleString()} hint={`${paid} confirmed`} />
+        <StatTile label="Checked in" value={checkedIn.toLocaleString()} hint={`${checkInRate}% check-in rate`} />
+        <StatTile label="Categories" value={raceCategories.length} />
+        <StatTile compact label="Revenue" value={`RM ${revenue.toLocaleString('en-MY', { maximumFractionDigits: 0 })}`} />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Total registrations</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{total}</div>
-            <p className="text-xs text-muted-foreground mt-1">{paid} confirmed</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Checked in</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{checkedIn}</div>
-            <p className="text-xs text-muted-foreground mt-1">{checkInRate}% check-in rate</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Categories</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{raceCategories.length}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Revenue</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-medium text-success">RM {revenue.toLocaleString('en-MY', { maximumFractionDigits: 0 })}</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="border-border">
+      <Card className="gap-4">
         <CardHeader>
-          <CardTitle>Registrations by race category</CardTitle>
+          <CardTitle className="text-lg leading-snug">Registrations by race category</CardTitle>
           <CardDescription>
             Broken down by gender and check-in status
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="max-sm:px-3">
           {total === 0 ? (
-            <div className="p-8 flex flex-col items-center text-center gap-3">
-              <BarChart3 className="size-8 text-muted-foreground/50" />
-              <div className="space-y-1">
-                <p className="text-[14px] font-medium text-foreground">No registrations yet</p>
-                <p className="text-[13px] text-muted-foreground">
-                  {canSharePublicLink
-                    ? 'Share your event link to start tracking registrations here.'
-                    : 'Publish this event and share your event link to start tracking registrations here.'}
-                </p>
-              </div>
+            <div className="flex flex-col items-center px-3 py-8 text-center">
+              <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
+                <BarChart3 aria-hidden="true" className="size-6" />
+              </span>
+              <p className="font-semibold">No registrations yet</p>
+              <p className="mt-1 mb-5 max-w-sm text-sm text-pretty text-muted-foreground">
+                {canSharePublicLink
+                  ? 'Share your event link to start tracking registrations here.'
+                  : 'Publish this event and share your event link to start tracking registrations here.'}
+              </p>
               {canSharePublicLink && (
                 <CopyPublicEventLink url={`${appUrl}/events/${event.slug}`} />
               )}

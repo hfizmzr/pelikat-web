@@ -3,7 +3,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { StatusTag } from '@/components/ui/status-tag'
 import { EventTypeTag } from '@/components/events/event-type-tag'
-import { Calendar, MapPin, Users, Clock, ArrowLeft, Shirt, BarChart3, ClipboardList, Megaphone } from 'lucide-react'
+import { BarChart3, Calendar, Camera, ClipboardList, MapPin, Megaphone, QrCode, Shirt, Trophy } from 'lucide-react'
+import { ListRow } from '@/components/app/list-row'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { EventSettingsPanel } from '@/components/events/event-settings-panel'
@@ -205,190 +208,134 @@ export default async function OrganizerEventDetailPage({
     process.env.NEXT_PUBLIC_APP_URL ||
     'http://localhost:3000'
 
+  const base = `/organizer/events/${eventDetail.id}`
+
   return (
-    // px gutters (post-P4 audit finding #2): stat cards + tab panels were
-    // flush to the viewport at mobile — sibling organizer pages wrap in px-6.
-    <div className="space-y-6 px-4 sm:px-6 py-6">
-      {/* Header wrap (audit #1/#4): the actions row overflowed the 390px
-      viewport (Settings clipped, Copy/Analytics off-canvas) — stack under
-      sm so every action is reachable; title column needs min-w-0 or the
-      flex min-width floor collapses it to one word per line. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-        <Link href="/organizer/events">
-          <Button variant="ghost" size="icon">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-3">
-            <h1 className="min-w-0 flex-1 text-[28px] leading-9 font-medium">{eventDetail.name}</h1>
-            <EventTypeTag eventType={eventDetail.event_type} />
-            <StatusTag status={eventDetail.status} />
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader
+        back={{ href: '/organizer/events', label: 'Back to events' }}
+        title={eventDetail.name}
+        description={
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="flex items-center gap-1.5">
+                <Calendar aria-hidden="true" className="size-4 shrink-0" />
+                {new Date(eventDetail.event_date).toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              </span>
+              {eventDetail.location && (
+                <span className="flex items-center gap-1.5">
+                  <MapPin aria-hidden="true" className="size-4 shrink-0" />
+                  {eventDetail.location}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <EventTypeTag eventType={eventDetail.event_type} />
+              <StatusTag status={eventDetail.status} />
+            </div>
           </div>
-          <p className="text-[14px] text-muted-foreground flex items-center gap-2 mt-1 min-w-0 truncate">
-            <Calendar className="size-4 shrink-0" strokeWidth={1.75} />
-            {new Date(eventDetail.event_date).toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-            {eventDetail.location && (
-              <>
-                <MapPin className="size-4 ml-2 shrink-0" strokeWidth={1.75} />
-                {eventDetail.location}
-              </>
+        }
+        actions={
+          <>
+            {/* Settings panel — client component with delete + status update */}
+            <EventSettingsPanel
+              eventId={eventDetail.id}
+              currentStatus={eventDetail.status}
+              eventName={eventDetail.name}
+              regOpen={eventDetail.reg_open}
+              regClose={eventDetail.reg_close}
+              resultsPublished={eventDetail.results_published ?? false}
+            />
+            <Button asChild variant="outline">
+              <Link href={`${base}/analytics`}>
+                <BarChart3 />
+                Analytics
+              </Link>
+            </Button>
+            {/* Copy Public Event Link (P3 Task 5): the shareable /events/[slug]
+            page is public for published+closed events (082); the slug is only
+            guaranteed there (auto-derived for published/closed; drafts may be
+            NULL). Also gated on status: published-then-drafted events KEEP their
+            slug (077 trigger does not clear it), but 082 still denies drafts — the
+            copied URL would 404. */}
+            {eventDetail.slug && eventDetail.status !== 'draft' && (
+              <CopyPublicEventLink
+                url={`${appUrl}/events/${eventDetail.slug}`}
+              />
             )}
-          </p>
-        </div>
+          </>
+        }
+      />
 
-        {/* Settings panel — client component with delete + status update */}
-        <EventSettingsPanel
-          eventId={eventDetail.id}
-          currentStatus={eventDetail.status}
-          eventName={eventDetail.name}
-          regOpen={eventDetail.reg_open}
-          regClose={eventDetail.reg_close}
-          resultsPublished={eventDetail.results_published ?? false}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Registrations" value={stats.totalRegistrations.toLocaleString()} />
+        <StatTile label="Checked in" value={stats.checkedIn.toLocaleString()} />
+        <StatTile label="Categories" value={stats.categories} className="max-lg:order-last max-lg:col-span-2" />
+        <StatTile
+          compact
+          className="max-lg:col-span-2"
+          label="Revenue"
+          value={`RM ${stats.revenue.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          hint={`Pelikat fee: ${effectiveRegPct}% reg · ${effectivePhotoPct}% photo`}
         />
-        {/* Copy Public Event Link (P3 Task 5): the shareable /events/[slug]
-        page is public for published+closed events (082); the slug is only
-        guaranteed there (auto-derived for published/closed; drafts may be
-        NULL). Also gated on status: published-then-drafted events KEEP their
-        slug (077 trigger does not clear it), but 082 still denies drafts — the
-        copied URL would 404. */}
-        {eventDetail.slug && eventDetail.status !== 'draft' && (
-          <CopyPublicEventLink
-            url={`${appUrl}/events/${eventDetail.slug}`}
-          />
-        )}
-        <Link href={`/organizer/events/${eventDetail.id}/analytics`}>
-          <Button variant="outline">
-            <BarChart3 className="mr-2 h-4 w-4" />
-            Analytics
-          </Button>
-        </Link>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Registrations</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.totalRegistrations}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Checked in</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.checkedIn}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Categories</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{stats.categories}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Revenue</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">RM {stats.revenue.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-            <p className="mt-2 text-[12px] text-muted-foreground">
-              Pelikat fee: {effectiveRegPct}% reg · {effectivePhotoPct}% photo
-            </p>
-          </CardContent>
-        </Card>
       </div>
 
       <EventPageTabs
         overview={
           <>
-            <Card className="border-border">
+            <Card className="gap-2">
               <CardHeader>
-                <CardTitle>Event description</CardTitle>
+                <CardTitle className="text-lg leading-snug">Event description</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-muted-foreground">
+                <p className="max-w-prose whitespace-pre-line text-muted-foreground">
                   {eventDetail.description || 'No description provided'}
                 </p>
               </CardContent>
             </Card>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <Card className="border-border">
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <Card className="gap-2 pb-3">
                 <CardHeader>
-                  <CardTitle>Quick actions</CardTitle>
+                  <CardTitle className="text-lg leading-snug">Quick actions</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-2">
-                  <Button variant="outline" className="w-full justify-start" asChild>
-                    <Link href={`/organizer/events/${eventDetail.id}/registrations`}>
-                      <ClipboardList className="mr-2 h-4 w-4" />
-                      Registrations and guests
-                    </Link>
-                  </Button>
+                <div className="flex flex-col px-3">
+                  <ListRow icon={ClipboardList} href={`${base}/registrations`} title="Registrations and guests" />
                   {/* Check-in / REPC / photos are physical race-day surface —
                   virtual events never use them (UI gating only: the routes
                   themselves stay reachable). */}
                   {!isVirtual && (
                     <>
-                      <Link href={`/organizer/events/${eventDetail.id}/checkin`} className="block">
-                        <Button variant="outline" className="w-full justify-start">
-                          <Users className="mr-2 h-4 w-4" />
-                          Check-in dashboard
-                        </Button>
-                      </Link>
-                      <Link href={`/organizer/events/${eventDetail.id}/repc`} className="block">
-                        <Button variant="outline" className="w-full justify-start">
-                          <Shirt className="mr-2 h-4 w-4" />
-                          REPC inventory
-                        </Button>
-                      </Link>
-                      <Link href={`/organizer/events/${eventDetail.id}/photos`} className="block">
-                        <Button variant="outline" className="w-full justify-start">
-                          <Clock className="mr-2 h-4 w-4" />
-                          Photo management
-                        </Button>
-                      </Link>
+                      <ListRow icon={QrCode} href={`${base}/checkin`} title="Check-in dashboard" />
+                      <ListRow icon={Shirt} href={`${base}/repc`} title="REPC inventory" />
+                      <ListRow icon={Camera} href={`${base}/photos`} title="Photo management" />
                     </>
                   )}
-                  <Link href={`/organizer/events/${eventDetail.id}/leaderboard`} className="block">
-                    <Button variant="outline" className="w-full justify-start">
-                      <Users className="mr-2 h-4 w-4" />
-                      Leaderboard
-                    </Button>
-                  </Link>
-                  <Link href={`/organizer/events/${eventDetail.id}/messages`} className="block">
-                    <Button variant="outline" className="w-full justify-start">
-                      <Megaphone className="mr-2 h-4 w-4" />
-                      Messages to runners
-                    </Button>
-                  </Link>
-                </CardContent>
+                  <ListRow icon={Trophy} href={`${base}/leaderboard`} title="Leaderboard" />
+                  <ListRow icon={Megaphone} href={`${base}/messages`} title="Messages to runners" />
+                </div>
               </Card>
 
-              <Card className="border-border">
+              <Card className="gap-2">
                 <CardHeader>
-                  <CardTitle>Race categories</CardTitle>
+                  <CardTitle className="text-lg leading-snug">Race categories</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {raceCategories.length > 0 ? (
-                    <div className="space-y-2">
+                    <ul className="divide-y divide-border">
                       {raceCategories.map((cat) => (
-                        <div key={cat.id} className="flex items-center justify-between">
-                          <span className="text-sm">{cat.name}</span>
-                          <span className="text-[12px] text-muted-foreground">{cat.gender || "Open"}</span>
-                        </div>
+                        <li key={cat.id} className="flex items-center justify-between gap-3 py-3">
+                          <span className="min-w-0 font-medium wrap-break-word">{cat.name}</span>
+                          <span className="shrink-0 text-[13px] text-muted-foreground">{cat.gender || "Open"}</span>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   ) : (
-                    <div className="text-center py-4">
-                      <p className="text-sm text-muted-foreground mb-3">No categories yet</p>
-                      <Link href={`/organizer/events/${eventDetail.id}/categories`}>
-                        <Button size="sm" variant="outline">Manage categories</Button>
-                      </Link>
+                    <div className="py-6 text-center">
+                      <p className="mb-3 text-muted-foreground">No categories yet</p>
+                      <Button asChild variant="secondary">
+                        <Link href={`${base}/categories`}>Manage categories</Link>
+                      </Button>
                     </div>
                   )}
                 </CardContent>
@@ -397,77 +344,77 @@ export default async function OrganizerEventDetailPage({
           </>
         }
         registrations={
-          <Card className="border-border">
+          <Card className="gap-2">
             <CardHeader>
-              <CardTitle>Registrations</CardTitle>
+              <CardTitle className="text-lg leading-snug">Registrations</CardTitle>
               <CardDescription>All runner registrations for this event</CardDescription>
             </CardHeader>
             <CardContent>
               {registrations.length > 0 ? (
-                <div className="space-y-4">
+                <ul className="divide-y divide-border">
                   {registrations.slice(0, 10).map((reg) => (
-                    <div key={reg.id} className="flex items-center justify-between border-b pb-2">
-                      <div>
-                        <p className="font-medium">{reg.runner_profiles?.full_name || 'Unknown'}</p>
-                        <p className="text-sm text-muted-foreground">
-                          <span className="font-mono">{reg.bib_number || 'No bib yet'}</span> · {reg.race_categories?.name}
+                    <li key={reg.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+                      <div className="min-w-0">
+                        <p className="font-medium wrap-break-word">{reg.runner_profiles?.full_name || 'Unknown'}</p>
+                        <p className="text-[13px] text-muted-foreground">
+                          <span className="tabular-nums">{reg.bib_number || 'No bib yet'}</span> · {reg.race_categories?.name}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <StatusTag tone={reg.checked_in ? 'success' : 'neutral'}>
                           {reg.checked_in ? 'Checked in' : 'Not checked in'}
                         </StatusTag>
                         <StatusTag status={reg.payment_status} />
                       </div>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               ) : (
-                <p className="text-muted-foreground">No registrations yet</p>
+                <p className="py-6 text-center text-muted-foreground">No registrations yet</p>
               )}
             </CardContent>
           </Card>
         }
         categories={
-          <Card className="border-border">
-            <CardHeader className="flex flex-row items-start justify-between">
+          <Card className="gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
               <div>
-                <CardTitle>Race categories</CardTitle>
+                <CardTitle className="text-lg leading-snug">Race categories</CardTitle>
                 <CardDescription>Manage race categories for this event</CardDescription>
               </div>
-              <Link href={`/organizer/events/${eventDetail.id}/categories`}>
-                <Button size="sm" variant="outline">Manage all</Button>
-              </Link>
+              <Button asChild variant="secondary">
+                <Link href={`${base}/categories`}>Manage all</Link>
+              </Button>
             </CardHeader>
             <CardContent>
               {raceCategories.length > 0 ? (
-                <div className="space-y-4">
+                <ul className="divide-y divide-border">
                   {raceCategories.map((cat) => {
                     const catFeePct =
                       cat.platform_fee_pct != null ? Number(cat.platform_fee_pct) : effectiveRegPct
                     return (
-                      <div key={cat.id} className="flex items-center justify-between border-b pb-2">
-                        <div>
-                          <p className="font-medium">{cat.name}</p>
-                          <p className="text-sm text-muted-foreground">
+                      <li key={cat.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                        <div className="min-w-0">
+                          <p className="font-medium wrap-break-word">{cat.name}</p>
+                          <p className="text-[13px] text-muted-foreground">
                             {cat.gender ?? 'Open'} · ages {cat.min_age} to {cat.max_age}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[13px] tabular-nums text-foreground">RM {Number(cat.price).toFixed(2)}</span>
-                          <span className="text-[12px] text-muted-foreground">· {catFeePct}% fee</span>
-                          {cat.max_slots && <span className="text-[13px] tabular-nums text-muted-foreground">{cat.max_slots.toLocaleString()} places</span>}
-                        </div>
-                      </div>
+                        <p className="flex flex-wrap items-baseline gap-x-2 text-[13px] tabular-nums text-muted-foreground">
+                          <span className="text-base font-semibold text-foreground">RM {Number(cat.price).toFixed(2)}</span>
+                          <span>· {catFeePct}% fee</span>
+                          {cat.max_slots && <span>· {cat.max_slots.toLocaleString()} places</span>}
+                        </p>
+                      </li>
                     )
                   })}
-                </div>
+                </ul>
               ) : (
-                <div className="text-center py-8">
-                  <p className="text-muted-foreground mb-4">No categories yet</p>
-                  <Link href={`/organizer/events/${eventDetail.id}/categories`}>
-                    <Button>Add category</Button>
-                  </Link>
+                <div className="py-8 text-center">
+                  <p className="mb-4 text-muted-foreground">No categories yet</p>
+                  <Button asChild>
+                    <Link href={`${base}/categories`}>Add category</Link>
+                  </Button>
                 </div>
               )}
             </CardContent>

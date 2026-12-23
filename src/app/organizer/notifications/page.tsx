@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { PageHeader } from '@/components/app/page-header'
 import { createClient } from '@/lib/supabase/server'
 import { NotificationList, type InboxItem } from '@/components/notifications/notification-list'
 
@@ -34,12 +35,9 @@ export default async function OrganizerNotificationsPage() {
   })
 
   return (
-    <div className="flex flex-col w-full min-h-full bg-background px-6 py-8">
-      <div className="flex flex-col gap-5 max-w-2xl w-full mx-auto">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[28px] leading-[36px] tracking-[-0.02em] font-medium text-foreground">Notifications</h1>
-          <p className="text-[14px] leading-[20px] text-muted-foreground">Notifications sent to your organizer account.</p>
-        </div>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader title="Notifications" description="Notifications sent to your organizer account." />
+      <div className="max-w-3xl">
         <NotificationList
           items={items}
           emptyText={

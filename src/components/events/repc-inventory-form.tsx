@@ -79,38 +79,27 @@ export function RepcInventoryForm({ eventId, rows }: RepcInventoryFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-md border bg-muted/20 p-3">
-          <p className="text-sm text-muted-foreground">Prepared</p>
-          <p className="text-2xl font-medium">{totals.initial}</p>
-        </div>
-        <div className="rounded-md border bg-muted/20 p-3">
-          <p className="text-sm text-muted-foreground">Claimed</p>
-          <p className="text-2xl font-medium">{totals.claimed}</p>
-        </div>
-        <div className="rounded-md border bg-muted/20 p-3">
-          <p className="text-sm text-muted-foreground">Remaining</p>
-          <p className="text-2xl font-medium">{totals.remaining}</p>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-sm">
+    <form onSubmit={handleSubmit} className="@container flex flex-col gap-5">
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-3">
           <span className="text-muted-foreground">Collection progress</span>
-          <span className="font-medium">{claimedPercent}%</span>
+          <span className="font-semibold tabular-nums">
+            {totals.claimed} of {totals.initial} claimed · {claimedPercent}%
+          </span>
         </div>
-        <Progress value={claimedPercent} />
+        <Progress value={claimedPercent} aria-label="Collection progress" />
+        <p className="mt-2 text-[13px] text-muted-foreground tabular-nums">{totals.remaining} remaining</p>
       </div>
 
+      {/* Every count but the prepared one folds under the size on a narrow card. */}
       <Table>
         <TableHeader>
-          <TableRow>
-            <TableHead className="w-20">Size</TableHead>
-            <TableHead className="text-center">Requested</TableHead>
-            <TableHead className="text-center">Claimed</TableHead>
-            <TableHead className="text-center">Remaining</TableHead>
-            <TableHead className="w-40 text-right">Prepared qty</TableHead>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Size</TableHead>
+            <TableHead className="hidden text-right @lg:table-cell">Requested</TableHead>
+            <TableHead className="hidden text-right @lg:table-cell">Claimed</TableHead>
+            <TableHead className="hidden text-right @lg:table-cell">Remaining</TableHead>
+            <TableHead className="text-right">Prepared qty</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -120,10 +109,16 @@ export function RepcInventoryForm({ eventId, rows }: RepcInventoryFormProps) {
 
             return (
               <TableRow key={row.size}>
-                <TableCell className="font-medium">{row.size}</TableCell>
-                <TableCell className="text-center">{row.demand}</TableCell>
-                <TableCell className="text-center">{row.claimedQty}</TableCell>
-                <TableCell className="text-center">{remainingQty}</TableCell>
+                <TableCell className="whitespace-normal">
+                  <p className="font-medium">{row.size}</p>
+                  <p className="text-[13px] tabular-nums text-muted-foreground @lg:hidden">
+                    <span className="block whitespace-nowrap">{row.demand} requested · {row.claimedQty} claimed</span>
+                    <span className="block whitespace-nowrap">{remainingQty} remaining</span>
+                  </p>
+                </TableCell>
+                <TableCell className="hidden text-right tabular-nums @lg:table-cell">{row.demand}</TableCell>
+                <TableCell className="hidden text-right tabular-nums @lg:table-cell">{row.claimedQty}</TableCell>
+                <TableCell className="hidden text-right tabular-nums @lg:table-cell">{remainingQty}</TableCell>
                 <TableCell>
                   <Label htmlFor={`initial_qty_${row.size}`} className="sr-only">
                     {row.size} prepared quantity
@@ -140,7 +135,7 @@ export function RepcInventoryForm({ eventId, rows }: RepcInventoryFormProps) {
                         [row.size]: clampQuantity(event.target.value, row.claimedQty),
                       }))
                     }
-                    className="ml-auto w-28 text-right"
+                    className="ml-auto block w-24 text-right tabular-nums"
                     disabled={isPending}
                   />
                 </TableCell>
@@ -152,7 +147,7 @@ export function RepcInventoryForm({ eventId, rows }: RepcInventoryFormProps) {
 
       <div className="flex justify-end">
         <Button type="submit" disabled={isPending}>
-          <Save className="mr-2 h-4 w-4" />
+          <Save />
           {isPending ? 'Saving...' : 'Save inventory'}
         </Button>
       </div>

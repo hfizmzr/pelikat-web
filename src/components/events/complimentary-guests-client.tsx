@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { createClient } from '@/lib/supabase/client'
 
 type Category = { id: string; name: string }
@@ -219,16 +220,16 @@ export function ComplimentaryGuestsClient({
   }
 
   return (
-    <Card className="border-border">
+    <Card className="gap-5">
       <CardHeader>
-        <CardTitle>Add complimentary guests</CardTitle>
-        <CardDescription>
+        <CardTitle className="text-lg leading-snug">Add complimentary guests</CardTitle>
+        <CardDescription className="max-w-prose">
           Register pacers, VIPs or invited guests who bypass payment.
           Payment status is set to <strong>waived</strong> and a BIB is allocated immediately.
           Guests claim their e-bib automatically when they sign up with the same email.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
+      <CardContent className="flex flex-col gap-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor="guest-role">Role</Label>
@@ -258,7 +259,7 @@ export function ComplimentaryGuestsClient({
           </div>
         </div>
 
-        <form onSubmit={handleSingleSubmit} className="grid gap-4 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+        <form onSubmit={handleSingleSubmit} className="grid gap-4 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
           <div className="grid gap-2">
             <Label htmlFor="guest-name">Name</Label>
             <Input id="guest-name" value={singleName} onChange={e => setSingleName(e.target.value)} placeholder="Full name" />
@@ -271,7 +272,7 @@ export function ComplimentaryGuestsClient({
             <Label htmlFor="guest-phone">Phone</Label>
             <Input id="guest-phone" value={singlePhone} onChange={e => setSinglePhone(e.target.value)} placeholder="Phone (optional)" />
           </div>
-          <Button type="submit" disabled={busy || !categoryId || !selectedCategory}>
+          <Button type="submit" className="max-lg:w-fit" disabled={busy || !categoryId || !selectedCategory}>
             Add guest
           </Button>
         </form>
@@ -288,42 +289,55 @@ export function ComplimentaryGuestsClient({
         </div>
 
         {fileParseError && (
-          <p className="text-sm text-destructive">{fileParseError}</p>
+          <p role="alert" className="text-sm text-destructive">{fileParseError}</p>
         )}
 
         {importedRows && (
-          <div className="rounded-md border border-border">
-            <div className="flex items-center justify-between border-b border-border px-4 py-2">
-              <span className="text-sm font-medium">{importedRows.length} guests ready to import</span>
-              <Button size="sm" onClick={() => importRows()} disabled={busy}>
+          <div className="@container rounded-2xl bg-muted py-2">
+            <div className="flex items-center justify-between gap-3 px-4 pb-2">
+              <span className="font-medium">{importedRows.length} guests ready to import</span>
+              <Button onClick={() => importRows()} disabled={busy}>
                 {busy ? 'Importing…' : 'Import'}
               </Button>
             </div>
-            <div className="max-h-48 overflow-y-auto">
-              <table className="w-full text-sm">
-                <tbody>
+            <div className="max-h-60 overflow-y-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-4">Name</TableHead>
+                    <TableHead className="hidden @xl:table-cell">Email</TableHead>
+                    <TableHead className="hidden @xl:table-cell">Category</TableHead>
+                    <TableHead className="pr-4">Role</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {importedRows.map((g, i) => (
-                    <tr key={i} className="border-t border-border/60">
-                      <td className="px-4 py-1.5 font-medium">{g.name || <span className="text-muted-foreground">—</span>}</td>
-                      <td className="px-4 py-1.5 text-muted-foreground">{g.email || '—'}</td>
-                      <td className="px-4 py-1.5 text-muted-foreground">{g.category || selectedCategory?.name}</td>
-                      <td className="px-4 py-1.5 text-muted-foreground capitalize">{g.role || role}</td>
-                    </tr>
+                    <TableRow key={i} className="hover:bg-transparent">
+                      <TableCell className="pl-4 whitespace-normal">
+                        <p className="font-medium wrap-anywhere">{g.name || <span className="text-muted-foreground">—</span>}</p>
+                        <p className="text-[13px] wrap-anywhere text-muted-foreground @xl:hidden">
+                          {g.email || '—'} · {g.category || selectedCategory?.name}
+                        </p>
+                      </TableCell>
+                      <TableCell className="hidden wrap-anywhere whitespace-normal text-muted-foreground @xl:table-cell">{g.email || '—'}</TableCell>
+                      <TableCell className="hidden whitespace-normal text-muted-foreground @xl:table-cell">{g.category || selectedCategory?.name}</TableCell>
+                      <TableCell className="pr-4 text-muted-foreground capitalize">{g.role || role}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </div>
         )}
 
         {error && (
-          <p className="text-sm text-destructive">{error}</p>
+          <p role="alert" className="text-sm text-destructive">{error}</p>
         )}
 
         {results && (
-          <div className="rounded-md border border-border p-4 text-sm">
+          <div role="status" className="rounded-2xl bg-muted p-4 text-sm">
             {results.added?.length > 0 && (
-              <ul className="space-y-1">
+              <ul className="flex flex-col gap-1">
                 {results.added.map((r, i) => (
                   <li key={i} className="text-foreground">
                     <span className="font-medium">{r.name}</span>
@@ -333,7 +347,7 @@ export function ComplimentaryGuestsClient({
               </ul>
             )}
             {results.skipped?.length > 0 && (
-              <ul className="mt-2 space-y-1 text-muted-foreground">
+              <ul className="mt-2 flex flex-col gap-1 text-muted-foreground">
                 {results.skipped.map((r, i) => (
                   <li key={i}>
                     <span className="font-medium">{r.name || r.email}</span> — {r.reason}
@@ -341,7 +355,7 @@ export function ComplimentaryGuestsClient({
                 ))}
               </ul>
             )}
-                        {results.added?.length > 0 && (
+            {results.added?.length > 0 && (
               <p className="mt-2 text-muted-foreground">Guests added as complimentary (waived) participants.</p>
             )}
           </div>

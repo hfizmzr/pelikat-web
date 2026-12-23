@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { HeroCard } from "@/components/app/hero-card"
 import { Button } from "@/components/ui/button"
 import { BadgeCheck, BarChart3, Camera, Check, CreditCard, QrCode, Route } from "lucide-react"
 import ApplyForm from "@/components/organizer/apply-form"
@@ -23,9 +24,9 @@ export default function OrganizerApplyPage() {
 
   return (
     <div className="min-h-[calc(100dvh-3.5rem)]">
-      <section className="mx-auto grid w-full max-w-6xl gap-12 px-4 py-16 sm:px-8 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:py-24">
+      <section className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-12 lg:py-20">
         <div>
-          <h1 className="max-w-[18ch] text-[36px] leading-[1.08] font-medium tracking-[-0.02em] text-foreground sm:text-[48px]">
+          <h1 className="max-w-[18ch] text-[36px] leading-[1.08] font-semibold tracking-tight text-balance sm:text-[48px]">
             Run your races on Pelikat
           </h1>
           <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed text-muted-foreground">
@@ -33,51 +34,52 @@ export default function OrganizerApplyPage() {
             publish your event and entries open with zero upfront fee.
           </p>
 
-          <ul className="mt-12 grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:mt-10">
             {features.map((feature) => {
               const Icon = feature.icon
               return (
-                <li key={feature.title}>
-                  <h2 className="flex items-center gap-2.5 text-[15px] font-medium text-foreground">
-                    <Icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} />
-                    {feature.title}
-                  </h2>
-                  <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{feature.description}</p>
+                <li key={feature.title} className="rounded-3xl bg-card p-5">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-11 items-center justify-center rounded-[14px] bg-secondary text-secondary-foreground"
+                  >
+                    <Icon className="size-5" />
+                  </span>
+                  <h2 className="mt-4 text-base font-semibold">{feature.title}</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{feature.description}</p>
                 </li>
               )
             })}
           </ul>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 lg:sticky lg:top-8">
-          <h2 className="text-[16px] font-medium text-foreground">Organizer access</h2>
-          <p className="mt-1 text-[14px] text-muted-foreground">Every feature included — no annual fee</p>
-          <p className="mt-6 flex items-baseline gap-2">
-            <span className="text-[36px] leading-none font-medium tabular-nums text-foreground">RM 0 upfront</span>
-          </p>
-          <p className="mt-2 text-[14px] font-medium text-primary">
+        <HeroCard className="sm:p-8 lg:sticky lg:top-8" aria-labelledby="access-title">
+          <h2 id="access-title" className="text-lg font-semibold">Organizer access</h2>
+          <p className="mt-0.5 text-[15px]">Every feature included — no annual fee</p>
+          <p className="mt-6 text-[36px] leading-none font-semibold tracking-tight tabular-nums">RM 0 upfront</p>
+          <p className="mt-2 text-[15px] font-medium">
             Commission deducted per transaction
           </p>
-          <ul className="mt-6 space-y-2.5">
+          <ul className="mt-6 flex flex-col gap-3">
             {[
               "Unlimited events with zero subscription cost",
               "Centralized HitPay collection (DuitNow QR, FPX, card)",
               "Net payouts settled after registration or merch close",
               "Payments, kit collection, photos, badges & merch",
             ].map((item) => (
-              <li key={item} className="flex items-start gap-2.5 text-[14px] text-foreground">
-                <Check className="mt-0.5 size-4 shrink-0 text-muted-foreground" strokeWidth={2} />
+              <li key={item} className="flex items-start gap-2.5 text-[15px]">
+                <Check aria-hidden="true" className="mt-1 size-4 shrink-0" strokeWidth={2.5} />
                 {item}
               </li>
             ))}
           </ul>
-          <Button size="lg" className="mt-8 w-full" onClick={() => setShowForm(true)}>
+          <Button size="lg" className="mt-8 w-full bg-hero-foreground text-hero hover:bg-hero-foreground/90 focus-visible:ring-hero-foreground/60" onClick={() => setShowForm(true)}>
             Apply as organizer
           </Button>
-          <p className="mt-4 text-[13px] text-muted-foreground">
+          <p className="mt-4 text-[13px]">
             Runner accounts are free. Platform commission is deducted from your listed price per completed order.
           </p>
-        </div>
+        </HeroCard>
       </section>
     </div>
   )

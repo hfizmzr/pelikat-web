@@ -84,10 +84,10 @@ export function BroadcastComposer({ eventId, eventName, recipientCount, accountC
   const channels = ['in-app inbox', sendPush && 'push notification', sendEmail && 'email'].filter(Boolean).join(', ')
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card className="border-border">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <Card className="gap-5">
         <CardHeader>
-          <CardTitle>Compose message</CardTitle>
+          <CardTitle className="text-lg leading-snug">Compose message</CardTitle>
           <CardDescription>
             Goes to {audience} confirmed runner{audience === 1 ? '' : 's'}
             {guestCount > 0 &&
@@ -97,11 +97,11 @@ export function BroadcastComposer({ eventId, eventName, recipientCount, accountC
             .
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="space-y-2">
+        <CardContent className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="broadcast-subject">Subject</Label>
-              <span className="text-xs text-muted-foreground">{subject.length}/{SUBJECT_MAX}</span>
+              <span className="text-[13px] tabular-nums text-muted-foreground">{subject.length}/{SUBJECT_MAX}</span>
             </div>
             <Input
               id="broadcast-subject"
@@ -112,10 +112,10 @@ export function BroadcastComposer({ eventId, eventName, recipientCount, accountC
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="broadcast-body">Message</Label>
-              <span className="text-xs text-muted-foreground">{body.length}/{BODY_MAX}</span>
+              <span className="text-[13px] tabular-nums text-muted-foreground">{body.length}/{BODY_MAX}</span>
             </div>
             <Textarea
               id="broadcast-body"
@@ -127,67 +127,67 @@ export function BroadcastComposer({ eventId, eventName, recipientCount, accountC
             />
           </div>
 
-          <div className="space-y-3 rounded-lg border border-border p-3">
-            <p className="text-sm font-medium">Channels</p>
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-sm">
-                <Mail className="h-4 w-4 text-muted-foreground" /> Email
+          <div className="flex flex-col gap-1 rounded-2xl bg-muted p-4">
+            <p className="font-medium">Channels</p>
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <span className="flex items-center gap-2.5">
+                <Mail aria-hidden="true" className="size-4 text-muted-foreground" /> Email
               </span>
               <Switch checked={sendEmail} onCheckedChange={setSendEmail} aria-label="Send email" />
             </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-sm">
-                <Smartphone className="h-4 w-4 text-muted-foreground" /> Push notification
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <span className="flex items-center gap-2.5">
+                <Smartphone aria-hidden="true" className="size-4 text-muted-foreground" /> Push notification
               </span>
               <Switch checked={sendPush} onCheckedChange={setSendPush} aria-label="Send push notification" />
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
               Every message also lands in the runner&apos;s in-app inbox. Push reaches runners who turned it on in the app.
             </p>
           </div>
 
-          <Button className="w-full" disabled={!canSend} onClick={() => setConfirmOpen(true)}>
-            <Send className="mr-2 h-4 w-4" />
+          <Button size="lg" className="w-full" disabled={!canSend} onClick={() => setConfirmOpen(true)}>
+            <Send />
             Send to {audience} runner{audience === 1 ? '' : 's'}
           </Button>
         </CardContent>
       </Card>
 
-      <Card className="border-border">
+      <Card className="gap-5">
         <CardHeader>
-          <CardTitle>Preview</CardTitle>
+          <CardTitle className="text-lg leading-snug">Preview</CardTitle>
           <CardDescription>What runners will receive</CardDescription>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="email">
             <TabsList>
               <TabsTrigger value="email">
-                <Mail className="mr-1.5 h-4 w-4" /> Email
+                <Mail /> Email
               </TabsTrigger>
               <TabsTrigger value="push">
-                <Bell className="mr-1.5 h-4 w-4" /> Push
+                <Bell /> Push
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="email" className="mt-4 space-y-2">
-              <p className="text-xs text-muted-foreground truncate">
+            <TabsContent value="email" className="mt-3 flex flex-col gap-2">
+              <p className="truncate text-[13px] text-muted-foreground">
                 <span className="font-medium text-foreground">Subject:</span> {preview?.subject}
               </p>
               <iframe
                 title="Email preview"
                 srcDoc={preview?.html}
                 sandbox=""
-                className="w-full h-[520px] rounded-lg border border-border bg-white"
+                className="h-[520px] w-full rounded-2xl bg-white"
               />
             </TabsContent>
-            <TabsContent value="push" className="mt-4">
-              <div className="mx-auto max-w-sm rounded-2xl bg-muted/60 p-3 shadow-sm border border-border">
-                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+            <TabsContent value="push" className="mt-3">
+              <div className="mx-auto max-w-sm rounded-2xl bg-muted p-4">
+                <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/icons/icon-192.png" alt="" className="h-4 w-4 rounded" />
+                  <img src="/icons/icon-192.png" alt="" className="size-4 rounded-sm" />
                   PELIKAT · now
                 </div>
-                <p className="mt-1.5 text-sm font-medium text-foreground">{trimmedSubject || 'Your subject line'}</p>
-                <p className="text-sm text-muted-foreground line-clamp-3">
+                <p className="mt-1.5 text-sm font-semibold wrap-break-word">{trimmedSubject || 'Your subject line'}</p>
+                <p className="line-clamp-3 text-sm wrap-break-word text-muted-foreground">
                   {trimmedBody || 'Your message to runners appears here.'}
                 </p>
               </div>
@@ -215,7 +215,7 @@ export function BroadcastComposer({ eventId, eventName, recipientCount, accountC
                 send()
               }}
             >
-              {isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+              {isPending ? <LoaderCircle className="animate-spin" /> : <Send />}
               Send now
             </AlertDialogAction>
           </AlertDialogFooter>

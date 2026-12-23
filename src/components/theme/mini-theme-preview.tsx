@@ -99,7 +99,7 @@ export function MiniThemePreview({
               readable over any themed art, light + dark alike. */}
           <div className="absolute inset-0 flex items-center justify-center p-2">
             <div className="w-full rounded bg-background/90 px-3 py-2 text-center shadow-sm">
-              <p className="text-[11px] font-medium text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 {resolved.labels.certificate_label}
               </p>
               <p className="mt-1 text-sm font-medium text-foreground">

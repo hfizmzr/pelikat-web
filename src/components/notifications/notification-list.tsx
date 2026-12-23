@@ -1,10 +1,13 @@
 'use client'
 
 import type { LucideIcon } from 'lucide-react'
-import { BellRing, CheckCheck, Megaphone, Ticket, Trophy } from 'lucide-react'
+import { ArrowRight, BellRing, CheckCheck, Megaphone, Ticket, Trophy } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition, type ReactNode } from 'react'
+import { EmptyState } from '@/components/app/empty-state'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 
 export interface InboxItem {
@@ -69,29 +72,26 @@ export function NotificationList({
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center text-center py-12 gap-2">
-        <BellRing className="size-[32px] text-muted-foreground" />
-        <p className="text-[14px] font-medium text-foreground">No notifications yet</p>
-        <p className="text-[12px] text-muted-foreground max-w-[260px]">{emptyText}</p>
-      </div>
+      <EmptyState icon={BellRing} title="No notifications yet">{emptyText}</EmptyState>
     )
   }
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-[12px] font-medium text-muted-foreground">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <h2 className="text-sm font-medium text-muted-foreground">
           {unread > 0 ? `${unread} unread` : 'All caught up'}
         </h2>
         {unread > 0 && (
-          <button
+          <Button
+            variant="ghost"
             onClick={() => startTransition(() => markRead(items.filter((i) => !i.read_at).map((i) => i.id)))}
             disabled={isPending}
-            className="flex items-center gap-1 text-[12px] font-medium text-primary disabled:opacity-50"
+            className="-mr-3 text-primary"
           >
-            <CheckCheck className="size-[14px]" />
+            <CheckCheck />
             Mark all read
-          </button>
+          </Button>
         )}
       </div>
 
@@ -101,38 +101,48 @@ export function NotificationList({
           const Icon = meta.icon
           const isOpen = expanded === item.id
           return (
-            <li key={item.id}>
+            <li key={item.id} className="rounded-3xl bg-card">
               <button
+                type="button"
                 onClick={() => open(item)}
                 aria-expanded={item.kind === 'broadcast' ? isOpen : undefined}
-                className={`w-full text-left flex gap-3 p-4 rounded-2xl border transition-colors active:scale-[0.99] ${
-                  item.read_at ? 'bg-card border-border/60' : 'bg-primary/5 border-primary/30'
-                }`}
+                className="flex w-full cursor-pointer gap-3.5 rounded-3xl p-4 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
-                <span className={`p-2 h-fit rounded-xl shrink-0 ${item.read_at ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary'}`}>
-                  <Icon className="size-[18px]" />
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'flex size-11 shrink-0 items-center justify-center rounded-[14px]',
+                    item.read_at ? 'bg-muted text-muted-foreground' : 'bg-secondary text-secondary-foreground',
+                  )}
+                >
+                  <Icon className="size-5" />
                 </span>
-                <span className="flex-1 min-w-0">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-muted-foreground truncate">
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
+                    <span className="truncate">
                       {meta.label}
                       {item.event_name ? ` · ${item.event_name}` : ''}
                     </span>
-                    <span className="text-[11px] text-muted-foreground shrink-0">{timeAgo(item.created_at)}</span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {timeAgo(item.created_at)}
+                      {!item.read_at && <span role="img" className="size-2 rounded-full bg-primary" aria-label="Unread" />}
+                    </span>
                   </span>
-                  <span className="block text-[14px] font-medium text-foreground mt-0.5">{item.title}</span>
+                  <span className={cn('mt-0.5 block wrap-break-word', item.read_at ? 'font-medium' : 'font-semibold')}>{item.title}</span>
                   <span
-                    className={`block text-[12px] text-muted-foreground mt-0.5 whitespace-pre-line ${isOpen ? '' : 'line-clamp-2'}`}
+                    className={cn('mt-0.5 block text-sm wrap-break-word whitespace-pre-line text-muted-foreground', !isOpen && 'line-clamp-2')}
                   >
                     {item.body}
                   </span>
                 </span>
-                {!item.read_at && <span className="w-2 h-2 mt-1.5 rounded-full bg-primary shrink-0" aria-label="Unread" />}
               </button>
               {isOpen && item.url && (
-                <Link href={item.url} className="inline-block mt-1.5 ml-[60px] text-[12px] font-medium text-primary">
-                  Open event →
-                </Link>
+                <Button asChild variant="link" className="mb-1 ml-[74px] px-0">
+                  <Link href={item.url}>
+                    Open event
+                    <ArrowRight />
+                  </Link>
+                </Button>
               )}
             </li>
           )

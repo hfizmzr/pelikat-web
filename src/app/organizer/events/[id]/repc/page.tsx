@@ -3,7 +3,7 @@ import { StatTile } from '@/components/app/stat-tile'
 import { StatusTag } from '@/components/ui/status-tag'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, QrCode, Users } from 'lucide-react'
+import { QrCode, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { RepcInventoryForm } from '@/components/events/repc-inventory-form'
 import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
@@ -155,40 +155,33 @@ export default async function OrganizerEventRepcPage({
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
-      <div className="flex items-start gap-2">
-        <Button asChild variant="ghost" size="icon" className="-ml-2 shrink-0">
-          <Link href={`/organizer/events/${event.id}`} aria-label={`Back to ${event.name}`}>
-            <ArrowLeft />
-          </Link>
-        </Button>
-        <PageHeader
-          className="flex-1"
-          title="REPC inventory"
-          description={
-            <span className="flex flex-wrap items-center gap-2">
-              {event.name}
-              <StatusTag status={event.status} />
-            </span>
-          }
-          actions={
-            <>
-              <ScannerLinksDialog eventId={event.id} eventName={event.name} />
-              <Button asChild variant="outline">
-                <Link href={`/organizer/events/${event.id}/registrations`}>
-                  <Users />
-                  Registrations
-                </Link>
-              </Button>
-              <Button asChild>
-                <Link href={`/organizer/events/${event.id}/checkin`}>
-                  <QrCode />
-                  Scanner
-                </Link>
-              </Button>
-            </>
-          }
-        />
-      </div>
+      <PageHeader
+        back={{ href: `/organizer/events/${event.id}`, label: `Back to ${event.name}` }}
+        title="REPC inventory"
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            {event.name}
+            <StatusTag status={event.status} />
+          </span>
+        }
+        actions={
+          <>
+            <ScannerLinksDialog eventId={event.id} eventName={event.name} />
+            <Button asChild variant="outline">
+              <Link href={`/organizer/events/${event.id}/registrations`}>
+                <Users />
+                Registrations
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href={`/organizer/events/${event.id}/checkin`}>
+                <QrCode />
+                Scanner
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <StatTile label="Registered" value={totalRegistered.toLocaleString()} />
@@ -197,7 +190,7 @@ export default async function OrganizerEventRepcPage({
         <StatTile label="Remaining" value={totalRemaining.toLocaleString()} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <CardHeader>
             <CardTitle className="text-lg"><h2>Shirt inventory</h2></CardTitle>

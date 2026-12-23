@@ -299,12 +299,12 @@ describe('CopyPublicEventLink on the organizer page (P3 Task 5)', () => {
     const html = await renderOrganizerPage()
     expect(html).toContain('Copy public event link')
     expect(html).toContain('SETTINGS-COMPONENT') // sanity: the header block rendered
-    // Post-P4 audit #1/#2/#4 cheap clip-guards: mobile-stack header (stretchy
-    // flex-wrap row kept Settings clipped), px gutters on the content root,
+    // Post-P4 audit #1/#2/#4 cheap clip-guards: wrapping header, so no action
+    // is ever clipped, px gutters on the content root,
     // and a min-w-0 title column. Class-presence only — vitest is not a
     // layout engine.
-    expect(html).toContain('flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4')
-    expect(html).toContain('space-y-6 px-4 sm:px-6')
+    expect(html).toContain('flex flex-wrap items-end justify-between')
+    expect(html).toContain('px-4 pt-2 pb-8 sm:px-6')
     expect(html).toContain('min-w-0 flex-1')
   })
 

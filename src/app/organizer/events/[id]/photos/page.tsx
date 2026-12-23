@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, CircleAlert } from 'lucide-react'
+import { CircleAlert } from 'lucide-react'
 import { PageHeader } from '@/components/app/page-header'
 import { StatTile } from '@/components/app/stat-tile'
 import { PhotoBatchFilter } from '@/components/events/photo-batch-filter'
@@ -61,30 +60,23 @@ export default async function OrganizerEventPhotosPage({
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
-      <div className="flex items-start gap-1">
-        <Button asChild variant="ghost" size="icon" className="-ml-3 shrink-0">
-          <Link href={`/organizer/events/${id}`} aria-label="Back to event">
-            <ArrowLeft aria-hidden="true" className="size-5" />
-          </Link>
-        </Button>
-        <PageHeader
-          className="min-w-0 flex-1 pt-1"
-          title="Photo management"
-          description={event.name}
-          actions={
-            stats.review > 0 && (
-              // Counts bibs: one photo can have several. On wide screens the photos are already beside the upload column.
-              <ReviewPhotosButton
-                isOpen={activeTab === 'review'}
-                href={photoPageHref(position, 'review', position.reviewPage)}
-                className="xl:hidden"
-              >
-                Review {stats.review.toLocaleString()} {stats.review === 1 ? 'bib' : 'bibs'}
-              </ReviewPhotosButton>
-            )
-          }
-        />
-      </div>
+      <PageHeader
+        back={{ href: `/organizer/events/${id}`, label: 'Back to event' }}
+        title="Photo management"
+        description={event.name}
+        actions={
+          stats.review > 0 && (
+            // Counts bibs: one photo can have several. On wide screens the photos are already beside the upload column.
+            <ReviewPhotosButton
+              isOpen={activeTab === 'review'}
+              href={photoPageHref(position, 'review', position.reviewPage)}
+              className="xl:hidden"
+            >
+              Review {stats.review.toLocaleString()} {stats.review === 1 ? 'bib' : 'bibs'}
+            </ReviewPhotosButton>
+          )
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label="Photos" value={stats.total.toLocaleString()} />

@@ -1,6 +1,7 @@
 'use client'
 
 import { Download } from "lucide-react"
+import { Button } from '@/components/ui/button'
 import { rowsToCsv } from '@/lib/utils'
 
 /**
@@ -18,13 +19,11 @@ export function ExportCsvButton({
   headers,
   rows,
   children,
-  className = 'px-4 py-2.5 bg-card hover:bg-card text-foreground text-[14px] leading-[20px] font-medium rounded-lg flex items-center gap-2 transition-colors border border-border',
 }: {
   filename: string
   headers: readonly string[]
   rows: readonly (readonly unknown[])[]
   children?: React.ReactNode
-  className?: string
 }) {
   const handleExport = () => {
     const csv = rowsToCsv(headers, rows)
@@ -38,9 +37,9 @@ export function ExportCsvButton({
   }
 
   return (
-    <button onClick={handleExport} className={className}>
-      <Download className="size-[18px]" />
+    <Button variant="outline" onClick={handleExport}>
+      <Download className="size-4" />
       {children}
-    </button>
+    </Button>
   )
 }

@@ -1,8 +1,11 @@
 import { StatusTag, statusLabel, type StatusTone } from '@/components/ui/status-tag'
 import { EventTypeTag } from '@/components/events/event-type-tag'
-import { cn } from '@/lib/utils'
+import { EmptyState } from '@/components/app/empty-state'
+import { MobileHeader } from '@/components/organizer/mobile-parts'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { malaysiaToday } from '@/lib/event-dates'
-import { Calendar, CalendarDays, CalendarX, Images, MapPin, Plus, QrCode } from "lucide-react"
+import { Calendar, CalendarX, Images, MapPin, Plus, QrCode } from "lucide-react"
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import Link from 'next/link'
@@ -66,19 +69,17 @@ function statusChip(status: string) {
 
 function PhotosLink({ event, className }: { event: { id: string; name: string }; className?: string }) {
   return (
-    <Link
-      href={`/organizer/events/${event.id}/photos`}
-      aria-label={`Photos of ${event.name}`}
-      className={cn(
-        'flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-background text-[13px] font-medium text-foreground transition-transform active:scale-[0.98]',
-        className
-      )}
-    >
-      <Images aria-hidden="true" className="size-[14px]" />
-      Photos
-    </Link>
+    <Button asChild variant="outline" className={className}>
+      <Link href={`/organizer/events/${event.id}/photos`} aria-label={`Photos of ${event.name}`}>
+        <Images />
+        Photos
+      </Link>
+    </Button>
   )
 }
+
+const formatDate = (date: string) =>
+  new Date(date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export default async function OrganizerMobileEventsPage() {
   const events = await getOrganizerEvents()
@@ -90,134 +91,101 @@ export default async function OrganizerMobileEventsPage() {
   const past = events.filter((e) => e.date < today)
 
   return (
-    <div className="flex flex-col w-full bg-background min-h-dvh">
-      {/* Header */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-border/40 px-5 pt-safe">
-        <div className="h-14 flex items-center justify-between">
-          <div>
-            <span className="text-[16px] font-medium text-foreground">My events</span>
-            <p className="text-[11px] text-muted-foreground">{events.length} total • {upcoming.length} upcoming</p>
-          </div>
-          <Link
-            href="/organizer/mobile/events/new"
-            className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary text-primary-foreground text-[11px] font-medium active:scale-[0.98] transition-transform"
-          >
-            <Plus className="size-[14px]" />
-            New
-          </Link>
-        </div>
-      </header>
+    <div className="flex w-full flex-col">
+      <MobileHeader
+        title="My events"
+        description={`${events.length} total · ${upcoming.length} upcoming`}
+        action={
+          <Button asChild>
+            <Link href="/organizer/mobile/events/new">
+              <Plus />
+              New
+            </Link>
+          </Button>
+        }
+      />
 
-      <div className="flex flex-col px-4 py-4 space-y-5">
-
-        {/* Upcoming Events */}
+      <div className="flex flex-col gap-6 px-4 pt-2 pb-8">
         {upcoming.length > 0 && (
-          <section>
-            <h2 className="text-[12px] font-medium text-muted-foreground mb-3">
-              Upcoming
-            </h2>
-            <div className="flex flex-col gap-3">
+          <section aria-labelledby="upcoming-events">
+            <h2 id="upcoming-events" className="mb-3 text-lg leading-snug font-semibold">Upcoming</h2>
+            <ul className="flex flex-col gap-3">
               {upcoming.map((event) => (
-                <div key={event.id} className="rounded-xl bg-card border border-border/40 overflow-hidden">
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <h3 className="text-[15px] font-medium text-foreground flex-1 leading-snug">
-                        {event.name}
-                      </h3>
-                      <div className="flex items-center gap-1.5">
-                        {statusChip(event.status)}
-                        <EventTypeTag eventType={event.eventType} />
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground mb-3">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="size-[13px] text-primary" />
-                        {new Date(event.date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </span>
-                      {event.location && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="size-[13px] text-success" />
-                          {event.location}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Check-in progress */}
-                    <div className="mb-3">
-                      <div className="flex justify-between text-[11px] text-muted-foreground mb-1">
-                        <span>{event.checkedIn} / {event.registered} checked in</span>
-                        <span className="text-primary font-medium">{event.checkInPct}%</span>
-                      </div>
-                      <div className="w-full bg-accent rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className="bg-primary h-full rounded-full"
-                          style={{ width: `${event.checkInPct}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Action buttons */}
-                    <div className="flex gap-2">
-                      <Link
-                        href={`/organizer/mobile/scanner?event=${event.id}`}
-                        className="flex-1 flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-background text-foreground text-[13px] font-medium active:scale-[0.98] transition-transform"
-                      >
-                        <QrCode className="size-[14px]" />
-                        Check-in
-                      </Link>
-                      {event.eventType !== 'virtual' && <PhotosLink event={event} className="flex-1" />}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Past Events */}
-        {past.length > 0 && (
-          <section>
-            <h2 className="text-[12px] font-medium text-muted-foreground mb-3">
-              Past events
-            </h2>
-            <div className="flex flex-col gap-2">
-              {past.map((event) => (
-                <div
-                  key={event.id}
-                  className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-card border border-border/30"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-accent flex items-center justify-center shrink-0">
-                    <CalendarDays className="size-[18px] text-muted-foreground" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-medium text-muted-foreground truncate">{event.name}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {new Date(event.date).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })} • {event.registered} runners
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                <li key={event.id} className="rounded-3xl bg-card p-5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {statusChip(event.status)}
                     <EventTypeTag eventType={event.eventType} />
                   </div>
-                  {event.eventType !== 'virtual' && <PhotosLink event={event} className="w-full" />}
-                </div>
+                  <h3 className="mt-2.5 text-lg leading-snug font-semibold text-balance wrap-break-word">{event.name}</h3>
+                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
+                    <span className="flex items-center gap-1.5">
+                      <Calendar aria-hidden="true" className="size-3.5 shrink-0" />
+                      {formatDate(event.date)}
+                    </span>
+                    {event.location && (
+                      <span className="flex items-center gap-1.5">
+                        <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
+                        {event.location}
+                      </span>
+                    )}
+                  </p>
+
+                  <Progress value={event.checkInPct} aria-label={`Checked in at ${event.name}`} className="mt-4" />
+                  <p className="mt-1.5 flex justify-between gap-3 text-[13px] tabular-nums text-muted-foreground">
+                    <span>{event.checkedIn} / {event.registered} checked in</span>
+                    <span className="font-medium text-foreground">{event.checkInPct}%</span>
+                  </p>
+
+                  <div className="mt-4 flex gap-2">
+                    <Button asChild variant="secondary" className="flex-1">
+                      <Link href={`/organizer/mobile/scanner?event=${event.id}`}>
+                        <QrCode />
+                        Check-in
+                      </Link>
+                    </Button>
+                    {event.eventType !== 'virtual' && <PhotosLink event={event} className="flex-1" />}
+                  </div>
+                </li>
               ))}
-            </div>
+            </ul>
+          </section>
+        )}
+
+        {past.length > 0 && (
+          <section aria-labelledby="past-events">
+            <h2 id="past-events" className="mb-3 text-lg leading-snug font-semibold">Past events</h2>
+            <ul className="divide-y divide-border rounded-3xl bg-card px-5 py-1">
+              {past.map((event) => (
+                <li key={event.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-4">
+                  <div className="min-w-0 basis-full">
+                    <h3 className="font-medium wrap-break-word">{event.name}</h3>
+                    <p className="text-[13px] text-muted-foreground">
+                      {formatDate(event.date)} · {event.registered} runners
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {statusChip(event.status)}
+                    <EventTypeTag eventType={event.eventType} />
+                  </div>
+                  {event.eventType !== 'virtual' && <PhotosLink event={event} />}
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 
         {events.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-            <CalendarX className="size-[48px] mb-3" />
-            <p className="text-[14px] font-medium">No events yet</p>
-            <p className="text-[12px] mt-1">Create your first running event</p>
-            <Link
-              href="/organizer/mobile/events/new"
-              className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium"
-            >
-              Create event
-            </Link>
-          </div>
+          <EmptyState
+            icon={CalendarX}
+            title="No events yet"
+            action={
+              <Button asChild>
+                <Link href="/organizer/mobile/events/new">Create event</Link>
+              </Button>
+            }
+          >
+            Create your first running event
+          </EmptyState>
         )}
       </div>
     </div>

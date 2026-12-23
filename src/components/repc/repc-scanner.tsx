@@ -14,6 +14,7 @@ import { targetOfPreview, type RepcLinkStatus, type RepcPreview, type RepcTarget
 import { MerchHandoverNote } from '@/components/repc/merch-handover-note'
 import { ScanConfirmCard } from '@/components/repc/scan-confirm-card'
 import { RepresentativeForm } from '@/components/repc/representative-form'
+import { ScanFrame, VIEWFINDER_CLASS } from '@/components/repc/scan-frame'
 import {
   confirmSelfCheckIn,
   consentProxyCheckIn,
@@ -544,16 +545,11 @@ export function RepcScanner({ context, bibSearch = false, onCheckedIn, onLinkLos
 function Viewfinder({ scanning, children }: { scanning: boolean; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-60 items-center justify-center overflow-hidden rounded-3xl bg-[#0f2624] text-[#e6f5f2]">
+      <div className={cn('flex min-h-60 items-center justify-center', VIEWFINDER_CLASS)}>
         {scanning ? (
           <div id="repc-qr-reader" className="w-full" />
         ) : (
-          <div aria-hidden="true" className="relative flex size-44 items-center justify-center">
-            <svg viewBox="0 0 196 196" fill="none" stroke="#5adacf" strokeWidth="6" strokeLinecap="round" className="absolute inset-0 size-full">
-              <path d="M4 52V28A24 24 0 0 1 28 4H52M144 4H168A24 24 0 0 1 192 28V52M192 144V168A24 24 0 0 1 168 192H144M52 192H28A24 24 0 0 1 4 168V144" />
-            </svg>
-            <QrCode className="size-14" strokeWidth={1.5} />
-          </div>
+          <ScanFrame />
         )}
       </div>
       {children}

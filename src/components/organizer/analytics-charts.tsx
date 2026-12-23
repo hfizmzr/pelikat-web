@@ -1,10 +1,13 @@
 'use client'
 
-import { BarChart3, Users, Wallet } from "lucide-react"
-import { useState, useEffect } from 'react'
+import { BarChart3, Users, Wallet, type LucideIcon } from "lucide-react"
+import { useState, useEffect, type ReactNode } from 'react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell,
 } from 'recharts'
+import { AXIS_TICK, ChartTooltip, HOVER_CURSOR, legendText } from '@/components/organizer/chart-parts'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 interface EventStat {
   name: string
@@ -51,36 +54,16 @@ function useIsMobile() {
 // tick rotated, with a truncated label so the rotation doesn't eat the chart.
 function useEventNameXAxisProps() {
   const isMobile = useIsMobile()
-  if (!isMobile) return {}
+  const shorten = (max: number) => (value: string) => (value && value.length > max ? `${value.slice(0, max - 1)}…` : value)
+  if (!isMobile) return { tickFormatter: shorten(20) }
   return {
     interval: 0 as const,
-    angle: -32,
+    angle: -45,
     textAnchor: 'end' as const,
-    height: 64,
+    height: 72,
     tickMargin: 8,
-    tick: { fill: 'var(--muted-foreground)', fontSize: 10 },
-    tickFormatter: (value: string) => (value && value.length > 16 ? `${value.slice(0, 15)}…` : value),
+    tickFormatter: shorten(12),
   }
-}
-
-type TooltipEntry = { color?: string; name?: string; value?: number | string }
-type RechartsTooltipProps = { active?: boolean; payload?: TooltipEntry[]; label?: string }
-
-// Custom Tooltip
-function CustomTooltip({ active, payload, label }: RechartsTooltipProps) {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="bg-card border border-border rounded-lg px-3 py-2 text-[12px] text-foreground">
-      {label && <p className="font-medium mb-1 text-muted-foreground">{label}</p>}
-      {payload.map((entry, index: number) => (
-        <div key={index} className="flex items-center gap-2">
-          <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: entry.color }} />
-          <span className="text-muted-foreground">{entry.name}:</span>
-          <span className="font-medium">{entry.value}</span>
-        </div>
-      ))}
-    </div>
-  )
 }
 
 export default function OrganizerAnalyticsCharts({ data }: { data: AnalyticsData }) {
@@ -91,20 +74,20 @@ export default function OrganizerAnalyticsCharts({ data }: { data: AnalyticsData
   const hasEvents = eventStats.length > 0
   const hasRegistrations = eventStats.some((e) => e.total > 0)
 
+  const sum = (pick: (event: EventStat) => number) => eventStats.reduce((total, event) => total + pick(event), 0)
+  const totalPaid = sum((e) => e.paid)
+  const average = (revenue: number, paid: number) => (paid > 0 ? (revenue / paid).toFixed(2) : '0.00')
+
   return (
-    <div className="flex flex-col gap-6 w-full mt-6">
-      {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-border">
+    <div className="flex w-full flex-col gap-5">
+      <div className="flex h-12 w-fit max-w-full items-center rounded-full bg-card p-1">
         {(['overview', 'revenue', 'demographics'] as const).map(tab => (
           <button
             key={tab}
+            type="button"
             onClick={() => setActiveTab(tab)}
             aria-pressed={activeTab === tab}
-            className={`-mb-px h-10 px-3 text-[14px] transition-colors border-b-2 ${
-              activeTab === tab
-                ? 'text-foreground border-primary'
-                : 'text-muted-foreground border-transparent hover:text-foreground'
-            }`}
+            className="h-10 cursor-pointer rounded-full px-4 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset aria-pressed:bg-secondary aria-pressed:text-secondary-foreground max-sm:px-3 forced-colors:aria-pressed:outline-2"
           >
             {TAB_LABEL[tab]}
           </button>
@@ -112,210 +95,214 @@ export default function OrganizerAnalyticsCharts({ data }: { data: AnalyticsData
       </div>
 
       {activeTab === 'overview' && (
-        <div className="flex flex-col gap-6">
-          <div className="bg-card rounded-xl border border-border p-6">
-            <h2 className="text-[16px] font-medium text-foreground mb-1">Event performance</h2>
-            <p className="text-[12px] text-muted-foreground mb-6">Registration trends across your events</p>
+        <>
+          <ChartCard title="Event performance" description="Registration trends across your events">
             {hasRegistrations ? (
-              <div className="h-[300px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={eventStats} barCategoryGap="20%">
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                      tickLine={false}
-                      axisLine={false}
-                      {...eventNameXAxisProps}
-                    />
-                    <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                    <Tooltip content={<CustomTooltip />} cursor={{fill: 'var(--accent)', opacity: 0.4}} />
-                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} formatter={(value) => <span className="text-muted-foreground">{value}</span>} />
-                    <Bar dataKey="total" name="Registered" radius={[3, 3, 0, 0]} fill="var(--chart-5)" />
-                    <Bar dataKey="paid" name="Paid" radius={[3, 3, 0, 0]} fill="var(--chart-3)" />
-                    <Bar dataKey="checkedIn" name="Checked in" radius={[3, 3, 0, 0]} fill="var(--chart-1)" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : <EmptyState icon="chart" message="No registrations yet" />}
-          </div>
+              <ResponsiveContainer width="100%" height={320}>
+                <BarChart data={eventStats} barCategoryGap="20%">
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="name" tick={AXIS_TICK} tickLine={false} axisLine={false} {...eventNameXAxisProps} />
+                  <YAxis width={36} tick={AXIS_TICK} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip content={<ChartTooltip />} cursor={HOVER_CURSOR} />
+                  <Legend wrapperStyle={{ paddingTop: 10 }} formatter={legendText} />
+                  <Bar dataKey="total" name="Registered" radius={[4, 4, 0, 0]} fill="var(--chart-5)" />
+                  <Bar dataKey="paid" name="Paid" radius={[4, 4, 0, 0]} fill="var(--chart-3)" />
+                  <Bar dataKey="checkedIn" name="Checked in" radius={[4, 4, 0, 0]} fill="var(--chart-1)" />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : <NoData icon={BarChart3} message="No registrations yet" />}
+          </ChartCard>
 
-          <div className="bg-card rounded-xl border border-border overflow-x-auto">
-            <div className="p-6 border-b border-border">
-              <h2 className="text-[16px] font-medium text-foreground mb-1">Event details</h2>
-              <p className="text-[12px] text-muted-foreground">Registration and revenue per event</p>
-            </div>
+          <TableCard title="Event details" description="Registration and revenue per event">
             {hasEvents ? (
-              <div className="min-w-[600px]">
-                <div className="grid grid-cols-5 text-[11px] leading-[14px] font-medium text-muted-foreground px-6 py-3 border-b border-border bg-card">
-                  <div className="col-span-1">Event</div>
-                  <div className="text-right">Total</div>
-                  <div className="text-right">Paid</div>
-                  <div className="text-right">Checked in</div>
-                  <div className="text-right">Revenue (RM)</div>
-                </div>
-                <div className="divide-y divide-border">
+              // Columns that do not fit fold into the event cell instead of scrolling sideways.
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-6">Event</TableHead>
+                    <TableHead className="hidden text-right @2xl:table-cell">Total</TableHead>
+                    <TableHead className="hidden text-right @2xl:table-cell">Paid</TableHead>
+                    <TableHead className="hidden text-right @2xl:table-cell">Checked in</TableHead>
+                    <TableHead className="pr-6 text-right">Revenue (RM)</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {eventStats.map((event) => (
-                    <div key={event.name} className="grid grid-cols-5 px-6 py-4 items-center text-[13px] text-foreground hover:bg-card transition-colors">
-                      <div className="font-medium">{event.name}</div>
-                      <div className="text-right">{event.total}</div>
-                      <div className="text-right">{event.paid}</div>
-                      <div className="text-right">{event.checkedIn}</div>
-                      <div className="text-right text-foreground font-mono tabular-nums">{event.revenue.toFixed(2)}</div>
-                    </div>
+                    <TableRow key={event.name}>
+                      <TableCell className="pl-6 whitespace-normal">
+                        <p className="font-medium">{event.name}</p>
+                        <p className="text-[13px] text-muted-foreground @2xl:hidden">
+                          {event.total} total · {event.paid} paid · {event.checkedIn} checked in
+                        </p>
+                      </TableCell>
+                      <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{event.total}</TableCell>
+                      <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{event.paid}</TableCell>
+                      <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{event.checkedIn}</TableCell>
+                      <TableCell className="pr-6 text-right tabular-nums">{event.revenue.toFixed(2)}</TableCell>
+                    </TableRow>
                   ))}
-                  <div className="grid grid-cols-5 px-6 py-4 items-center text-[13px] text-foreground bg-card/50 font-medium">
-                    <div>Total</div>
-                    <div className="text-right">{eventStats.reduce((s, e) => s + e.total, 0)}</div>
-                    <div className="text-right">{eventStats.reduce((s, e) => s + e.paid, 0)}</div>
-                    <div className="text-right">{eventStats.reduce((s, e) => s + e.checkedIn, 0)}</div>
-                    <div className="text-right text-foreground font-mono tabular-nums">{totalRevenue.toFixed(2)}</div>
-                  </div>
-                </div>
-              </div>
-            ) : <EmptyState icon="chart" message="No events yet" />}
-          </div>
-        </div>
+                </TableBody>
+                <TableFooter className="bg-transparent font-semibold">
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell className="pl-6 whitespace-normal">
+                      Total
+                      <p className="text-[13px] font-normal text-muted-foreground @2xl:hidden">
+                        {sum((e) => e.total)} total · {totalPaid} paid · {sum((e) => e.checkedIn)} checked in
+                      </p>
+                    </TableCell>
+                    <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{sum((e) => e.total)}</TableCell>
+                    <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{totalPaid}</TableCell>
+                    <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{sum((e) => e.checkedIn)}</TableCell>
+                    <TableCell className="pr-6 text-right tabular-nums">{totalRevenue.toFixed(2)}</TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            ) : <NoData icon={BarChart3} message="No events yet" />}
+          </TableCard>
+        </>
       )}
 
       {activeTab === 'revenue' && (
-        <div className="flex flex-col gap-6">
-          <div className="bg-card rounded-xl border border-border p-6">
-            <h2 className="text-[16px] font-medium text-foreground mb-1">Revenue breakdown</h2>
-            <p className="text-[12px] text-muted-foreground mb-6">Income from paid registrations</p>
+        <>
+          <ChartCard title="Revenue breakdown" description="Income from paid registrations">
             {totalRevenue > 0 ? (
-              <div className="h-[300px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={eventStats} barCategoryGap="30%">
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                      tickLine={false}
-                      axisLine={false}
-                      {...eventNameXAxisProps}
-                    />
-                    <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(v) => `RM${v}`} />
-                    <Tooltip content={<CustomTooltip />} cursor={{fill: 'var(--accent)', opacity: 0.4}} />
-                    <Bar dataKey="revenue" name="Revenue" radius={[3, 3, 0, 0]} fill="var(--chart-1)" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : <EmptyState icon="money" message="No revenue yet" />}
-          </div>
+              <ResponsiveContainer width="100%" height={320}>
+                <BarChart data={eventStats} barCategoryGap="30%">
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="name" tick={AXIS_TICK} tickLine={false} axisLine={false} {...eventNameXAxisProps} />
+                  <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(v) => `RM${v}`} />
+                  <Tooltip content={<ChartTooltip />} cursor={HOVER_CURSOR} />
+                  <Bar dataKey="revenue" name="Revenue" radius={[4, 4, 0, 0]} fill="var(--chart-1)" />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : <NoData icon={Wallet} message="No revenue yet" />}
+          </ChartCard>
 
-          <div className="bg-card rounded-xl border border-border overflow-x-auto">
-            <div className="p-6 border-b border-border">
-              <h2 className="text-[16px] font-medium text-foreground mb-1">Revenue details</h2>
-              <p className="text-[12px] text-muted-foreground">Revenue per event</p>
-            </div>
+          <TableCard title="Revenue details" description="Revenue per event">
             {hasEvents ? (
-              <div className="min-w-[600px]">
-                <div className="grid grid-cols-4 text-[11px] leading-[14px] font-medium text-muted-foreground px-6 py-3 border-b border-border bg-card">
-                  <div>Event</div>
-                  <div className="text-right">Paid registrations</div>
-                  <div className="text-right">Revenue (RM)</div>
-                  <div className="text-right">Avg / registration</div>
-                </div>
-                <div className="divide-y divide-border">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-6">Event</TableHead>
+                    <TableHead className="hidden text-right @2xl:table-cell">Paid registrations</TableHead>
+                    <TableHead className="text-right max-@2xl:pr-6">Revenue (RM)</TableHead>
+                    <TableHead className="hidden pr-6 text-right @2xl:table-cell">Avg / registration</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {eventStats.map((event) => (
-                    <div key={event.name} className="grid grid-cols-4 px-6 py-4 items-center text-[13px] text-foreground hover:bg-card transition-colors">
-                      <div className="font-medium">{event.name}</div>
-                      <div className="text-right">{event.paid}</div>
-                      <div className="text-right text-foreground font-mono tabular-nums">{event.revenue.toFixed(2)}</div>
-                      <div className="text-right text-muted-foreground font-mono">
-                        {event.paid > 0 ? (event.revenue / event.paid).toFixed(2) : '0.00'}
-                      </div>
-                    </div>
+                    <TableRow key={event.name}>
+                      <TableCell className="pl-6 whitespace-normal">
+                        <p className="font-medium">{event.name}</p>
+                        <p className="text-[13px] text-muted-foreground @2xl:hidden">
+                          {event.paid} paid · {average(event.revenue, event.paid)} each on average
+                        </p>
+                      </TableCell>
+                      <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{event.paid}</TableCell>
+                      <TableCell className="text-right tabular-nums max-@2xl:pr-6">{event.revenue.toFixed(2)}</TableCell>
+                      <TableCell className="hidden pr-6 text-right tabular-nums text-muted-foreground @2xl:table-cell">
+                        {average(event.revenue, event.paid)}
+                      </TableCell>
+                    </TableRow>
                   ))}
-                  <div className="grid grid-cols-4 px-6 py-4 items-center text-[13px] text-foreground bg-card/50 font-medium">
-                    <div>Total</div>
-                    <div className="text-right">{eventStats.reduce((s, e) => s + e.paid, 0)}</div>
-                    <div className="text-right text-foreground font-mono tabular-nums">{totalRevenue.toFixed(2)}</div>
-                    <div className="text-right text-muted-foreground font-mono">
-                      {(() => {
-                        const totalPaid = eventStats.reduce((s, e) => s + e.paid, 0)
-                        return totalPaid > 0 ? (totalRevenue / totalPaid).toFixed(2) : '0.00'
-                      })()}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : <EmptyState icon="chart" message="No events yet" />}
-          </div>
-        </div>
+                </TableBody>
+                <TableFooter className="bg-transparent font-semibold">
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell className="pl-6 whitespace-normal">
+                      Total
+                      <p className="text-[13px] font-normal text-muted-foreground @2xl:hidden">
+                        {totalPaid} paid · {average(totalRevenue, totalPaid)} each on average
+                      </p>
+                    </TableCell>
+                    <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{totalPaid}</TableCell>
+                    <TableCell className="text-right tabular-nums max-@2xl:pr-6">{totalRevenue.toFixed(2)}</TableCell>
+                    <TableCell className="hidden pr-6 text-right tabular-nums text-muted-foreground @2xl:table-cell">
+                      {average(totalRevenue, totalPaid)}
+                    </TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            ) : <NoData icon={BarChart3} message="No events yet" />}
+          </TableCard>
+        </>
       )}
 
       {activeTab === 'demographics' && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="bg-card rounded-xl border border-border p-6">
-            <h2 className="text-[16px] font-medium text-foreground mb-1">Gender distribution</h2>
-            <p className="text-[12px] text-muted-foreground mb-6">Runner gender breakdown</p>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ChartCard title="Gender distribution" description="Runner gender breakdown">
             {demographics.gender.some((g) => g.value > 0) ? (
-              <div className="h-[280px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={demographics.gender} dataKey="value" nameKey="label" cx="50%" cy="50%" outerRadius={80} innerRadius={55} paddingAngle={4} stroke="none">
-                      {demographics.gender.map((entry, index) => <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />)}
-                    </Pie>
-                    <Tooltip content={<CustomTooltip />} />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} formatter={(value) => <span className="text-muted-foreground">{value}</span>} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            ) : <EmptyState icon="users" message="No gender data available" />}
-          </div>
+              <ResponsiveContainer width="100%" height={280}>
+                <PieChart>
+                  <Pie data={demographics.gender} dataKey="value" nameKey="label" cx="50%" cy="50%" outerRadius={90} innerRadius={60} paddingAngle={4} stroke="none">
+                    {demographics.gender.map((entry, index) => <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip content={<ChartTooltip />} />
+                  <Legend formatter={legendText} />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : <NoData icon={Users} message="No gender data available" />}
+          </ChartCard>
 
-          <div className="bg-card rounded-xl border border-border p-6">
-            <h2 className="text-[16px] font-medium text-foreground mb-1">Age groups</h2>
-            <p className="text-[12px] text-muted-foreground mb-6">Runner age distribution</p>
-            {demographics.ageGroups.some((a) => a.value > 0) ? (
-              <div className="h-[280px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={demographics.ageGroups} barCategoryGap="20%">
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} axisLine={false} />
-                    <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                    <Tooltip content={<CustomTooltip />} cursor={{fill: 'var(--accent)', opacity: 0.4}} />
-                    <Bar dataKey="value" name="Runners" radius={[3, 3, 0, 0]} fill="var(--chart-2)" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : <EmptyState icon="users" message="No age data available" />}
-          </div>
+          <ChartCard title="Age groups" description="Runner age distribution">
+            {demographics.ageGroups.some((a) => a.value > 0)
+              ? <RunnerCountChart data={demographics.ageGroups} />
+              : <NoData icon={Users} message="No age data available" />}
+          </ChartCard>
 
-          <div className="bg-card rounded-xl border border-border p-6 lg:col-span-2">
-            <h2 className="text-[16px] font-medium text-foreground mb-1">T-shirt sizes</h2>
-            <p className="text-[12px] text-muted-foreground mb-6">Size distribution for event merchandise</p>
-            {demographics.shirtSizes.some((s) => s.value > 0) ? (
-              <div className="h-[280px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={demographics.shirtSizes} barCategoryGap="20%">
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} axisLine={false} />
-                    <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                    <Tooltip content={<CustomTooltip />} cursor={{fill: 'var(--accent)', opacity: 0.4}} />
-                    <Bar dataKey="value" name="Runners" radius={[3, 3, 0, 0]} fill="var(--chart-2)" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : <EmptyState icon="users" message="No t-shirt size data available" />}
-          </div>
+          <ChartCard title="T-shirt sizes" description="Size distribution for event merchandise" className="lg:col-span-2">
+            {demographics.shirtSizes.some((s) => s.value > 0)
+              ? <RunnerCountChart data={demographics.shirtSizes} />
+              : <NoData icon={Users} message="No t-shirt size data available" />}
+          </ChartCard>
         </div>
       )}
     </div>
   )
 }
 
-function EmptyState({ icon, message }: { icon: 'chart' | 'money' | 'users'; message: string }) {
+function ChartCard({ title, description, className, children }: { title: string; description: string; className?: string; children: ReactNode }) {
   return (
-    <div className="h-[200px] flex items-center justify-center text-muted-foreground">
-      <div className="text-center">
-        {icon === 'chart' && <BarChart3 className="size-[48px] mb-2 opacity-50" />}
-        {icon === 'money' && <Wallet className="size-[48px] mb-2 opacity-50" />}
-        {icon === 'users' && <Users className="size-[48px] mb-2 opacity-50" />}
-        <p className="text-[12px] font-medium">{message}</p>
-      </div>
+    <Card className={className}>
+      <CardHeader>
+        <CardTitle className="text-lg leading-snug">{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="max-sm:px-3">{children}</CardContent>
+    </Card>
+  )
+}
+
+function TableCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <Card className="@container gap-3 pb-2">
+      <CardHeader>
+        <CardTitle className="text-lg leading-snug">{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      {children}
+    </Card>
+  )
+}
+
+function RunnerCountChart({ data }: { data: { label: string; value: number }[] }) {
+  return (
+    <ResponsiveContainer width="100%" height={280}>
+      <BarChart data={data} barCategoryGap="20%">
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+        <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} />
+        <YAxis width={36} tick={AXIS_TICK} tickLine={false} axisLine={false} allowDecimals={false} />
+        <Tooltip content={<ChartTooltip />} cursor={HOVER_CURSOR} />
+        <Bar dataKey="value" name="Runners" radius={[4, 4, 0, 0]} fill="var(--chart-1)" />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+function NoData({ icon: Icon, message }: { icon: LucideIcon; message: string }) {
+  return (
+    <div className="flex h-48 flex-col items-center justify-center gap-2 text-muted-foreground">
+      <Icon aria-hidden="true" className="size-8" />
+      <p className="font-medium">{message}</p>
     </div>
   )
 }

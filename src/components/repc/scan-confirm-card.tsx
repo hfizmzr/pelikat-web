@@ -79,11 +79,11 @@ export function ScanConfirmCard({ preview, busy = false, onConfirm, onRepresenta
           )}
           {/* Side by side where both labels fit, stacked where they do not */}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="lg" onClick={onConfirm} disabled={busy} className="min-h-14 grow text-base">
+            <Button type="button" size="lg" onClick={onConfirm} disabled={busy} className="min-h-14 grow text-base max-sm:has-[>svg]:px-3">
               <UserRoundCheck />
               {busy ? 'Checking in…' : 'Confirm check-in'}
             </Button>
-            <Button type="button" size="lg" variant="outline" onClick={onRepresentative} disabled={busy} className="min-h-14 grow text-base">
+            <Button type="button" size="lg" variant="outline" onClick={onRepresentative} disabled={busy} className="min-h-14 grow text-base max-sm:has-[>svg]:px-3">
               <Users />
               Someone else is collecting
             </Button>

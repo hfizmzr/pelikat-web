@@ -1,11 +1,16 @@
 'use client'
 
-import { ArrowLeft, Footprints, LoaderCircle, Shirt } from "lucide-react"
+import { Footprints, LoaderCircle, Shirt } from "lucide-react"
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { logAudit } from '@/lib/audit'
 import { MERCH_SIZE_PRESETS } from '@/lib/merch'
+import { PageHeader } from '@/components/app/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -13,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 
 const SHIRT_SIZES = MERCH_SIZE_PRESETS
 
@@ -151,216 +157,191 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
   }
 
   return (
-    <div className="relative w-full min-h-full px-6 py-8 bg-background">
-      {/* Background ambient bloom */}
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader back={{ href: backHref, label: 'Back to events' }} title="Create event" />
 
-      <div className="relative z-10 flex flex-col gap-6 w-full">
-        {/* Header */}
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => router.push(backHref)}
-            className="w-10 h-10 rounded-xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:bg-card hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="size-[20px]" />
-          </button>
-          <div>
-            <h1 className="text-[28px] leading-[36px] font-medium text-foreground tracking-tight">Create event</h1>
-          </div>
-        </div>
-
-        {/* Full-width container replacing the narrow card */}
-        <div className="bg-card rounded-2xl border border-border p-6 md:p-8 w-full">
-          <form onSubmit={handleSubmit} className="flex flex-col gap-8 w-full">
-
-            {/* 2-Column Grid for main fields */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
-              <div className="flex flex-col gap-2 col-span-1 md:col-span-2">
-                <label className="text-[12px] font-medium text-muted-foreground">Event name *</label>
-                <input
-                  type="text"
-                  placeholder="e.g., KL Marathon 2027"
-                  value={formData.name}
-                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
-                />
-                {errors.name && <p className="text-[12px] text-destructive mt-1">{errors.name}</p>}
-              </div>
-
-              <div className="flex flex-col gap-2 col-span-1 md:col-span-2">
-                <label className="text-[12px] font-medium text-muted-foreground">Description</label>
-                <textarea
-                  placeholder="Describe your event..."
-                  value={formData.description}
-                  onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                  rows={4}
-                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors resize-none"
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-[12px] font-medium text-muted-foreground">Event date *</label>
-                <input
-                  type="date"
-                  value={formData.event_date}
-                  onChange={(e) => setFormData(prev => ({ ...prev, event_date: e.target.value }))}
-                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground focus:outline-none focus:border-primary/50 transition-colors"
-                />
-                {errors.event_date && <p className="text-[12px] text-destructive mt-1">{errors.event_date}</p>}
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-[12px] font-medium text-muted-foreground">Event type *</label>
-                <Select
-                  value={formData.event_type}
-                  onValueChange={(v) => setFormData(prev => ({ ...prev, event_type: v as FormData['event_type'] }))}
-                >
-                  <SelectTrigger className="w-full h-12 rounded-xl text-[14px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="physical">Physical event</SelectItem>
-                    <SelectItem value="virtual">Virtual run</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {formData.event_type === 'virtual' && (
-                <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-muted-foreground">Target distance (km)</label>
-                  <input
-                    type="number"
-                    min="0.1"
-                    step="0.1"
-                    placeholder="e.g., 21.1"
-                    value={formData.target_km}
-                    onChange={(e) => setFormData(prev => ({ ...prev, target_km: e.target.value }))}
-                    className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
-                  />
-                  {errors.target_km && <p className="text-[12px] text-destructive mt-1">{errors.target_km}</p>}
-                </div>
-              )}
-
-              {formData.event_type === 'physical' && (
-                <div className="flex flex-col gap-2">
-                  <label className="text-[12px] font-medium text-muted-foreground">Location</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Kuala Lumpur, Malaysia"
-                    value={formData.location}
-                    onChange={(e) => setFormData(prev => ({ ...prev, location: e.target.value }))}
-                    className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
-                  />
-                </div>
-              )}
-
-              <div className="flex flex-col gap-2">
-                <label className="text-[12px] font-medium text-muted-foreground">Registration opens</label>
-                <input
-                  type="datetime-local"
-                  value={formData.reg_open}
-                  onChange={(e) => setFormData(prev => ({ ...prev, reg_open: e.target.value }))}
-                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground focus:outline-none focus:border-primary/50 transition-colors"
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-[12px] font-medium text-muted-foreground">Registration closes</label>
-                <input
-                  type="datetime-local"
-                  value={formData.reg_close}
-                  onChange={(e) => setFormData(prev => ({ ...prev, reg_close: e.target.value }))}
-                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground focus:outline-none focus:border-primary/50 transition-colors"
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-[12px] font-medium text-muted-foreground">Status</label>
-                <Select
-                  value={formData.status}
-                  onValueChange={(v) => setFormData(prev => ({ ...prev, status: v }))}
-                >
-                  <SelectTrigger className="w-full h-12 rounded-xl text-[14px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="draft">Draft</SelectItem>
-                    <SelectItem value="published">Published</SelectItem>
-                    <SelectItem value="closed">Closed</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+      <form onSubmit={handleSubmit} className="@container flex flex-col gap-4">
+        <Card>
+          <CardContent className="grid grid-cols-1 gap-5 max-sm:px-5 @2xl:grid-cols-2">
+            <div className="flex flex-col gap-2 @2xl:col-span-2">
+              <Label htmlFor="event-name">Event name *</Label>
+              <Input
+                id="event-name"
+                type="text"
+                placeholder="e.g., KL Marathon 2027"
+                value={formData.name}
+                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                aria-invalid={!!errors.name}
+                aria-describedby={errors.name ? 'event-name-error' : undefined}
+              />
+              {errors.name && <p id="event-name-error" className="text-[13px] text-destructive">{errors.name}</p>}
             </div>
-
-            {/* Inventory Section (physical events only) */}
-            {formData.event_type === 'physical' && (
-              <div className="bg-card rounded-xl border border-border p-5 w-full">
-                <div className="flex items-center gap-3 mb-5">
-                  <Shirt className="size-[20px] text-primary" />
-                  <div>
-                    <h2 className="text-[14px] font-medium text-foreground">Race Entry Pack Collection (REPC) shirt inventory</h2>
-                    <p className="text-[12px] text-muted-foreground">Initial race kit stock by size for runner pickup</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
-                  {SHIRT_SIZES.map((size) => (
-                    <div key={size} className="flex flex-col gap-2">
-                      <label className="text-[12px] font-medium text-muted-foreground text-center">{size}</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={shirtInventory[size]}
-                        onChange={(e) => setShirtInventory(curr => ({ ...curr, [size]: e.target.value }))}
-                        className="w-full bg-background border border-border rounded-lg px-3 py-2 text-[14px] text-center text-foreground focus:outline-none focus:border-primary/50 transition-colors"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
+            <div className="flex flex-col gap-2 @2xl:col-span-2">
+              <Label htmlFor="event-description">Description</Label>
+              <Textarea
+                id="event-description"
+                placeholder="Describe your event..."
+                value={formData.description}
+                onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                rows={4}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="event-date">Event date *</Label>
+              <Input
+                id="event-date"
+                type="date"
+                value={formData.event_date}
+                onChange={(e) => setFormData(prev => ({ ...prev, event_date: e.target.value }))}
+                aria-invalid={!!errors.event_date}
+                aria-describedby={errors.event_date ? 'event-date-error' : undefined}
+              />
+              {errors.event_date && <p id="event-date-error" className="text-[13px] text-destructive">{errors.event_date}</p>}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="event-type">Event type *</Label>
+              <Select
+                value={formData.event_type}
+                onValueChange={(v) => setFormData(prev => ({ ...prev, event_type: v as FormData['event_type'] }))}
+              >
+                <SelectTrigger id="event-type" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="physical">Physical event</SelectItem>
+                  <SelectItem value="virtual">Virtual run</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             {formData.event_type === 'virtual' && (
-              <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-5 text-[12px] text-muted-foreground">
-                <Footprints className="size-[18px] shrink-0 text-primary" />
-                <p>
-                  Virtual run: no venue, race-kit collection or physical bibs.
-                  Participants submit their runs and sync to a live leaderboard.
-                  Next: add distance categories for the run.
-                </p>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="event-target">Target distance (km)</Label>
+                <Input
+                  id="event-target"
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  placeholder="e.g., 21.1"
+                  value={formData.target_km}
+                  onChange={(e) => setFormData(prev => ({ ...prev, target_km: e.target.value }))}
+                  aria-invalid={!!errors.target_km}
+                  aria-describedby={errors.target_km ? 'event-target-error' : undefined}
+                />
+                {errors.target_km && <p id="event-target-error" className="text-[13px] text-destructive">{errors.target_km}</p>}
               </div>
             )}
-
-            {/* Actions */}
-            {errors.submit && (
-              <p className="text-[12px] text-destructive" role="alert">{errors.submit}</p>
+            {formData.event_type === 'physical' && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="event-location">Location</Label>
+                <Input
+                  id="event-location"
+                  type="text"
+                  placeholder="e.g., Kuala Lumpur, Malaysia"
+                  value={formData.location}
+                  onChange={(e) => setFormData(prev => ({ ...prev, location: e.target.value }))}
+                />
+              </div>
             )}
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => router.push(backHref)}
-                className="px-5 py-2.5 rounded-lg text-[14px] font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={loading}
-                className="px-6 py-2.5 rounded-lg text-[14px] font-medium bg-primary text-primary-foreground hover:opacity-90 transition-[color,background-color,border-color,opacity] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-              >
-                {loading ? (
-                  <>
-                    <LoaderCircle className="size-[18px] animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  'Create event'
-                )}
-              </button>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="event-reg-open">Registration opens</Label>
+              <Input
+                id="event-reg-open"
+                type="datetime-local"
+                value={formData.reg_open}
+                onChange={(e) => setFormData(prev => ({ ...prev, reg_open: e.target.value }))}
+              />
             </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="event-reg-close">Registration closes</Label>
+              <Input
+                id="event-reg-close"
+                type="datetime-local"
+                value={formData.reg_close}
+                onChange={(e) => setFormData(prev => ({ ...prev, reg_close: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="event-status">Status</Label>
+              <Select
+                value={formData.status}
+                onValueChange={(v) => setFormData(prev => ({ ...prev, status: v }))}
+              >
+                <SelectTrigger id="event-status" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="draft">Draft</SelectItem>
+                  <SelectItem value="published">Published</SelectItem>
+                  <SelectItem value="closed">Closed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
 
-          </form>
+        {/* Inventory Section (physical events only) */}
+        {formData.event_type === 'physical' && (
+          <Card className="gap-5">
+            <div className="flex items-center gap-3.5 px-5 sm:px-6">
+              <span
+                aria-hidden="true"
+                className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-secondary text-secondary-foreground"
+              >
+                <Shirt className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-lg leading-snug font-semibold text-balance">Race Entry Pack Collection (REPC) shirt inventory</h2>
+                <p className="text-sm text-muted-foreground">Initial race kit stock by size for runner pickup</p>
+              </div>
+            </div>
+            <CardContent className="grid grid-cols-3 gap-4 max-sm:px-5 @2xl:grid-cols-6">
+              {SHIRT_SIZES.map((size) => (
+                <div key={size} className="flex flex-col gap-2">
+                  <Label htmlFor={`shirt-${size}`} className="justify-center">{size}</Label>
+                  <Input
+                    id={`shirt-${size}`}
+                    type="number"
+                    min={0}
+                    value={shirtInventory[size]}
+                    onChange={(e) => setShirtInventory(curr => ({ ...curr, [size]: e.target.value }))}
+                    className="text-center tabular-nums"
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {formData.event_type === 'virtual' && (
+          <div className="flex items-start gap-3 rounded-3xl bg-secondary p-5 text-secondary-foreground">
+            <Footprints aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <p>
+              Virtual run: no venue, race-kit collection or physical bibs.
+              Participants submit their runs and sync to a live leaderboard.
+              Next: add distance categories for the run.
+            </p>
+          </div>
+        )}
+
+        {errors.submit && (
+          <p role="alert" className="rounded-2xl bg-destructive/10 p-4 text-destructive">{errors.submit}</p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="lg" onClick={() => router.push(backHref)}>
+            Cancel
+          </Button>
+          <Button type="submit" size="lg" disabled={loading}>
+            {loading ? (
+              <>
+                <LoaderCircle className="animate-spin" />
+                Creating...
+              </>
+            ) : (
+              'Create event'
+            )}
+          </Button>
         </div>
-      </div>
+      </form>
     </div>
   )
 }

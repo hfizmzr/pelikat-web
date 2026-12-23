@@ -43,7 +43,7 @@ export function CategoryFormFields({
   return (
     <>
       {/* Name */}
-      <div className="grid gap-1.5">
+      <div className="grid gap-2">
         <Label htmlFor={d('name')}>Category name *</Label>
         <Input
           id={d('name')}
@@ -57,10 +57,10 @@ export function CategoryFormFields({
 
       {/* Gender + BIB Prefix */}
       <div className="grid grid-cols-2 gap-4">
-        <div className="grid gap-1.5">
-          <Label>Gender</Label>
+        <div className="grid gap-2">
+          <Label htmlFor={d('gender')}>Gender</Label>
           <Select value={gender} onValueChange={onGenderChange} disabled={disabled}>
-            <SelectTrigger>
+            <SelectTrigger id={d('gender')} className="w-full">
               <SelectValue placeholder="Open" />
             </SelectTrigger>
             <SelectContent>
@@ -70,7 +70,7 @@ export function CategoryFormFields({
             </SelectContent>
           </Select>
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <Label htmlFor={d('bib-prefix')}>BIB prefix</Label>
           <Input
             id={d('bib-prefix')}
@@ -85,7 +85,7 @@ export function CategoryFormFields({
 
       {/* Age range */}
       <div className="grid grid-cols-2 gap-4">
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <Label htmlFor={d('min-age')}>Min age</Label>
           <Input
             id={d('min-age')}
@@ -98,7 +98,7 @@ export function CategoryFormFields({
             disabled={disabled}
           />
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <Label htmlFor={d('max-age')}>Max age</Label>
           <Input
             id={d('max-age')}
@@ -114,8 +114,8 @@ export function CategoryFormFields({
       </div>
 
       {/* Price + Max Slots + BIB Start */}
-      <div className="grid grid-cols-3 gap-4">
-        <div className="grid gap-1.5">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <div className="grid gap-2 max-sm:col-span-2">
           <Label htmlFor={d('price')}>Price (RM)</Label>
           <Input
             id={d('price')}
@@ -128,7 +128,7 @@ export function CategoryFormFields({
             disabled={disabled}
           />
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <Label htmlFor={d('max-slots')}>Max slots</Label>
           <Input
             id={d('max-slots')}
@@ -140,7 +140,7 @@ export function CategoryFormFields({
             disabled={disabled}
           />
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <Label htmlFor={d('bib-start')}>BIB start</Label>
           <Input
             id={d('bib-start')}

@@ -118,10 +118,10 @@ test.describe('UC04 organizer event detail lifecycle & tabs', () => {
 
     await expect(page.getByRole('heading', { name: 'Virtual 60K Straits Challenge' })).toBeVisible({ timeout: 15000 })
     await expect(page.getByRole('tab', { name: 'Theme' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Check-in dashboard' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'REPC inventory' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Photo management' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Messages to runners' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Check-in dashboard' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'REPC inventory' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Photo management' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Messages to runners' })).toBeVisible()
   })
 })
 

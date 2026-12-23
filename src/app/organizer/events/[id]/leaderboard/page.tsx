@@ -1,7 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Trophy, Medal, Crown } from 'lucide-react'
 import { notFound } from 'next/navigation'
@@ -15,13 +16,13 @@ export const metadata: Metadata = {
 function getRankIcon(rank: number) {
   switch (rank) {
     case 1:
-      return <Crown className="h-5 w-5 text-warning" />
+      return <Crown role="img" aria-label="1st" className="size-5 text-warning" />
     case 2:
-      return <Medal className="h-5 w-5 text-gray-400" />
+      return <Medal role="img" aria-label="2nd" className="size-5 text-muted-foreground" />
     case 3:
-      return <Medal className="h-5 w-5 text-warning" />
+      return <Medal role="img" aria-label="3rd" className="size-5 text-warning" />
     default:
-      return <span className="text-muted-foreground font-medium">#{rank}</span>
+      return <span className="font-medium tabular-nums text-muted-foreground">#{rank}</span>
   }
 }
 
@@ -64,128 +65,99 @@ export default async function OrganizerEventLeaderboardPage({
   ])
 
   return (
-    <div className="space-y-6 px-4 sm:px-6 py-6">
-      <div>
-        <h1 className="text-3xl font-medium tracking-tight">Leaderboard</h1>
-        <p className="text-muted-foreground">Virtual run leaderboard for {event.name}</p>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pt-2 pb-8 sm:px-6">
+      <PageHeader
+        back={{ href: `/organizer/events/${id}`, label: `Back to ${event.name}` }}
+        title="Leaderboard"
+        description={`Virtual run leaderboard for ${event.name}`}
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <StatTile label="Total runners" value={leaderboard?.length || 0} className="max-sm:col-span-2" />
+        <StatTile
+          label="Total distance"
+          value={leaderboard?.reduce((acc, l) => acc + Number(l.total_km || 0), 0).toFixed(1) || 0}
+          unit="km"
+        />
+        <StatTile label="Top distance" value={leaderboard?.[0]?.total_km || 0} unit="km" />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Total runners</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">{leaderboard?.length || 0}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Total distance</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">
-              {leaderboard?.reduce((acc, l) => acc + Number(l.total_km || 0), 0).toFixed(1) || 0} km
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-normal text-muted-foreground">Top distance</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[28px] leading-none font-medium tabular-nums">
-              {leaderboard?.[0]?.total_km ? `${leaderboard[0].total_km} km` : '0 km'}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="border-border">
+      <Card className="gap-3 pb-2">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Trophy className="h-5 w-5" />
-            Top runners
-          </CardTitle>
+          <CardTitle className="text-lg leading-snug">Top runners</CardTitle>
           <CardDescription>Ranked by total distance</CardDescription>
         </CardHeader>
-        <CardContent>
-          {leaderboard && leaderboard.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-16">Rank</TableHead>
-                  <TableHead>Runner</TableHead>
-                  <TableHead>Total distance</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+        {leaderboard && leaderboard.length > 0 ? (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-16 pl-6">Rank</TableHead>
+                <TableHead>Runner</TableHead>
+                <TableHead className="text-right max-sm:pr-6">Total distance</TableHead>
+                <TableHead className="hidden pr-6 text-right sm:table-cell">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {leaderboard.map((entry) => (
+                <TableRow key={entry.runner_id}>
+                  <TableCell className="pl-6">{getRankIcon(entry.rank)}</TableCell>
+                  <TableCell className="font-medium whitespace-normal wrap-break-word">{entry.full_name}</TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums max-sm:pr-6">{entry.total_km} km</TableCell>
+                  <TableCell className="hidden pr-3 text-right sm:table-cell">
+                    <Button variant="ghost">View profile</Button>
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {leaderboard.map((entry) => (
-                  <TableRow key={entry.runner_id}>
-                    <TableCell className="font-medium">
-                      {getRankIcon(entry.rank)}
-                    </TableCell>
-                    <TableCell className="font-medium">{entry.full_name}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{entry.total_km} km</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="ghost" size="sm">View profile</Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <div className="text-center py-8">
-              <Trophy className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground">No leaderboard data yet</p>
-              <p className="text-sm text-muted-foreground">Runners will appear here after logging their runs</p>
-            </div>
-          )}
-        </CardContent>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <div className="px-6 py-10 text-center">
+            <span className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
+              <Trophy aria-hidden="true" className="size-6" />
+            </span>
+            <p className="font-semibold">No leaderboard data yet</p>
+            <p className="mt-1 text-sm text-muted-foreground">Runners will appear here after logging their runs</p>
+          </div>
+        )}
       </Card>
 
-      <Card className="border-border">
+      <Card className="@container gap-3 pb-2">
         <CardHeader>
-          <CardTitle>Recent run logs</CardTitle>
+          <CardTitle className="text-lg leading-snug">Recent run logs</CardTitle>
           <CardDescription>Latest activity</CardDescription>
         </CardHeader>
-        <CardContent>
-          {runLogs && runLogs.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Runner</TableHead>
-                  <TableHead>Distance</TableHead>
-                  <TableHead>Duration</TableHead>
-                  <TableHead>Logged</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {runLogs.map((log) => {
-                  const embedded = log.runner_profiles_safe
-                  const profile = Array.isArray(embedded) ? embedded[0] : embedded
-                  return (
+        {runLogs && runLogs.length > 0 ? (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-6">Runner</TableHead>
+                <TableHead className="text-right">Distance</TableHead>
+                <TableHead className="text-right max-@xl:pr-6">Duration</TableHead>
+                <TableHead className="hidden pr-6 text-right @xl:table-cell">Logged</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {runLogs.map((log) => {
+                const embedded = log.runner_profiles_safe
+                const profile = Array.isArray(embedded) ? embedded[0] : embedded
+                const logged = new Date(log.logged_at).toLocaleString()
+                return (
                   <TableRow key={log.id}>
-                    <TableCell className="font-medium">
-                      {profile?.full_name || 'Unknown'}
+                    <TableCell className="pl-6 whitespace-normal">
+                      <p className="font-medium wrap-break-word">{profile?.full_name || 'Unknown'}</p>
+                      <p className="text-[13px] text-muted-foreground @xl:hidden">{logged}</p>
                     </TableCell>
-                    <TableCell>{log.distance_km} km</TableCell>
-                    <TableCell>{Math.floor(log.duration_sec / 60)}m {log.duration_sec % 60}s</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {new Date(log.logged_at).toLocaleString()}
-                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{log.distance_km} km</TableCell>
+                    <TableCell className="text-right tabular-nums max-@xl:pr-6">{Math.floor(log.duration_sec / 60)}m {log.duration_sec % 60}s</TableCell>
+                    <TableCell className="hidden pr-6 text-right text-muted-foreground @xl:table-cell">{logged}</TableCell>
                   </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-          ) : (
-            <p className="text-muted-foreground text-center py-4">No run logs yet</p>
-          )}
-        </CardContent>
+                )
+              })}
+            </TableBody>
+          </Table>
+        ) : (
+          <p className="px-6 py-8 text-center text-muted-foreground">No run logs yet</p>
+        )}
       </Card>
     </div>
   )

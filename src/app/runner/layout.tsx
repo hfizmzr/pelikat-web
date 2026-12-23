@@ -1,6 +1,5 @@
 'use client'
 
-import type { LucideIcon } from "lucide-react"
 import { Activity, House, Search, Shield, User } from "lucide-react"
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
@@ -8,33 +7,8 @@ import { createClient } from '@/lib/supabase/client'
 import { getUserRole } from '@/lib/auth/requireRole'
 import { PWAInstallPrompt } from '@/components/pwa/install-prompt'
 import { KeepOwnPages } from '@/components/pwa/keep-own-pages'
+import { BottomNav } from '@/components/app/bottom-nav'
 import { Toaster } from '@/components/ui/sonner'
-import Link from 'next/link'
-
-function BottomNavLink({
-  href,
-  icon: Icon,
-  label,
-  active,
-}: {
-  href: string
-  icon: LucideIcon
-  label: string
-  active: boolean
-}) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? 'page' : undefined}
-      className="group flex min-h-[52px] flex-1 flex-col items-center gap-1 text-[13px] leading-4 font-medium text-muted-foreground outline-none transition-colors hover:text-foreground aria-[current=page]:font-bold aria-[current=page]:text-foreground"
-    >
-      <span className="flex h-8 w-full max-w-[60px] items-center justify-center rounded-full transition-colors group-hover:bg-muted group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-aria-[current=page]:bg-secondary group-aria-[current=page]:text-secondary-foreground">
-        <Icon aria-hidden="true" className="size-[21px]" strokeWidth={active ? 2.4 : 1.8} />
-      </span>
-      {label}
-    </Link>
-  )
-}
 
 const NAV_ITEMS = [
   { href: '/runner', icon: House, label: 'Home' },
@@ -98,24 +72,7 @@ export default function RunnerLayout({
 
         {/* Docked bottom nav (hidden during full-screen GPS tracking) */}
         {!hideBottomNav && (
-          <nav aria-label="Main" className="absolute inset-x-0 bottom-0 z-50 bg-card pb-[env(safe-area-inset-bottom)]">
-            <div className="flex px-2 pt-2.5 pb-2">
-              {NAV_ITEMS.map((item) => {
-                const active =
-                  pathname === item.href ||
-                  (item.href !== '/runner' && pathname.startsWith(item.href))
-                return (
-                  <BottomNavLink
-                    key={item.href}
-                    href={item.href}
-                    icon={item.icon}
-                    label={item.label}
-                    active={active}
-                  />
-                )
-              })}
-            </div>
-          </nav>
+          <BottomNav items={NAV_ITEMS} />
         )}
       </div>
       <KeepOwnPages />
