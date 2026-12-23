@@ -95,7 +95,7 @@ describe('RunnerBibPage (P3 Task 4: bib pass theming)', () => {
     const html = await renderBibPage()
     // EventThemeScope active (CSS-var tier 1)
     expect(html).toContain('class="event-theme"')
-    expect(html).toContain('--et-primary:oklch(')
+    expect(html).toContain('--et-primary:#006a64')
     // header title + canvas-adjacent h2 use the themed label
     expect(html).toContain('Nombor Larian')
     // zero hardcoded bib-copy residue

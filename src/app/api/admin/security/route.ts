@@ -37,7 +37,7 @@ export async function GET() {
       role: 'Super Admin',
       scope: 'Platform-wide full access & system configuration',
       count: 1,
-      color: 'text-red-300 bg-red-300/10 border-red-300/20',
+      color: 'text-destructive bg-destructive/10 border-destructive/20',
       description: 'Break-glass operator account with global service-role overrides',
     },
     {
@@ -109,7 +109,7 @@ export async function GET() {
       scope: 'Organizer Tenant Portals',
       status: 'planned',
       icon: 'login',
-      color: 'text-red-300',
+      color: 'text-destructive',
       detail: 'SAML 2.0 and Google Workspace tenant federation roadmap',
     },
   ]

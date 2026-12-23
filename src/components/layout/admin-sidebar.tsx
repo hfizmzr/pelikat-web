@@ -93,11 +93,13 @@ function SidebarContent({
   user,
   onLogout,
   activeOrgCount,
+  headerClassName,
 }: {
   pathname: string
   user: User | null
   onLogout: () => void
   activeOrgCount: number
+  headerClassName?: string
 }) {
   const isActive = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href)
@@ -126,7 +128,7 @@ function SidebarContent({
 
   return (
     <div className="flex h-full w-64 flex-col overflow-y-auto border-r border-border bg-sidebar select-none scrollbar-none">
-      <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-5">
+      <div className={cn('flex h-16 shrink-0 items-center justify-between gap-2 px-5', headerClassName)}>
         <BrandLink href="/admin" label="Admin dashboard" />
         <span className="text-[12px] text-muted-foreground">Admin</span>
       </div>
@@ -204,7 +206,14 @@ export function AdminMobileNav() {
           if ((e.target as HTMLElement).closest('a[href]')) setOpen(false)
         }}
       >
-        <SidebarContent pathname={pathname} user={user} onLogout={handleLogout} activeOrgCount={activeOrgCount} />
+        <SidebarContent
+          pathname={pathname}
+          user={user}
+          onLogout={handleLogout}
+          activeOrgCount={activeOrgCount}
+          // Room for the sheet's close button.
+          headerClassName="pr-14"
+        />
       </SheetContent>
     </Sheet>
   )

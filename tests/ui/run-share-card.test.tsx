@@ -3,13 +3,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-const { drawRunCard, cardToBlob, resolvePrimaryColor } = vi.hoisted(() => ({
+const { drawRunCard, cardToBlob } = vi.hoisted(() => ({
   drawRunCard: vi.fn(),
   cardToBlob: vi.fn(),
-  resolvePrimaryColor: vi.fn(() => '#199a9d'),
 }))
 
-vi.mock('@/lib/run-card', () => ({ drawRunCard, cardToBlob, resolvePrimaryColor }))
+vi.mock('@/lib/run-card', () => ({ drawRunCard, cardToBlob }))
 
 import { RunShareCard } from '@/components/gamification/run-share-card'
 
@@ -22,8 +21,6 @@ describe('RunShareCard', () => {
       /* stats-only render must not depend on the caller doing anything */
     })
     cardToBlob.mockClear()
-    resolvePrimaryColor.mockClear()
-    resolvePrimaryColor.mockReturnValue('#199a9d')
   })
 
   it('renders the trigger button with the share-card label', () => {
@@ -39,7 +36,7 @@ describe('RunShareCard', () => {
     expect(drawRunCard).toHaveBeenCalledTimes(1)
     expect(drawRunCard).toHaveBeenCalledWith(
       expect.any(HTMLCanvasElement),
-      expect.objectContaining({ ...STATS, primaryColor: '#199a9d' }),
+      expect.objectContaining(STATS),
     )
     expect(screen.getByRole('button', { name: /download/i })).toBeInTheDocument()
   })

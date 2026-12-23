@@ -13,7 +13,6 @@ const h = vi.hoisted(() => ({
   drawRunCard: vi.fn(),
   cardToBlob: vi.fn(),
   uploadRunCard: vi.fn(),
-  resolvePrimaryColor: vi.fn(),
 }))
 
 const AUTH = { user: { id: 'auth-user-1' }, loading: false }
@@ -64,7 +63,6 @@ vi.mock('@/lib/run-card', () => ({
   drawRunCard: h.drawRunCard,
   cardToBlob: h.cardToBlob,
   uploadRunCard: h.uploadRunCard,
-  resolvePrimaryColor: h.resolvePrimaryColor,
 }))
 
 vi.mock('@/lib/badges', () => ({
@@ -109,7 +107,6 @@ beforeEach(() => {
   h.drawRunCard.mockClear()
   h.cardToBlob.mockReset()
   h.uploadRunCard.mockReset()
-  h.resolvePrimaryColor.mockReturnValue('#199a9d')
 })
 
 /** The page's labels aren't htmlFor-linked; number inputs render in a fixed

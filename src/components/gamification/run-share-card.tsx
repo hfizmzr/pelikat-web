@@ -16,7 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { drawRunCard, cardToBlob, resolvePrimaryColor, type GpsPoint } from '@/lib/run-card'
+import { drawRunCard, cardToBlob, type GpsPoint } from '@/lib/run-card'
 
 export function RunShareCard({
   distanceKm,
@@ -52,7 +52,6 @@ export function RunShareCard({
         durationSec,
         paceMinKm,
         gpsPoints,
-        primaryColor: resolvePrimaryColor(),
       })
     } catch (err) {
       // A render failure must never break the dialog — the stats are on the
@@ -126,7 +125,7 @@ export function RunShareCard({
           View share card
         </Button>
       </DialogTrigger>
-      <DialogContent className="bg-zinc-900 border-white/10 max-w-sm">
+      <DialogContent className="dark bg-zinc-900 text-white max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-white">Run share card</DialogTitle>
         </DialogHeader>

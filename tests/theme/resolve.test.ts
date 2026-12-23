@@ -9,10 +9,10 @@ import { hexToOklch, oklchToString, deriveDarkVariant } from '@/lib/theme/color'
 // Platform tokens mirror src/app/globals.css (:root / .dark) — if globals
 // change, these literals intentionally fail to flag the drift.
 const PLATFORM = {
-  primaryLight: 'oklch(0.51 0.16 190)',
-  primaryDark: 'oklch(0.75 0.13 190)',
-  secondaryLight: 'oklch(0.95 0.003 240)',
-  ringLight: 'oklch(0.51 0.16 190)',
+  primaryLight: '#006a64',
+  primaryDark: '#5adacf',
+  secondaryLight: '#beece5',
+  ringLight: '#006a64',
 }
 
 const BATIK: ThemeTokens = {
@@ -115,8 +115,8 @@ describe('getResolvedTheme', () => {
     expect(resolved.primary).toEqual({
       light: PLATFORM.primaryLight,
       dark: PLATFORM.primaryDark,
-      fgLight: 'oklch(1 0 0)',
-      fgDark: 'oklch(0.15 0.04 190)',
+      fgLight: '#ffffff',
+      fgDark: '#003733',
     })
     expect(resolved.secondary.light).toBe(PLATFORM.secondaryLight)
     expect(resolved.ring.light).toBe(PLATFORM.ringLight)
@@ -244,10 +244,7 @@ describe('getResolvedTheme', () => {
       fakeSupabase({ id: PRESET_ID, tokens: BATIK }),
       eventRow({ colors: { primary: '#949494', ring: '#949494' } }),
     )
-    // 2.91:1 vs the light platform background (#fafafa, color.ts
-    // PLATFORM_BG_HEX). #909090 was the original probe but sits at 3.06:1 vs
-    // the true background — inside the 3.0–3.06 band where the old #f4f4f4
-    // proxy disagreed with the save-gate; #949494 degrades under both.
+    // 2.61:1 vs the light platform background (color.ts PLATFORM_BG_HEX).
     expect(resolved.primary.light).toBe(PLATFORM.primaryLight)
     expect(resolved.warnings.some((w) => w.includes('colors.primary') && w.includes('contrast'))).toBe(true)
     // ring keeps the themed color, warning only
@@ -260,16 +257,16 @@ describe('getResolvedTheme', () => {
     // globals.css — companion clausing same as the platform-theme test above).
     const DEGRADED = {
       secondary: {
-        light: 'oklch(0.95 0.003 240)',
-        dark: 'oklch(0.235 0.006 240)',
-        fgLight: 'oklch(0.2 0.012 240)',
-        fgDark: 'oklch(0.95 0.003 240)',
+        light: '#beece5',
+        dark: '#224e4a',
+        fgLight: '#0b3b37',
+        fgDark: '#beece5',
       },
       accent: {
-        light: 'oklch(0.95 0.003 240)',
-        dark: 'oklch(0.245 0.006 240)',
-        fgLight: 'oklch(0.2 0.012 240)',
-        fgDark: 'oklch(0.95 0.003 240)',
+        light: '#dee4e2',
+        dark: '#303635',
+        fgLight: '#171d1c',
+        fgDark: '#dee4e2',
       },
     }
 
@@ -336,7 +333,7 @@ describe('getResolvedTheme', () => {
       fakeSupabase({ id: PRESET_ID, tokens: BATIK }),
       eventRow({ colors: { primary: '#777777', secondary: '#3E2C23' } }),
     )
-    // mid-tone: passes the 3:1 fill-vs-background gate (4.29:1 vs #fafafa) but
+    // mid-tone: passes the 3:1 fill-vs-background gate (3.85:1) but
     // white text on it is <4.5:1 → pickForeground returns the dark fg companion
     expect(resolved.primary.fgLight).toBe('oklch(0.145 0 0)')
     // carried requirement (Task 6 review): dark fg is the platform constant,

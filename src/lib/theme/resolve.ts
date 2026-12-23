@@ -37,31 +37,32 @@ import {
 // against it, so the companion is safe by construction.
 const DARK_FG = 'oklch(0.145 0 0)'
 
-// Platform tokens — mirror src/app/globals.css (:root / .dark). Keep in sync.
+// Platform tokens — mirror src/app/globals.css (:root / .dark). Kept equal by
+// tests/theme/platform-tokens.test.ts.
 const PLATFORM_SLOTS: Record<'primary' | 'secondary' | 'accent' | 'ring', BrandSlot> = {
   primary: {
-    light: 'oklch(0.51 0.16 190)',
-    dark: 'oklch(0.75 0.13 190)',
-    fgLight: 'oklch(1 0 0)',
-    fgDark: 'oklch(0.15 0.04 190)',
+    light: '#006a64',
+    dark: '#5adacf',
+    fgLight: '#ffffff',
+    fgDark: '#003733',
   },
   secondary: {
-    light: 'oklch(0.95 0.003 240)',
-    dark: 'oklch(0.235 0.006 240)',
-    fgLight: 'oklch(0.2 0.012 240)',
-    fgDark: 'oklch(0.95 0.003 240)',
+    light: '#beece5',
+    dark: '#224e4a',
+    fgLight: '#0b3b37',
+    fgDark: '#beece5',
   },
   accent: {
-    light: 'oklch(0.95 0.003 240)',
-    dark: 'oklch(0.245 0.006 240)',
-    fgLight: 'oklch(0.2 0.012 240)',
-    fgDark: 'oklch(0.95 0.003 240)',
+    light: '#dee4e2',
+    dark: '#303635',
+    fgLight: '#171d1c',
+    fgDark: '#dee4e2',
   },
   ring: {
-    light: 'oklch(0.51 0.16 190)',
-    dark: 'oklch(0.75 0.13 190)',
-    fgLight: 'oklch(1 0 0)',
-    fgDark: 'oklch(0.15 0.04 190)',
+    light: '#006a64',
+    dark: '#5adacf',
+    fgLight: '#ffffff',
+    fgDark: '#003733',
   },
 }
 
@@ -276,7 +277,7 @@ export function deriveTheme(
     // PLATFORM_BG_HEX is color.ts's shared constant — the SAME decision the
     // validate.ts save-gate applies (Task 7 carried requirement). Dark
     // variants (L ∈ [0.68, 0.82]) trivially clear 3:1 against the dark
-    // background (oklch(0.155 0.004 240)), so light-mode is the only side gated.
+    // background (#0f1514), so light-mode is the only side gated.
     const ratio = contrastRatio(raw, PLATFORM_BG_HEX)
     if (ratio < 3 && role !== 'ring') {
       warnings.push(`colors.${role}: contrast ${ratio.toFixed(2)}:1 vs platform background < 3:1 — using platform color`)

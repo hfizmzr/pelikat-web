@@ -1,73 +1,62 @@
 "use client"
 
-import { Moon, Sun } from "lucide-react"
+import { Monitor, Moon, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useSyncExternalStore } from "react"
+import { SegmentedControl } from "@/components/app/segmented-control"
 import { cn } from "@/lib/utils"
 
 // false during SSR and hydration, true afterwards: the theme is unknown
 // until next-themes reads it on the client.
-function useMounted() {
+export function useMounted() {
   return useSyncExternalStore(() => () => {}, () => true, () => false)
 }
 
-/** Icon button for app headers (admin, organizer, organizer mobile). */
+/** Icon button for page headers (admin, organizer, organizer mobile, landing). */
 export function ThemeToggle({ className }: { className?: string }) {
-  const { resolvedTheme, setTheme } = useTheme()
+  const { resolvedTheme, systemTheme, setTheme } = useTheme()
   const mounted = useMounted()
+  const next = resolvedTheme === "dark" ? "light" : "dark"
+  const label = mounted ? `Switch to ${next} mode` : "Switch colour theme"
 
-  // Matches the app default (dark) until the stored choice is known.
-  const isDark = !mounted || resolvedTheme === "dark"
   return (
     <button
       type="button"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      // Going back to what the device uses clears the override, so the app
+      // keeps following the device afterwards.
+      onClick={() => setTheme(next === systemTheme ? "system" : next)}
       className={cn(
-        "p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors",
+        "flex size-10 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-colors",
         className
       )}
-      aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
-      title={`Switch to ${isDark ? "light" : "dark"} mode`}
+      aria-label={label}
+      title={label}
     >
-      {isDark ? <Sun className="size-[20px]" /> : <Moon className="size-[20px]" />}
+      {/* Both icons are in the markup and CSS shows one, so the right icon is
+          there before the script runs. */}
+      <Sun className="hidden size-[20px] dark:block" />
+      <Moon className="size-[20px] dark:hidden" />
     </button>
   )
 }
 
 const OPTIONS = [
+  { value: "system", label: "Device", icon: Monitor },
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
 ] as const
 
-/** Two-option segmented control for settings screens (runner profile). */
+/** Theme setting for settings screens (runner profile). */
 export function ThemeSelect() {
-  const { resolvedTheme, setTheme } = useTheme()
+  const { theme, setTheme } = useTheme()
   const mounted = useMounted()
-  const current = mounted ? resolvedTheme : undefined
 
   return (
-    <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-muted border border-border">
-      {OPTIONS.map(({ value, label, icon: Icon }) => {
-        const selected = current === value
-        return (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => setTheme(value)}
-            className={cn(
-              "h-10 rounded-lg flex items-center justify-center gap-2 text-[13px] font-medium transition-colors",
-              selected
-                ? "bg-card text-foreground shadow-sm border border-border"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Icon className="size-[16px]" />
-            {label}
-          </button>
-        )
-      })}
-    </div>
+    <SegmentedControl
+      label="Theme"
+      options={OPTIONS}
+      value={mounted ? (theme as (typeof OPTIONS)[number]["value"]) : undefined}
+      onChange={setTheme}
+    />
   )
 }

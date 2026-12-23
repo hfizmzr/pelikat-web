@@ -10,14 +10,14 @@ describe('EventTypeTag', () => {
   it("event_type 'virtual' renders the Virtual run tag", () => {
     const { container } = render(<EventTypeTag eventType="virtual" />)
     expect(screen.getByText('Virtual run')).not.toBeNull()
-    expect(container.querySelector('[aria-hidden="true"]')?.className).toContain('bg-primary')
+    expect(container.querySelector('svg')?.getAttribute('class')).toContain('lucide-smartphone')
   })
 
   it("event_type 'physical' renders the Physical tag", () => {
     const { container } = render(<EventTypeTag eventType="physical" />)
     expect(screen.getByText('Physical')).not.toBeNull()
-    // physical is amber (warning dot), distinct from the teal Virtual run dot
-    expect(container.querySelector('[aria-hidden="true"]')?.className).toContain('bg-warning')
+    // told apart from Virtual run by its icon, not by colour alone
+    expect(container.querySelector('svg')?.getAttribute('class')).toContain('lucide-map-pin')
   })
 
   it('undefined event_type renders nothing', () => {

@@ -255,7 +255,7 @@ export default function AdminRegistrationsPage() {
       <div className="bg-card rounded-xl p-4 border border-border/30 flex flex-wrap items-center gap-3">
         {/* Search */}
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-2.5 text-muted-foreground size-[18px] pointer-events-none" />
+          <Search className="absolute left-3 top-[13px] text-muted-foreground size-[18px] pointer-events-none" />
           <Input
             placeholder="Search BIB number or athlete..."
             value={search}
@@ -263,7 +263,7 @@ export default function AdminRegistrationsPage() {
               setSearch(e.target.value)
               setPage(1)
             }}
-            className="pl-9 bg-card border-border/30 text-foreground placeholder:text-muted-foreground h-9 text-[13px] focus-visible:ring-1 focus-visible:ring-primary"
+            className="pl-9 bg-card border-border/30 text-foreground placeholder:text-muted-foreground text-[13px] focus-visible:ring-1 focus-visible:ring-primary"
           />
         </div>
 
@@ -275,7 +275,7 @@ export default function AdminRegistrationsPage() {
             setPage(1)
           }}
         >
-          <SelectTrigger className="w-[180px] bg-card border-border/30 text-foreground h-9 text-[13px]">
+          <SelectTrigger className="w-[180px] bg-card border-border/30 text-foreground text-[13px]">
             <SelectValue placeholder="All events" />
           </SelectTrigger>
           <SelectContent className="bg-card border-border text-foreground">
@@ -294,7 +294,7 @@ export default function AdminRegistrationsPage() {
             setPage(1)
           }}
         >
-          <SelectTrigger className="w-[140px] bg-card border-border/30 text-foreground h-9 text-[13px]">
+          <SelectTrigger className="w-[140px] bg-card border-border/30 text-foreground text-[13px]">
             <SelectValue placeholder="Payment" />
           </SelectTrigger>
           <SelectContent className="bg-card border-border text-foreground">
@@ -313,7 +313,7 @@ export default function AdminRegistrationsPage() {
             setPage(1)
           }}
         >
-          <SelectTrigger className="w-[140px] bg-card border-border/30 text-foreground h-9 text-[13px]">
+          <SelectTrigger className="w-[140px] bg-card border-border/30 text-foreground text-[13px]">
             <SelectValue placeholder="Check-in" />
           </SelectTrigger>
           <SelectContent className="bg-card border-border text-foreground">
@@ -470,7 +470,7 @@ export default function AdminRegistrationsPage() {
                         <button
                           onClick={() => handleToggleCheckIn(reg)}
                           disabled={updatingId === reg.id}
-                          className="px-2 py-1 rounded bg-card text-muted-foreground hover:text-white hover:bg-accent text-[11px] font-medium border border-border/30"
+                          className="px-2 py-1 rounded bg-card text-muted-foreground hover:text-accent-foreground hover:bg-accent text-[11px] font-medium border border-border/30"
                         >
                           {reg.checked_in ? 'Undo' : 'Check-in'}
                         </button>

@@ -10,7 +10,7 @@ import type { ThemeTokens } from '@/lib/theme/types'
 // populated, all colors clear the §5.5 gate vs the platform background.
 const FULL: ThemeTokens = {
   colors: {
-    primary: '#9C4A1A', // 5.90:1 vs #fafafa
+    primary: '#9C4A1A', // 5.29:1 vs the platform background
     secondary: '#3E2C23', // 12.66:1
     accent: '#8C6D1F', // 4.65:1
     ring: '#9C4A1A',
@@ -206,23 +206,22 @@ describe('DB validator mirror (076 non-strict mode — events.theme_config CHECK
 
 describe('WCAG contrast gate (§5.5 — vs PLATFORM_BG_HEX, shared with resolve)', () => {
   it('hard-blocks primary <3:1 — the ONLY hard block (§13 ④)', () => {
-    const res = validateThemeConfig({ colors: { primary: '#949494' } }) // 2.91:1 vs #fafafa
+    const res = validateThemeConfig({ colors: { primary: '#949494' } }) // 2.61:1
     expect(res.ok).toBe(false)
     expect(res.errors.some((e) => e.includes('colors.primary') && e.includes('contrast'))).toBe(true)
     expect(res.warnings.some((w) => w.includes('colors.primary'))).toBe(false)
   })
 
-  it('pins the 3:1 boundary to the shared #fafafa background', () => {
-    // #919191 = 3.02:1 vs #fafafa → passes. Under the old #f4f4f4 proxy it
-    // measured 2.87:1 (blocked) — this pair pins the carried shared-constant
-    // decision (save-gate ↔ render-degrade agreement).
-    expect(validateThemeConfig({ colors: { primary: '#919191' } }).ok).toBe(true)
-    expect(validateThemeConfig({ colors: { primary: '#929292' } }).ok).toBe(false) // 2.98:1
+  it('pins the 3:1 boundary to the shared platform background', () => {
+    // This pair pins the shared-constant decision (save-gate ↔ render-degrade
+    // agreement).
+    expect(validateThemeConfig({ colors: { primary: '#888888' } }).ok).toBe(true) // 3.04:1
+    expect(validateThemeConfig({ colors: { primary: '#8a8a8a' } }).ok).toBe(false) // 2.96:1
   })
 
   it('does NOT block #777777 — plan Task 9 example conflicts with WCAG math', () => {
     // Plan Task 9 lists "#777777 primary on white → blocked (<3:1)", but the
-    // WCAG 2.1 ratio is 4.48:1 vs white / 4.29:1 vs #fafafa — ≥3:1. Spec §5.5
+    // WCAG 2.1 ratio is 4.48:1 vs white / 3.85:1 vs the platform background — ≥3:1. Spec §5.5
     // (locked gate) wins; Task 7's reviewed resolve test pins the same
     // #777777-passes behavior. Conflict recorded in the Task 9 report.
     expect(contrastRatio('#777777', PLATFORM_BG_HEX)).toBeGreaterThanOrEqual(3)
@@ -231,7 +230,7 @@ describe('WCAG contrast gate (§5.5 — vs PLATFORM_BG_HEX, shared with resolve)
 
   it('accepts the Batik pairing: #9C4A1A primary on #FBF6EC (≈5.7:1 vs themed bg)', () => {
     // ≈5.72:1 against the Batik background; the gate itself measures vs the
-    // platform background (#fafafa, 5.90:1) — OK either way, no errors.
+    // platform background (5.29:1) — OK either way, no errors.
     const res = validateThemeConfig({ colors: { primary: '#9C4A1A', background: '#FBF6EC' } })
     expect(res).toEqual({ ok: true, errors: [], warnings: [] })
   })

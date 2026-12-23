@@ -47,7 +47,7 @@ export function CancelRegistrationButton({ eventId }: { eventId: string }) {
         <button
           onClick={() => setShowConfirm(false)}
           disabled={isPending}
-          className="flex-1 py-2.5 rounded-lg bg-accent text-foreground text-[12px] font-medium active:scale-[0.98] transition-transform disabled:opacity-50"
+          className="flex-1 py-2.5 rounded-lg bg-accent text-accent-foreground text-[12px] font-medium active:scale-[0.98] transition-transform disabled:opacity-50"
         >
           Keep it
         </button>
