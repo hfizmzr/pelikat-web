@@ -104,6 +104,11 @@ const repcNoCache = [
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
+  // A page that is neither saved nor reachable: say so, and link the saved bibs.
+  // next.config.ts adds /offline to the manifest.
+  fallbacks: {
+    entries: [{ url: "/offline", matcher: ({ request }) => request.mode === "navigate" }],
+  },
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,

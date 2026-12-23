@@ -37,3 +37,24 @@ export async function clearBibPages(): Promise<void> {
     // Storage blocked: nothing was saved either.
   }
 }
+
+export type SavedBib = { path: string; eventName: string }
+
+/** The bibs this phone can open offline, for the offline page. Never throws. */
+export async function listSavedBibs(): Promise<SavedBib[]> {
+  try {
+    if (!('caches' in window) || !(await caches.has(BIB_CACHE_NAME))) return []
+    const cache = await caches.open(BIB_CACHE_NAME)
+    const saved = await Promise.all(
+      (await cache.keys()).map(async (request) => {
+        const html = await (await cache.match(request))?.text()
+        // The page's title is "<event> - <bib label> - Pelikat".
+        const title = new DOMParser().parseFromString(html ?? '', 'text/html').title
+        return { path: new URL(request.url).pathname, eventName: title.split(' - ').slice(0, -2).join(' - ') || 'Race bib' }
+      })
+    )
+    return saved.sort((a, b) => a.eventName.localeCompare(b.eventName))
+  } catch {
+    return []
+  }
+}

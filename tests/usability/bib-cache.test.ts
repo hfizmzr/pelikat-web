@@ -1,7 +1,7 @@
 // Covers: FR-39/NFR03 offline digital bib — the copy saved when a runner taps through to the page
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BIB_CACHE_NAME, BIB_QR_MARK, clearBibPages, saveBibPage } from '@/lib/bib-cache'
+import { BIB_CACHE_NAME, BIB_QR_MARK, clearBibPages, listSavedBibs, saveBibPage } from '@/lib/bib-cache'
 
 const put = vi.fn()
 const remove = vi.fn()
@@ -48,5 +48,25 @@ describe('bib offline copy', () => {
   it('is removed on logout', async () => {
     await clearBibPages()
     expect(remove).toHaveBeenCalledWith(BIB_CACHE_NAME)
+  })
+
+  it('lists the saved bibs by race name for the offline page', async () => {
+    const pages: Record<string, string> = {
+      'https://x.test/runner/events/e2/bib': '<title>Night &amp; Day Run - 2027 - Bib Number - Pelikat</title>',
+      'https://x.test/runner/events/e1/bib': '<title>City Run - Nombor - Pelikat</title>',
+      'https://x.test/runner/events/e3/bib': '<title>Digital BIB - Pelikat</title>',
+    }
+    const cache = {
+      keys: async () => Object.keys(pages).map((url) => ({ url })),
+      match: async ({ url }: { url: string }) => ({ text: async () => pages[url] }),
+    }
+    vi.stubGlobal('caches', { has: async () => true, open: async () => cache })
+    expect(await listSavedBibs()).toEqual([
+      { path: '/runner/events/e1/bib', eventName: 'City Run' },
+      { path: '/runner/events/e2/bib', eventName: 'Night & Day Run - 2027' },
+      { path: '/runner/events/e3/bib', eventName: 'Race bib' },
+    ])
+    vi.stubGlobal('caches', { has: async () => false })
+    expect(await listSavedBibs()).toEqual([])
   })
 })
