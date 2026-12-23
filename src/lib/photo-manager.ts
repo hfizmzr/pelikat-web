@@ -154,6 +154,9 @@ export async function loadPhotoManager(
   let activeTabError: { message: string } | null = null
   let siblingRows: PhotoTagRecord[] = []
   let siblingError: { message: string } | null = null
+  let displayMapPromise: ReturnType<typeof createPhotoDisplayMap> | null = null
+  const loadDisplayMap = () =>
+    createPhotoDisplayMap(supabase, id, activeRows.map((photo) => photo.storage_path), 3600)
   let reviewStoragePathSet = new Set<string>()
   let galleryPhotoIds = new Set<string>()
   let rejectedPhotoIds = new Set<string>()
@@ -180,6 +183,9 @@ export async function loadPhotoManager(
       )
     )
     reviewStoragePathSet = new Set(reviewStoragePaths)
+
+    // The other bibs below are on these same photos, so the links can load alongside.
+    displayMapPromise = loadDisplayMap()
 
     if (reviewStoragePaths.length > 0) {
       const siblingResults = await Promise.all(
@@ -254,12 +260,7 @@ export async function loadPhotoManager(
     : []
 
   const [displayMap, registrationBatches, runnerById] = await Promise.all([
-    createPhotoDisplayMap(
-      supabase,
-      id,
-      photos.map((photo) => photo.storage_path),
-      3600
-    ),
+    displayMapPromise ?? loadDisplayMap(),
     registrationIds.length > 0
       ? Promise.all(
           chunkArray(registrationIds, REGISTRATION_ID_CHUNK_SIZE).map((chunk) =>

@@ -5,6 +5,7 @@ import type { PointerEvent, ReactNode, WheelEvent } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { WATERMARKED_PHOTOS_BUCKET } from '@/lib/photo-signed-urls'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -200,12 +201,13 @@ export function PhotoPreviewDialog({
           )}
           aria-label={`Open larger view: ${alt}`}
         >
-          {/* Signed URLs rotate ?token= per render, so bypass /_next/image Sharp transcoding */}
+          {/* Watermarked copies are resized once: photo-signed-urls.ts keeps their link stable. An original's link
+              changes per view, so it would be resized again every time. */}
           <Image
             src={src}
             alt={alt}
             fill
-            unoptimized
+            unoptimized={!src.includes(`/${WATERMARKED_PHOTOS_BUCKET}/`)}
             className={cn('transition duration-200 group-hover:scale-[1.01]', thumbnailImageClassName)}
             sizes={sizes}
           />

@@ -198,6 +198,12 @@ describe('PhotoManagerTabs', () => {
 })
 
 describe('PhotoPreviewDialog', () => {
+  it('shows a small resized thumbnail of a watermarked copy', () => {
+    const signedUrl = 'https://example.supabase.co/storage/v1/object/sign/race-photos-watermarked/e/a.jpg?token=xyz'
+    render(<PhotoPreviewDialog src={signedUrl} alt="Runner bib 102" sizes="240px" thumbnailClassName="relative" />)
+    expect(screen.getByAltText('Runner bib 102').getAttribute('src')).toContain('/_next/image?url=')
+  })
+
   it('renders ephemeral signed URLs directly with unoptimized (no /_next/image proxy)', () => {
     const signedUrl = 'https://example.supabase.co/storage/v1/object/sign/race-photos/a.jpg?token=xyz'
     render(

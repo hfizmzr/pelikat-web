@@ -238,6 +238,39 @@ export async function getEventPhotoSummary(
 
 export const WATERMARKED_PHOTOS_BUCKET = 'race-photos-watermarked'
 
+/**
+ * Signed links of watermarked copies. A new link for every page view would
+ * download and resize every thumbnail again, so each is signed for twice the
+ * asked time and reused for the first half: what a page gets always has at
+ * least `expiresInSeconds` left. Only
+ * watermarked copies: whoever may read the photo's row may see that copy,
+ * while originals are signed under the caller's own storage rules every time.
+ */
+const watermarkedLinks = new Map<string, { url: string; reuseUntil: number }>()
+const MAX_WATERMARKED_LINKS = 5000
+
+async function watermarkedPhotoUrls(
+  supabase: SupabaseClient,
+  paths: string[],
+  expiresInSeconds: number
+): Promise<Map<string, string>> {
+  const now = Date.now()
+  const urls = new Map<string, string>()
+  for (const path of paths) {
+    const link = watermarkedLinks.get(path)
+    if (link && link.reuseUntil > now) urls.set(path, link.url)
+  }
+
+  const missing = paths.filter((path) => !urls.has(path))
+  const signed = await createSignedPhotoUrlMap(supabase, missing, expiresInSeconds * 2, WATERMARKED_PHOTOS_BUCKET)
+  if (watermarkedLinks.size + signed.size > MAX_WATERMARKED_LINKS) watermarkedLinks.clear()
+  for (const [path, url] of signed) {
+    urls.set(path, url)
+    watermarkedLinks.set(path, { url, reuseUntil: now + expiresInSeconds * 1000 })
+  }
+  return urls
+}
+
 export type PhotoDisplay = {
   url: string | null
   ownerType: 'organizer' | 'pelikat' | 'third_party' | null
@@ -297,7 +330,7 @@ export async function createPhotoDisplayMap(
   }
 
   const [watermarkedUrls, originalUrls] = await Promise.all([
-    createSignedPhotoUrlMap(supabase, watermarkedPaths, expiresInSeconds, WATERMARKED_PHOTOS_BUCKET),
+    watermarkedPhotoUrls(supabase, watermarkedPaths, expiresInSeconds),
     createSignedPhotoUrlMap(supabase, originalPaths, expiresInSeconds, RACE_PHOTOS_BUCKET),
   ])
 
