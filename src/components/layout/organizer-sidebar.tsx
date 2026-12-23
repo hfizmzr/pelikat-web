@@ -15,6 +15,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 
 const navSections = [
   {
@@ -67,32 +68,41 @@ function NavItem({
 function SidebarContent({ pathname }: { pathname: string }) {
   const supabase = createClient()
   const router = useRouter()
-  const [orgName, setOrgName] = useState<string>('My organization')
+  const [orgName, setOrgName] = useState<string | null>(null)
   const [userName, setUserName] = useState<string>('Organizer')
 
   useEffect(() => {
+    let cancelled = false
     async function fetchData() {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
+      let resolvedOrgName = 'My organization'
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) return
 
-      const { data: profile } = await supabase
-        .from('runner_profiles')
-        .select('full_name')
-        .eq('id', user.id)
-        .maybeSingle()
-      if (profile?.full_name) setUserName(profile.full_name)
-
-      const orgId = user.app_metadata?.organizer_id
-      if (orgId) {
-        const { data: org } = await supabase
-          .from('organizers')
-          .select('name')
-          .eq('id', orgId)
+        const { data: profile } = await supabase
+          .from('runner_profiles')
+          .select('full_name')
+          .eq('id', user.id)
           .maybeSingle()
-        if (org?.name) setOrgName(org.name)
+        if (!cancelled && profile?.full_name) setUserName(profile.full_name)
+
+        const orgId = user.app_metadata?.organizer_id
+        if (orgId) {
+          const { data: org } = await supabase
+            .from('organizers')
+            .select('name')
+            .eq('id', orgId)
+            .maybeSingle()
+          if (org?.name) resolvedOrgName = org.name
+        }
+      } finally {
+        if (!cancelled) setOrgName(resolvedOrgName)
       }
     }
     fetchData()
+    return () => {
+      cancelled = true
+    }
   }, [supabase])
 
   const handleLogout = async () => {
@@ -107,7 +117,11 @@ function SidebarContent({ pathname }: { pathname: string }) {
       </div>
 
       <div className="mx-3 mb-2 shrink-0 rounded-lg border border-border px-3 py-2.5">
-        <p className="truncate text-[14px] font-medium text-foreground">{orgName}</p>
+        {orgName === null ? (
+          <Skeleton className="h-5 w-36" aria-label="Loading organization name" />
+        ) : (
+          <p className="truncate text-[14px] font-medium text-foreground">{orgName}</p>
+        )}
         <p className="text-[12px] text-muted-foreground">Organizer</p>
       </div>
 

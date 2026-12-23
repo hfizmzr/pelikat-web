@@ -28,7 +28,7 @@ test.describe('UC04 organizer event creation form (non-mutating)', () => {
     await goto(page, '/organizer/events/new')
 
     await expect(page.getByRole('heading', { name: 'Create event' })).toBeVisible({ timeout: 15000 })
-    await expect(page.getByPlaceholder('e.g., KL Marathon 2024')).toBeVisible()
+    await expect(page.getByPlaceholder('e.g., KL Marathon 2027')).toBeVisible()
     await expect(page.getByPlaceholder('Describe your event...')).toBeVisible()
     await expect(page.locator('input[type="date"]')).toBeVisible()
     await expect(page.getByPlaceholder('e.g., Kuala Lumpur, Malaysia')).toBeVisible()
@@ -152,7 +152,7 @@ test.describe('UC04 race category management surface', () => {
     await expect(addDialog.locator('#cat-max-slots')).toBeVisible()
     await expect(addDialog.locator('#cat-bib-start')).toBeVisible()
     await expect(addDialog.getByRole('combobox')).toBeVisible()
-    await expect(addDialog.getByRole('button', { name: 'Create Category' })).toBeVisible()
+    await expect(addDialog.getByRole('button', { name: 'Add category' })).toBeVisible()
 
     await addDialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(addDialog).toBeHidden()

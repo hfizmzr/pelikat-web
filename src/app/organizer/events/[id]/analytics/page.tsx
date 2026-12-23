@@ -3,9 +3,10 @@ import { createClient } from '@/lib/supabase/server'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, BarChart3 } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { CopyPublicEventLink } from '@/components/events/copy-public-link-button'
 import CategoryBreakdownChart, { type CategoryStat } from '@/components/organizer/category-breakdown-chart'
 import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
 import type { Metadata } from 'next'
@@ -57,7 +58,7 @@ export default async function OrganizerEventAnalyticsPage({
     fetchRegistrations(),
     supabase
       .from('events')
-      .select('id, name, event_date, location, status, race_categories(id, name, price)')
+      .select('id, name, event_date, location, status, slug, race_categories(id, name, price)')
       .eq('id', id)
       .single()
   ])
@@ -113,6 +114,12 @@ export default async function OrganizerEventAnalyticsPage({
       (sum, r) => sum + (priceById.get(r.race_categories?.id ?? '') ?? 0),
       0
     )
+
+  const appUrl =
+    process.env.NEXT_PUBLIC_TUNNEL_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    'http://localhost:3000'
+  const canSharePublicLink = Boolean(event.slug && event.status !== 'draft')
 
   return (
     <div className="space-y-6 px-4 sm:px-6 py-6">
@@ -172,11 +179,28 @@ export default async function OrganizerEventAnalyticsPage({
         <CardHeader>
           <CardTitle>Registrations by race category</CardTitle>
           <CardDescription>
-            Broken down by gender and check-in status (FR-33)
+            Broken down by gender and check-in status
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <CategoryBreakdownChart data={categoryStats} />
+          {total === 0 ? (
+            <div className="p-8 flex flex-col items-center text-center gap-3">
+              <BarChart3 className="size-8 text-muted-foreground/50" />
+              <div className="space-y-1">
+                <p className="text-[14px] font-medium text-foreground">No registrations yet</p>
+                <p className="text-[13px] text-muted-foreground">
+                  {canSharePublicLink
+                    ? 'Share your event link to start tracking registrations here.'
+                    : 'Publish this event and share your event link to start tracking registrations here.'}
+                </p>
+              </div>
+              {canSharePublicLink && (
+                <CopyPublicEventLink url={`${appUrl}/events/${event.slug}`} />
+              )}
+            </div>
+          ) : (
+            <CategoryBreakdownChart data={categoryStats} />
+          )}
         </CardContent>
       </Card>
     </div>

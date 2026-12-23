@@ -284,7 +284,7 @@ export default async function OrganizerFinancialPage() {
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">Pelikat Commission (%)</p>
+            <p className="text-[13px] text-muted-foreground">Pelikat Commission (RM)</p>
             <p className="mt-2 text-[30px] leading-none font-medium tabular-nums text-foreground">
               {rm(totalFee)}
             </p>

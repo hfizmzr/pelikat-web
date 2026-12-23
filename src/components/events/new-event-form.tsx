@@ -178,7 +178,7 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
                 <label className="text-[12px] font-medium text-muted-foreground">Event name *</label>
                 <input
                   type="text"
-                  placeholder="e.g., KL Marathon 2024"
+                  placeholder="e.g., KL Marathon 2027"
                   value={formData.name}
                   onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
                   className="w-full bg-background border border-border rounded-xl px-4 py-3 text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
@@ -297,8 +297,8 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
                 <div className="flex items-center gap-3 mb-5">
                   <Shirt className="size-[20px] text-primary" />
                   <div>
-                    <h2 className="text-[14px] font-medium text-foreground">REPC shirt inventory</h2>
-                    <p className="text-[12px] text-muted-foreground">Initial race kit stock by size</p>
+                    <h2 className="text-[14px] font-medium text-foreground">Race Entry Pack Collection (REPC) shirt inventory</h2>
+                    <p className="text-[12px] text-muted-foreground">Initial race kit stock by size for runner pickup</p>
                   </div>
                 </div>
 
