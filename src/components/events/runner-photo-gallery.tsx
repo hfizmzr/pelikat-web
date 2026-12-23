@@ -623,6 +623,12 @@ export function RunnerPhotoGallery({
         )}
       </div>
 
+      {selecting && buyable.length < data.photos.length && (
+        <p className="text-sm text-muted-foreground">
+          Pick the photos to unlock in HD. Faded photos are already unlocked or not sold on Pelikat.
+        </p>
+      )}
+
       <ul className="grid grid-cols-2 gap-2">
         {data.photos.map((photo, index) => {
           const isSelected = selecting && selectedIds.has(photo.photo_id)

@@ -7,6 +7,7 @@ import {
   THEME_ASSET_MAX_ENTRIES,
   themeAssetMatcherSource,
 } from "../lib/theme/serwist";
+import { BIB_CACHE_NAME, isCompleteBibPage } from "../lib/bib-cache";
 import { parsePushMessage, safeNotificationPath } from "../lib/notifications/push-payload";
 
 declare global {
@@ -57,7 +58,8 @@ const themeAssetRuntimeCache = (() => {
 })();
 
 // FR-39/NFR03: offline digital BIB. NetworkFirst runtime caching for the
-// /runner/events/{uuid}/bib DOCUMENT route only — after one online visit the
+// /runner/events/{uuid}/bib DOCUMENT route only (tapping through to the page
+// loads no document, so the page also saves itself: lib/bib-cache.ts) — after one online visit the
 // server-rendered pass (BIB card + number) is cached, so an offline reload
 // renders it from the cache instead of failing. navigationPreload stays on:
 // Workbox's strategy handles a failed preload response by falling back to
@@ -71,13 +73,21 @@ const bibPageRuntimeCache = [
     matcher: ({ request, url }: RouteMatchCallbackOptions) =>
       request.mode === "navigate" && BIB_NAV_MATCHER.test(url.pathname),
     handler: new NetworkFirst({
-      cacheName: "bib-pages",
+      cacheName: BIB_CACHE_NAME,
       plugins: [
-        // [0, 200]: same rationale as the theme-asset rule — [0] covers the
-        // opaque-response edge; the document route is same-origin 200 today.
-        new CacheableResponsePlugin({ statuses: [0, 200] }),
+        // A page without its QR code never replaces a good copy.
+        { cacheWillUpdate: async ({ response }) => ((await isCompleteBibPage(response)) ? response : null) },
       ],
     }),
+  },
+  // Every other request for a bib (its page data, and the copy bib-cache.ts
+  // fetches) goes to the network only. defaultCache would keep it past logout
+  // and could answer the next runner on this phone with it. Offline, a tap on
+  // the bib link falls back to a full page load, which the rule above answers.
+  {
+    matcher: ({ request, url, sameOrigin }: RouteMatchCallbackOptions) =>
+      sameOrigin && request.mode !== "navigate" && BIB_NAV_MATCHER.test(url.pathname),
+    handler: new NetworkOnly(),
   },
 ];
 

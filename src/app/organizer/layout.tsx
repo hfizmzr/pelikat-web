@@ -30,14 +30,16 @@ export default function OrganizerLayout({
     // Detect standalone PWA mode
     const navWithStandalone = navigator as Navigator & { standalone?: boolean }
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && !!navWithStandalone.standalone)
-    // The four race-day tool pages (check-in / registrations / leaderboard /
-    // categories) are desktop routes the mobile PWA console links to on
+    // These event tool pages (check-in / registrations / leaderboard /
+    // categories / photos) are desktop routes the mobile PWA console links to on
     // purpose — bouncing them back to the mobile shell made every console
     // tool button on an installed PWA return to the mobile home.
     const isEventToolPath =
-      /^\/organizer\/events\/[^/]+\/(checkin|registrations|leaderboard|categories)$/.test(pathname)
+      /^\/organizer\/events\/[^/]+\/(checkin|registrations|leaderboard|categories|photos)$/.test(pathname)
+    // Going back from an event tool lands on the phone's event list, not its home.
+    const mobileHref = pathname.startsWith('/organizer/events') ? '/organizer/mobile/events' : '/organizer/mobile'
     if (isStandalone && !pathname.startsWith('/organizer/mobile') && !isEventToolPath) {
-      router.replace('/organizer/mobile')
+      router.replace(mobileHref)
       return
     }
     // Mobile web browsers (coarse pointer or mobile UA) get the same dedicated
@@ -49,7 +51,7 @@ export default function OrganizerLayout({
       /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
     if (!isMobile || isEventToolPath) return
     if (!pathname.startsWith('/organizer/mobile')) {
-      router.replace('/organizer/mobile')
+      router.replace(mobileHref)
     }
   }, [pathname, router])
 

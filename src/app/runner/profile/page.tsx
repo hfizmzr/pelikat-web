@@ -1,5 +1,6 @@
 "use client";
 
+import { clearBibPages } from "@/lib/bib-cache";
 import { ArrowLeft, CircleAlert, CircleCheck, Keyboard, LoaderCircle, Lock, LogOut, ShieldCheck, TriangleAlert } from "lucide-react"
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
@@ -218,6 +219,7 @@ export default function RunnerProfilePage() {
       setLoggingOut(false);
       return;
     }
+    await clearBibPages();
     router.push("/login");
   };
 

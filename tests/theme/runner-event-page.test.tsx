@@ -205,6 +205,20 @@ describe('RunnerEventDetailPage buttons per payment status', () => {
     expect(html).toContain('/runner/events/evt-1/payment"')
     expect(html).not.toContain('See you at the start line')
   })
+
+  it('cancelling deletes the entry, so only a live entry in a race still to come offers it', async () => {
+    useTables(baseEvent())
+    const show = async (event_date: string, entry: object) => {
+      h.tables.events = baseEvent({ event_date })
+      h.tables.registrations = { ...REGISTRATION, ...entry }
+      return (await renderPage()).includes('<div>cancel</div>')
+    }
+    expect(await show('2099-01-10', {})).toBe(true)
+    expect(await show('2099-01-10', { payment_status: 'pending' })).toBe(true)
+    expect(await show('2099-01-10', { payment_status: 'refunded' })).toBe(false)
+    expect(await show('2099-01-10', { checked_in: true })).toBe(false)
+    expect(await show('2020-01-10', {})).toBe(false)
+  })
 })
 
 describe('RunnerEventDetailPage service-role ORDER guard (P3 Task 4)', () => {

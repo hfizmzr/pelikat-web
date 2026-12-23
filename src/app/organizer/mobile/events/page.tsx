@@ -1,7 +1,8 @@
 import { StatusTag, statusLabel, type StatusTone } from '@/components/ui/status-tag'
 import { EventTypeTag } from '@/components/events/event-type-tag'
+import { cn } from '@/lib/utils'
 import { malaysiaToday } from '@/lib/event-dates'
-import { Calendar, CalendarDays, CalendarX, MapPin, Plus, QrCode } from "lucide-react"
+import { Calendar, CalendarDays, CalendarX, Images, MapPin, Plus, QrCode } from "lucide-react"
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import Link from 'next/link'
@@ -61,6 +62,22 @@ function statusChip(status: string) {
   const labels: Record<string, string> = { active: 'Live', published: 'Open', completed: 'Done' }
   const tones: Record<string, StatusTone> = { active: 'success', published: 'success', draft: 'neutral', completed: 'neutral', closed: 'neutral', cancelled: 'destructive' }
   return <StatusTag tone={tones[status] ?? 'neutral'}>{labels[status] ?? statusLabel(status)}</StatusTag>
+}
+
+function PhotosLink({ event, className }: { event: { id: string; name: string }; className?: string }) {
+  return (
+    <Link
+      href={`/organizer/events/${event.id}/photos`}
+      aria-label={`Photos of ${event.name}`}
+      className={cn(
+        'flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-background text-[13px] font-medium text-foreground transition-transform active:scale-[0.98]',
+        className
+      )}
+    >
+      <Images aria-hidden="true" className="size-[14px]" />
+      Photos
+    </Link>
+  )
 }
 
 export default async function OrganizerMobileEventsPage() {
@@ -143,11 +160,12 @@ export default async function OrganizerMobileEventsPage() {
                     <div className="flex gap-2">
                       <Link
                         href={`/organizer/mobile/scanner?event=${event.id}`}
-                        className="flex-1 flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-background text-foreground text-[13px] font-medium active:scale-[0.98] transition-transform"
+                        className="flex-1 flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-background text-foreground text-[13px] font-medium active:scale-[0.98] transition-transform"
                       >
                         <QrCode className="size-[14px]" />
                         Check-in
                       </Link>
+                      {event.eventType !== 'virtual' && <PhotosLink event={event} className="flex-1" />}
                     </div>
                   </div>
                 </div>
@@ -166,7 +184,7 @@ export default async function OrganizerMobileEventsPage() {
               {past.map((event) => (
                 <div
                   key={event.id}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/30"
+                  className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-card border border-border/30"
                 >
                   <div className="w-10 h-10 rounded-lg bg-accent flex items-center justify-center shrink-0">
                     <CalendarDays className="size-[18px] text-muted-foreground" />
@@ -181,6 +199,7 @@ export default async function OrganizerMobileEventsPage() {
                     {statusChip(event.status)}
                     <EventTypeTag eventType={event.eventType} />
                   </div>
+                  {event.eventType !== 'virtual' && <PhotosLink event={event} className="w-full" />}
                 </div>
               ))}
             </div>

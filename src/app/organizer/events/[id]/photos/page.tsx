@@ -35,11 +35,17 @@ export default async function OrganizerEventPhotosPage({
 }) {
   const [{ id }, query, supabase] = await Promise.all([params, searchParams, createClient()])
 
-  const { data: event, error: eventError } = await supabase
-    .from('events')
-    .select('id, name, organizer_id')
-    .eq('id', id)
-    .single()
+  const [{ data: event, error: eventError }, { data: recentBatches }, photos, pricing] = await Promise.all([
+    supabase.from('events').select('id, name, organizer_id').eq('id', id).single(),
+    supabase
+      .from('photo_batches')
+      .select(PHOTO_BATCH_COLUMNS)
+      .eq('event_id', id)
+      .order('created_at', { ascending: false })
+      .limit(RECENT_PHOTO_BATCH_LIMIT),
+    loadPhotoManager(supabase, id, query),
+    loadPhotoPricing(supabase, id, 'organizer'),
+  ])
 
   if (eventError && eventError.code !== 'PGRST116') {
     throw new Error(`Could not load event photo manager: ${eventError.message}`)
@@ -49,16 +55,6 @@ export default async function OrganizerEventPhotosPage({
     notFound()
   }
 
-  const [{ data: recentBatches }, photos, pricing] = await Promise.all([
-    supabase
-      .from('photo_batches')
-      .select(PHOTO_BATCH_COLUMNS)
-      .eq('event_id', event.id)
-      .order('created_at', { ascending: false })
-      .limit(RECENT_PHOTO_BATCH_LIMIT),
-    loadPhotoManager(supabase, id, query),
-    loadPhotoPricing(supabase, id, 'organizer'),
-  ])
   const { activeTab, position, stats, galleryCount, rejectedCount } = photos
 
   return (
