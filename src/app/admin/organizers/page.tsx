@@ -2,11 +2,18 @@
 
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Building2, Loader2, Plus, Store, Trash2, UserPlus, UserX } from "lucide-react"
+import { Building2, LoaderCircle, Plus } from "lucide-react"
+import { EmptyState } from '@/components/app/empty-state'
+import { PageHeader } from '@/components/app/page-header'
+import { AdminCard, WIDE } from '@/components/admin/admin-card'
+import { Button } from '@/components/ui/button'
+import { StatusTag } from '@/components/ui/status-tag'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -18,6 +25,18 @@ import type { Organizer } from '@/components/admin/types'
 import { logAudit } from '@/lib/audit'
 
 const supabase = createClient()
+
+const count = (n: number) => <span className="text-sm font-medium tabular-nums text-muted-foreground">{n}</span>
+
+const formatDate = (value: string | null) =>
+  value
+    ? new Date(value).toLocaleDateString('en-MY', {
+        timeZone: 'Asia/Kuala_Lumpur',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '—'
 
 export default function AdminOrganizersPage() {
   const [organizers, setOrganizers] = useState<Organizer[]>([])
@@ -191,32 +210,19 @@ export default function AdminOrganizersPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8 font-inter text-foreground">
-      {/* ── Page Header ─────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">
-            Organizers
-          </h1>
-          <p className="text-[13px] text-muted-foreground font-inter">
-            Organizer accounts and new applications
-          </p>
-        </div>
-      </div>
-
-      <OrganizerFormDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onSuccess={handleCreate}
-        trigger={
-          <button
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-[13px] font-medium transition-[color,background-color,border-color,opacity] font-inter"
-          >
-            <Store className="size-[18px]" />
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Organizers"
+        description="Organizer accounts and new applications"
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus aria-hidden="true" />
             Add organizer
-          </button>
+          </Button>
         }
       />
+
+      <OrganizerFormDialog open={createOpen} onOpenChange={setCreateOpen} onSuccess={handleCreate} />
 
       <OrganizerFormDialog
         organizer={selectedOrganizer}
@@ -225,172 +231,97 @@ export default function AdminOrganizersPage() {
         onSuccess={handleUpdate}
       />
 
-      {/* Delete Confirmation Dialog */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="bg-card border border-border/40 text-foreground rounded-xl">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-jakarta text-[18px] text-foreground flex items-center gap-2">
-              <Trash2 className="size-[20px] text-destructive" />
-              Delete organizer
-            </DialogTitle>
-            <DialogDescription className="text-muted-foreground font-inter text-[13px]">
+            <DialogTitle>Delete organizer</DialogTitle>
+            <DialogDescription>
               Are you sure you want to delete{' '}
               <strong className="text-foreground">{selectedOrganizer?.name}</strong>? This will also
               delete all their events, registrations, and data. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex justify-end gap-2 mt-2">
-            <button
-              className="px-4 py-2 rounded-lg bg-accent hover:bg-accent text-foreground text-[13px] font-medium font-inter transition-colors border border-border/30"
-              onClick={() => setDeleteOpen(false)}
-            >
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteOpen(false)}>
               Cancel
-            </button>
-            <button
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-destructive/15 hover:bg-destructive/35 text-destructive text-[13px] font-medium font-inter transition-colors border border-destructive/30 dark:border-destructive/20 disabled:opacity-50"
-              disabled={deleting}
-              onClick={handleConfirmDelete}
-            >
-              {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
-              <Trash2 className="size-[18px]" />
+            </Button>
+            <Button variant="destructive" disabled={deleting} onClick={handleConfirmDelete}>
+              {deleting && <LoaderCircle aria-hidden="true" className="animate-spin" />}
               Delete organizer
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── Active Organizers Section ─────────────────────── */}
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-2">
-          <Building2 className="size-[20px] text-primary" />
-          <h2 className="font-jakarta font-medium text-[18px] text-foreground">
-            Active organizers
-          </h2>
-          <span className="font-mono text-[13px] tabular-nums text-muted-foreground">
-            {activeOrganizersCount}
-          </span>
-        </div>
+      {loading ? (
+        <LoaderCircle aria-label="Loading organizers" className="mx-auto my-16 size-7 animate-spin text-muted-foreground" />
+      ) : (
+        <>
+          {organizers.length === 0 ? (
+            <EmptyState
+              icon={Building2}
+              title="No organizers yet"
+              action={<Button onClick={() => setCreateOpen(true)}>Create your first organizer</Button>}
+            />
+          ) : (
+            <AdminCard title="Active organizers" titleSuffix={count(activeOrganizersCount)}>
+              <OrganizerTable
+                organizers={organizers}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                onToggleActive={handleToggleActive}
+              />
+            </AdminCard>
+          )}
 
-        {loading ? (
-          <div className="flex items-center justify-center py-12 text-muted-foreground">
-            <Loader2 className="h-7 w-7 animate-spin text-primary" />
-          </div>
-        ) : (
-          <OrganizerTable
-            organizers={organizers}
-            loading={loading}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            onToggleActive={handleToggleActive}
-            onAdd={() => setCreateOpen(true)}
-          />
-        )}
+          <AdminCard title="Pending applications" titleSuffix={count(applicants.length)}>
+            <ApplicantTable
+              applicants={applicants}
+              onApprove={handleApprove}
+              onReject={handleReject}
+              onDelete={handleDeleteApplicant}
+            />
+          </AdminCard>
 
-        {!loading && organizers.length === 0 && (
-          <div className="rounded-xl bg-card border border-border/30 flex flex-col items-center justify-center py-12 gap-3">
-            <Building2 className="size-[40px] text-muted-foreground" />
-            <p className="text-muted-foreground font-inter text-[13px]">No organizers yet</p>
-            <button
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-card hover:bg-accent text-primary text-[13px] font-medium font-inter border border-border/30 transition-colors"
-              onClick={() => setCreateOpen(true)}
-            >
-              <Plus className="size-[18px]" />
-              Create your first organizer
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* ── Pending Applications Section ─────────────────── */}
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-2">
-          <UserPlus className="size-[20px] text-primary" />
-          <h2 className="font-jakarta font-medium text-[18px] text-foreground">
-            Pending applications
-          </h2>
-          <span className="font-mono text-[13px] tabular-nums text-muted-foreground">
-            {applicants.length}
-          </span>
-        </div>
-
-        <ApplicantTable
-          applicants={applicants}
-          loading={loading}
-          onApprove={handleApprove}
-          onReject={handleReject}
-          onDelete={handleDeleteApplicant}
-        />
-      </div>
-
-      {/* ── Rejected Applications Section ────────────────── */}
-      {!loading && rejected.length > 0 && (
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-2">
-            <UserX className="size-[20px] text-destructive" />
-            <h2 className="font-jakarta font-medium text-[18px] text-foreground">
-              Rejected applications
-            </h2>
-            <span className="font-mono text-[13px] tabular-nums text-muted-foreground">
-              {rejected.length}
-            </span>
-          </div>
-
-          <div className="rounded-xl bg-card border border-border/30 overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border/30 text-[11px] font-medium text-muted-foreground">
-                  <th className="py-3 px-4">Organization</th>
-                  <th className="py-3 px-4 hidden md:table-cell">Slug</th>
-                  <th className="py-3 px-4">Email</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 hidden md:table-cell">Rejected</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-accent/30 text-[13px]">
-                {rejected.map((org) => (
-                  <tr key={org.id} className="hover:bg-card/60 transition-colors">
-                    <td className="py-4 px-4 font-medium font-jakarta text-foreground">
-                      {org.name}
-                    </td>
-                    <td className="py-4 px-4 hidden md:table-cell font-mono text-[12px] text-muted-foreground">
-                      @{org.slug}
-                    </td>
-                    <td className="py-4 px-4 text-muted-foreground">
-                      {org.contact_email || '—'}
-                    </td>
-                    <td className="py-4 px-4">
-                      <span className="px-2.5 py-0.5 rounded-full bg-destructive/10 text-destructive text-[11px] font-medium inline-flex items-center gap-1.5 border border-destructive/20">
-                        <span className="w-1.5 h-1.5 rounded-full bg-destructive" />
-                        Rejected
-                      </span>
-                    </td>
-                    <td className="py-4 px-4 hidden md:table-cell font-mono text-[12px] text-muted-foreground">
-                      {org.rejected_at
-                        ? new Date(org.rejected_at).toLocaleDateString('en-MY', {
-                            timeZone: 'Asia/Kuala_Lumpur',
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })
-                        : '—'}
-                    </td>
-                    <td className="py-4 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(org)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-destructive/10 hover:bg-destructive/20 text-destructive text-[12px] font-medium border border-destructive/20 transition-colors"
-                      >
-                        <Trash2 className="size-[14px]" />
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+          {rejected.length > 0 && (
+            <AdminCard title="Rejected applications" titleSuffix={count(rejected.length)}>
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-6">Organization</TableHead>
+                    <TableHead className={WIDE}>Email</TableHead>
+                    <TableHead className={WIDE}>Status</TableHead>
+                    <TableHead className={WIDE}>Rejected</TableHead>
+                    <TableHead className="pr-6 text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rejected.map((org) => (
+                    <TableRow key={org.id}>
+                      <TableCell className="pl-6 whitespace-normal">
+                        <p className="font-medium wrap-anywhere">{org.name}</p>
+                        <p className="text-[13px] wrap-anywhere text-muted-foreground">@{org.slug}</p>
+                        <p className="text-[13px] wrap-anywhere text-muted-foreground @3xl:hidden">
+                          {[org.contact_email, `rejected ${formatDate(org.rejected_at)}`].filter(Boolean).join(' · ')}
+                        </p>
+                      </TableCell>
+                      <TableCell className={`${WIDE} text-muted-foreground`}>{org.contact_email || '—'}</TableCell>
+                      <TableCell className={WIDE}>
+                        <StatusTag status="rejected" />
+                      </TableCell>
+                      <TableCell className={`${WIDE} tabular-nums text-muted-foreground`}>{formatDate(org.rejected_at)}</TableCell>
+                      <TableCell className="pr-1 text-right">
+                        <Button variant="ghost" className="text-destructive" onClick={() => handleDelete(org)}>
+                          Delete
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </AdminCard>
+          )}
+        </>
       )}
     </div>
   )

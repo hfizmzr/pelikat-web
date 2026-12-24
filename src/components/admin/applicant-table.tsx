@@ -5,16 +5,19 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { CircleCheck, Inbox, Trash2, UserSearch, X } from "lucide-react"
-import { getInitials, INITIALS_COLORS, ITEMS_PER_PAGE, TableSortHeader, TablePagination } from './table-shared'
+import { Trash2 } from "lucide-react"
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { WIDE } from './admin-card'
+import { Initials, ITEMS_PER_PAGE, TableSortHeader, TablePagination } from './table-shared'
 import type { Organizer } from './types'
 
 interface ApplicantTableProps {
   applicants: Organizer[]
-  loading: boolean
   onApprove: (applicant: Organizer) => void
   onReject: (applicant: Organizer) => void
   onDelete: (applicant: Organizer) => void
@@ -23,12 +26,8 @@ interface ApplicantTableProps {
 type SortKey = 'name' | 'contact_email' | 'created_at'
 type SortDirection = 'asc' | 'desc'
 
-// ─── Obsidian Velocity applicant color palette ───────────────────────────────
-const APPLICANT_COLORS = INITIALS_COLORS
-
 export function ApplicantTable({
   applicants,
-  loading,
   onApprove,
   onReject,
   onDelete,
@@ -95,166 +94,108 @@ export function ApplicantTable({
     }
   }
 
-  if (loading) {
-    return (
-      <div className="rounded-xl bg-card border border-border/30 p-8 text-center text-muted-foreground font-inter text-[13px]">
-        <UserSearch className="text-primary size-[32px] block mb-2" />
-        Loading applicants...
-      </div>
-    )
-  }
+  const sorted = (key: SortKey) => (sortKey === key ? sortDirection : undefined)
+  const applied = (applicant: Organizer) =>
+    new Date(applicant.created_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })
 
   return (
-    <div className="flex flex-col gap-4 font-inter">
-      {/* ── Reject Dialog ─────────────────────────────────────────────── */}
+    <>
       <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
-        <DialogContent className="bg-card border border-border/40 text-foreground rounded-xl">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-jakarta text-[18px] text-foreground flex items-center gap-2">
-              <X className="size-[20px] text-destructive" />
-              Reject application
-            </DialogTitle>
-            <DialogDescription className="text-muted-foreground font-inter text-[13px]">
+            <DialogTitle>Reject application</DialogTitle>
+            <DialogDescription>
               Are you sure you want to reject{' '}
               <strong className="text-foreground">{selectedApplicant?.name}</strong>? This will mark
               the application as rejected but keep the record in the database.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex justify-end gap-2 mt-2">
-            <button
-              className="px-4 py-2 rounded-lg bg-accent hover:bg-accent text-foreground text-[13px] font-medium font-inter transition-colors border border-border/30"
-              onClick={() => setRejectDialogOpen(false)}
-            >
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectDialogOpen(false)}>
               Cancel
-            </button>
-            <button
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-destructive/15 hover:bg-destructive/35 text-destructive text-[13px] font-medium font-inter transition-colors border border-destructive/30 dark:border-destructive/20"
-              onClick={confirmReject}
-            >
-              <X className="size-[18px]" />
+            </Button>
+            <Button variant="destructive" onClick={confirmReject}>
               Reject
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── Delete Dialog ─────────────────────────────────────────────── */}
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent className="bg-card border border-border/40 text-foreground rounded-xl">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-jakarta text-[18px] text-foreground flex items-center gap-2">
-              <Trash2 className="size-[20px] text-destructive" />
-              Delete application
-            </DialogTitle>
-            <DialogDescription className="text-muted-foreground font-inter text-[13px]">
+            <DialogTitle>Delete application</DialogTitle>
+            <DialogDescription>
               Are you sure you want to permanently delete{' '}
               <strong className="text-foreground">{selectedApplicant?.name}</strong>? This action
               cannot be undone.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex justify-end gap-2 mt-2">
-            <button
-              className="px-4 py-2 rounded-lg bg-accent hover:bg-accent text-foreground text-[13px] font-medium font-inter transition-colors border border-border/30"
-              onClick={() => setDeleteDialogOpen(false)}
-            >
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
               Cancel
-            </button>
-            <button
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-destructive/15 hover:bg-destructive/35 text-destructive text-[13px] font-medium font-inter transition-colors border border-destructive/30 dark:border-destructive/20"
-              onClick={confirmDelete}
-            >
-              <Trash2 className="size-[18px]" />
+            </Button>
+            <Button variant="destructive" onClick={confirmDelete}>
               Delete
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── Table ─────────────────────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border/30 overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-border/30">
-              <TableSortHeader label="Applicant" onSort={() => handleSort("name")} />
-              <TableSortHeader label="Email" onSort={() => handleSort("contact_email")} />
-              <TableSortHeader label="Applied" onSort={() => handleSort("created_at")} />
-              <th className="py-3 px-4 text-right">
-                <span className="text-[11px] font-medium text-muted-foreground">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-accent/30 text-[13px]">
-            {paginatedApplicants.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="py-12 text-center text-muted-foreground">
-                  <Inbox className="size-[32px] block mb-2 text-muted-foreground" />
-                  No pending applications.
-                </td>
-              </tr>
-            ) : (
-              paginatedApplicants.map((applicant, i) => {
-                const color = APPLICANT_COLORS[i % APPLICANT_COLORS.length]
-                const initials = getInitials(applicant.name)
-                return (
-                  <tr key={applicant.id} className="hover:bg-card/60 transition-colors">
-                    <td className="py-4 px-4">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-9 h-9 rounded-lg ${color.bg} flex items-center justify-center ${color.text} font-medium text-[12px] shrink-0 font-jakarta`}
-                        >
-                          {initials}
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="text-foreground font-medium font-jakarta">{applicant.name}</span>
-                          <span className="text-[11px] text-muted-foreground font-mono">@{applicant.slug}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <span className="text-muted-foreground">{applicant.contact_email || '—'}</span>
-                    </td>
-                    <td className="py-4 px-4">
-                      <span className="text-muted-foreground font-mono text-[12px]">
-                        {new Date(applicant.created_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </span>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="flex items-center justify-end gap-2">
-                        {/* Approve */}
-                        <button
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-success/10 hover:bg-success/20 text-success text-[12px] font-medium transition-colors border border-success/20 font-inter"
-                          onClick={() => onApprove(applicant)}
-                        >
-                          <CircleCheck className="size-[16px]" />
-                          Approve
-                        </button>
-                        {/* Reject */}
-                        <button
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-destructive/10 hover:bg-destructive/10 dark:bg-destructive/20 text-destructive text-[12px] font-medium transition-colors border border-destructive/30 dark:border-destructive/20 font-inter"
-                          onClick={() => handleRejectClick(applicant)}
-                        >
-                          <X className="size-[16px]" />
-                          Reject
-                        </button>
-                        {/* Delete */}
-                        <button
-                          className="p-1.5 rounded-lg bg-card hover:bg-destructive/15 text-muted-foreground hover:text-destructive dark:text-destructive transition-colors border border-border/30"
-                          onClick={() => handleDeleteClick(applicant)}
-                          title="Delete application"
-                        >
-                          <Trash2 className="size-[18px]" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+      {paginatedApplicants.length === 0 ? (
+        <p className="px-6 pt-4 pb-8 text-center text-muted-foreground">No pending applications.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableSortHeader label="Applicant" direction={sorted('name')} onSort={() => handleSort('name')} className="pl-6" />
+              <TableSortHeader label="Email" direction={sorted('contact_email')} onSort={() => handleSort('contact_email')} className={WIDE} />
+              <TableSortHeader label="Applied" direction={sorted('created_at')} onSort={() => handleSort('created_at')} className={WIDE} />
+              <TableHead className={`${WIDE} pr-6 text-right`}>Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {paginatedApplicants.map((applicant) => (
+              // On narrow cards the buttons wrap under the applicant.
+              <TableRow key={applicant.id} className="@max-3xl:flex @max-3xl:flex-col">
+                <TableCell className="pl-6 whitespace-normal">
+                  <div className="flex items-center gap-3">
+                    <Initials name={applicant.name} />
+                    <div className="min-w-0">
+                      <p className="font-medium wrap-anywhere">{applicant.name}</p>
+                      <p className="text-[13px] wrap-anywhere text-muted-foreground">@{applicant.slug}</p>
+                      <p className="text-[13px] wrap-anywhere text-muted-foreground @3xl:hidden">
+                        {[applicant.contact_email, applied(applicant)].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell className={`${WIDE} text-muted-foreground`}>{applicant.contact_email || '—'}</TableCell>
+                <TableCell className={`${WIDE} tabular-nums text-muted-foreground`}>{applied(applicant)}</TableCell>
+                <TableCell className="pr-6 @max-3xl:pl-6">
+                  <div className="flex items-center gap-2 @3xl:justify-end">
+                    <Button onClick={() => onApprove(applicant)}>Approve</Button>
+                    <Button variant="outline" onClick={() => handleRejectClick(applicant)}>
+                      Reject
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-destructive"
+                      onClick={() => handleDeleteClick(applicant)}
+                      title="Delete application"
+                      aria-label="Delete application"
+                    >
+                      <Trash2 aria-hidden="true" className="size-5" />
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
 
-      {/* ── Pagination ────────────────────────────────────────────────── */}
       <TablePagination
         rankedTotal={sortedApplicants.length}
         total={sortedApplicants.length}
@@ -264,11 +205,11 @@ export function ApplicantTable({
         onPrev={() => setCurrentPage(currentPage - 1)}
         onNext={() => setCurrentPage(currentPage + 1)}
         middle={
-          <span className="px-3 text-[12px] text-muted-foreground font-inter">
+          <span className="px-3 text-sm text-muted-foreground">
             Page {currentPage} of {totalPages}
           </span>
         }
       />
-    </div>
+    </>
   )
 }

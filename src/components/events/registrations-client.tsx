@@ -166,7 +166,7 @@ export function RegistrationsClient({
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="hidden pl-6 @2xl:table-cell">BIB</TableHead>
-                <TableHead className="max-@2xl:pl-6">Name</TableHead>
+                <TableHead className="@max-2xl:pl-6">Name</TableHead>
                 <TableHead className="hidden @2xl:table-cell">Category</TableHead>
                 <TableHead className="hidden @4xl:table-cell">Phone</TableHead>
                 <TableHead className="hidden @xl:table-cell">Status</TableHead>
@@ -182,7 +182,7 @@ export function RegistrationsClient({
                 return (
                   <TableRow key={reg.id}>
                     <TableCell className="hidden pl-6 tabular-nums @2xl:table-cell">{reg.bib_number || 'TBA'}</TableCell>
-                    <TableCell className="whitespace-normal max-@2xl:pl-6">
+                    <TableCell className="whitespace-normal @max-2xl:pl-6">
                       <p className="font-medium wrap-break-word">
                         {reg.guest_name || reg.runner_profiles?.full_name || 'Unknown'}
                         {reg.registration_role !== 'runner' && (

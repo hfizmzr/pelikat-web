@@ -1,58 +1,58 @@
-'use client'
-import { Smartphone } from "lucide-react"
+import { Smartphone } from 'lucide-react'
+import { SectionCard } from '@/components/app/section-card'
+
+const GUIDES = [
+  {
+    system: 'iOS (Safari)',
+    steps: [
+      <>Tap the <strong className="text-foreground">Share</strong> button at the bottom of the screen.</>,
+      <>Scroll down and tap <strong className="text-foreground">Add to home screen</strong>.</>,
+    ],
+  },
+  {
+    system: 'Android (Chrome)',
+    steps: [
+      <>Tap the <strong className="text-foreground">Menu</strong> icon (three dots) in the top right.</>,
+      <>
+        Tap <strong className="text-foreground">Install app</strong> or{' '}
+        <strong className="text-foreground">Add to home screen</strong>.
+      </>,
+    ],
+  },
+]
 
 export function PWAInstallPrompt() {
   return (
-    <div className="min-h-dvh bg-background flex items-center justify-center p-6 font-sans">
-      <div className="w-full max-w-md bg-background rounded-3xl border border-border p-8 shadow-lg flex flex-col items-center text-center">
-        <div className="w-20 h-20 bg-primary/10 rounded-2xl flex items-center justify-center mb-6">
-          <Smartphone className="size-[40px] text-primary" />
-        </div>
-        
-        <h1 className="text-[24px] font-medium text-foreground mb-3">
-          Install Pelikat runner
-        </h1>
-        
-        <p className="text-[14px] text-muted-foreground mb-8 leading-relaxed">
-          The runner experience is designed exclusively as a mobile app. 
-          Please install this app on your device to access your digital bibs, 
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 bg-background px-5 py-10">
+      <div className="mb-2 flex flex-col items-center text-center">
+        <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
+          <Smartphone aria-hidden="true" className="size-6" />
+        </span>
+        <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Install Pelikat runner</h1>
+        <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+          The runner experience is designed exclusively as a mobile app.
+          Please install this app on your device to access your digital bibs,
           event discovery, and ticket wallet.
         </p>
-
-        <div className="w-full bg-card rounded-2xl border border-border p-5 mb-8 text-left">
-          <h3 className="text-[12px] font-medium text-muted-foreground mb-4 flex items-center gap-2">
-            <Smartphone className="size-[16px] text-primary" />
-            iOS (Safari)
-          </h3>
-          <ol className="text-[13px] text-muted-foreground space-y-3">
-            <li className="flex items-start gap-2">
-              <span className="w-5 h-5 rounded-full bg-accent text-foreground flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5">1</span>
-              <span>Tap the <strong className="text-foreground">Share</strong> button at the bottom of the screen.</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="w-5 h-5 rounded-full bg-accent text-foreground flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5">2</span>
-              <span>Scroll down and tap <strong className="text-foreground">Add to home screen</strong>.</span>
-            </li>
-          </ol>
-        </div>
-
-        <div className="w-full bg-card rounded-2xl border border-border p-5 text-left">
-          <h3 className="text-[12px] font-medium text-muted-foreground mb-4 flex items-center gap-2">
-            <Smartphone className="size-[16px] text-success" />
-            Android (Chrome)
-          </h3>
-          <ol className="text-[13px] text-muted-foreground space-y-3">
-            <li className="flex items-start gap-2">
-              <span className="w-5 h-5 rounded-full bg-accent text-foreground flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5">1</span>
-              <span>Tap the <strong className="text-foreground">Menu</strong> icon (three dots) in the top right.</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="w-5 h-5 rounded-full bg-accent text-foreground flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5">2</span>
-              <span>Tap <strong className="text-foreground">Install app</strong> or <strong className="text-foreground">Add to home screen</strong>.</span>
-            </li>
-          </ol>
-        </div>
       </div>
-    </div>
+
+      {GUIDES.map(({ system, steps }) => (
+        <SectionCard key={system} title={system}>
+          <ol className="flex flex-col gap-3 text-[15px] text-muted-foreground">
+            {steps.map((step, i) => (
+              <li key={i} className="flex items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[13px] font-semibold text-secondary-foreground"
+                >
+                  {i + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        </SectionCard>
+      ))}
+    </main>
   )
 }

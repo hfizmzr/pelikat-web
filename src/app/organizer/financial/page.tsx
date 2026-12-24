@@ -362,7 +362,7 @@ export default async function OrganizerFinancialPage() {
                 <TableHead className="pl-6">Scope</TableHead>
                 <TableHead className={cn(WIDE, 'text-right')}>Gross</TableHead>
                 <TableHead className={cn(WIDE, 'text-right')}>Commission</TableHead>
-                <TableHead className="text-right max-@3xl:pr-6">Net Payout</TableHead>
+                <TableHead className="text-right @max-3xl:pr-6">Net Payout</TableHead>
                 <TableHead className={WIDE}>Status</TableHead>
                 <TableHead className={WIDE}>Transfer Reference</TableHead>
                 <TableHead className={cn(WIDE, 'pr-6')}>Date</TableHead>
@@ -388,7 +388,7 @@ export default async function OrganizerFinancialPage() {
                     <TableCell className={cn(WIDE, 'text-right align-top tabular-nums text-muted-foreground')}>
                       {rm(Number(b.fee_total ?? 0))}
                     </TableCell>
-                    <TableCell className="text-right align-top tabular-nums max-@3xl:pr-6">
+                    <TableCell className="text-right align-top tabular-nums @max-3xl:pr-6">
                       <p className="font-semibold">{rm(Number(b.net_payout ?? 0))}</p>
                       <p className="text-[13px] text-muted-foreground @3xl:hidden">of {rm(Number(b.gross_total ?? 0))}</p>
                     </TableCell>
@@ -441,7 +441,7 @@ export default async function OrganizerFinancialPage() {
                 <TableHead className="pl-6">Stream</TableHead>
                 <TableHead className={cn(WIDE, 'text-right')}>Gross</TableHead>
                 <TableHead className={cn(WIDE, 'text-right')}>Pelikat Commission (%)</TableHead>
-                <TableHead className="text-right max-@3xl:pr-6">Net Payout</TableHead>
+                <TableHead className="text-right @max-3xl:pr-6">Net Payout</TableHead>
                 <TableHead className={WIDE}>Settlement</TableHead>
                 <TableHead className={cn(WIDE, 'pr-6')}>Date</TableHead>
               </TableRow>
@@ -466,7 +466,7 @@ export default async function OrganizerFinancialPage() {
                     </TableCell>
                     <TableCell className={cn(WIDE, 'text-right tabular-nums')}>{rm(p.gross)}</TableCell>
                     <TableCell className={cn(WIDE, 'text-right tabular-nums text-muted-foreground')}>{p.feePct.toFixed(2)}%</TableCell>
-                    <TableCell className="text-right align-top tabular-nums max-@3xl:pr-6">
+                    <TableCell className="text-right align-top tabular-nums @max-3xl:pr-6">
                       <p className="font-semibold">{rm(p.net)}</p>
                       <p className="text-[13px] text-muted-foreground @3xl:hidden">of {rm(p.gross)}</p>
                     </TableCell>

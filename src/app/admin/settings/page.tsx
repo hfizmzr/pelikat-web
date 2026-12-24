@@ -5,7 +5,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { CommissionOverridesCard } from '@/components/admin/commission-overrides-card'
-import { Camera, Construction, Footprints, Loader2, Percent, Save, Settings, Shield, ToggleRight, TriangleAlert } from "lucide-react"
+import { LoaderCircle } from "lucide-react"
+import { AdminCard } from '@/components/admin/admin-card'
+import { PageHeader } from '@/components/app/page-header'
+import { Label } from '@/components/ui/label'
+import { StatusTag } from '@/components/ui/status-tag'
 import { toast } from 'sonner'
 
 interface PlatformSettings {
@@ -143,89 +147,77 @@ export default function AdminSettingsPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-7 w-7 animate-spin text-primary" />
-      </div>
+      <LoaderCircle aria-label="Loading settings" className="mx-auto my-20 size-7 animate-spin text-muted-foreground" />
     )
   }
 
-  return (
-    <div className="flex flex-col gap-8 font-inter text-foreground">
-      {/* ── Page Header ─────────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">Settings</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">Commission rates, feature flags and maintenance mode</p>
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-1.5 px-5 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-[13px] font-medium transition-[color,background-color,border-color,opacity] font-inter disabled:opacity-60 disabled:cursor-not-allowed"
-        >
-          {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-          <Save className="size-[18px]" />
-          Save changes
-        </button>
-      </div>
+  const flags = [
+    {
+      key: 'feature_virtual_run' as const,
+      label: 'Virtual run tracking',
+      desc: 'Enable GPS-based virtual run tracking and verification',
+    },
+    {
+      key: 'feature_photo_ai' as const,
+      label: 'AI BIB photo vision',
+      desc: 'Enable AI-powered race photo bib number recognition (OCR)',
+    },
+    {
+      key: 'feature_repc_collection' as const,
+      label: 'REPC consent collection',
+      desc: 'Enable participant consent data collection at check-in',
+    },
+  ]
 
-      {/* ── General Settings ─────────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
-        <div className="p-5 border-b border-border/30 flex items-center gap-2">
-          <Settings className="text-primary size-[20px]" />
-          <div>
-            <h2 className="font-jakarta font-medium text-[16px] text-foreground">General settings</h2>
-            <p className="text-[11px] text-muted-foreground font-inter">Basic platform identity and contact configuration</p>
-          </div>
-        </div>
-        <div className="p-5 flex flex-col gap-5">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor="platform-name">
-              Platform name
-            </label>
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Settings"
+        description="Commission rates, feature flags and maintenance mode"
+        actions={
+          <Button onClick={handleSave} disabled={saving}>
+            {saving && <LoaderCircle aria-hidden="true" className="animate-spin" />}
+            Save changes
+          </Button>
+        }
+      />
+
+      <AdminCard title="General settings" note="Basic platform identity and contact configuration" className="pb-6">
+        <div className="grid gap-5 px-6 pt-2 md:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="platform-name">Platform name</Label>
             <Input
               id="platform-name"
               value={settings.platform_name}
               onChange={(e) => updateSetting('platform_name', e.target.value)}
-              className="bg-card border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor="support-email">
-              Support email
-            </label>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="support-email">Support email</Label>
             <Input
               id="support-email"
               type="email"
               value={settings.support_email}
               onChange={(e) => updateSetting('support_email', e.target.value)}
-              className="bg-card border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
             />
           </div>
         </div>
-      </div>
+      </AdminCard>
 
-      {/* ── Platform Commission Defaults ────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
-        <div className="p-5 border-b border-border/30 flex items-center gap-2">
-          <Percent className="text-primary size-[20px]" />
-          <div>
-            <h2 className="font-jakarta font-medium text-[16px] text-foreground">Platform commission defaults</h2>
-            <p className="text-[11px] text-muted-foreground font-inter">
-              Deducted from organizer listed price (percentage only, no tax) when no item override is set
-            </p>
-          </div>
-        </div>
-        <div className="p-5 flex flex-col gap-5">
+      <AdminCard
+        title="Platform commission defaults"
+        note="Deducted from organizer listed price (percentage only, no tax) when no item override is set"
+        className="pb-6"
+      >
+        <div className="flex flex-col gap-5 px-6 pt-2">
           <div className="grid gap-4 sm:grid-cols-3">
             {[
               { id: 'default-reg-fee', key: 'registration' as const, label: 'Registration default (%)' },
               { id: 'default-merch-fee', key: 'merch' as const, label: 'Merch default (%)' },
               { id: 'default-photo-fee', key: 'photo' as const, label: 'Org-owned photo default (%)' },
             ].map((field) => (
-              <div key={field.key} className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor={field.id}>
-                  {field.label}
-                </label>
+              <div key={field.key} className="flex flex-col justify-end gap-2">
+                <Label htmlFor={field.id}>{field.label}</Label>
                 <Input
                   id={field.id}
                   type="number"
@@ -237,105 +229,53 @@ export default function AdminSettingsPage() {
                     setCommissions((prev) => ({ ...prev, [field.key]: e.target.value }))
                     setCommissionsDirty(true)
                   }}
-                  className="bg-card border-border/40 text-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
                 />
               </div>
             ))}
           </div>
-          <div className="flex items-center gap-3">
-            <Button
-              size="sm"
-              onClick={handleSaveCommissions}
-              disabled={savingCommissions}
-            >
-              {savingCommissions && <Loader2 className="h-4 w-4 animate-spin" />}
-              <Save className="size-4" />
-              <span>Save commission defaults</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={handleSaveCommissions} disabled={savingCommissions}>
+              {savingCommissions && <LoaderCircle aria-hidden="true" className="animate-spin" />}
+              Save commission defaults
             </Button>
-            {commissionsDirty && (
-              <span className="text-[11px] text-warning font-inter">Unsaved changes</span>
-            )}
+            {commissionsDirty && <StatusTag tone="warning">Unsaved changes</StatusTag>}
           </div>
         </div>
-      </div>
+      </AdminCard>
 
-      {/* ── Per-Event / Category / Merch Overrides ──────────────────── */}
       <CommissionOverridesCard refreshKey={commissionRefreshKey} />
 
-      {/* ── Feature Flags ─────────────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
-        <div className="p-5 border-b border-border/30 flex items-center gap-2">
-          <ToggleRight className="text-primary size-[20px]" />
-          <div>
-            <h2 className="font-jakarta font-medium text-[16px] text-foreground">Feature flags</h2>
-            <p className="text-[11px] text-muted-foreground font-inter">Enable or disable platform features globally</p>
-          </div>
-        </div>
-        <div className="divide-y divide-accent/30">
-          {[
-            {
-              key: 'feature_virtual_run' as const,
-              label: 'Virtual run tracking',
-              desc: 'Enable GPS-based virtual run tracking and verification',
-              icon: Footprints,
-            },
-            {
-              key: 'feature_photo_ai' as const,
-              label: 'AI BIB photo vision',
-              desc: 'Enable AI-powered race photo bib number recognition (OCR)',
-              icon: Camera,
-            },
-            {
-              key: 'feature_repc_collection' as const,
-              label: 'REPC consent collection',
-              desc: 'Enable participant consent data collection at check-in',
-              icon: Shield,
-            },
-          ].map((flag) => (
-            <div key={flag.key} className="flex items-center justify-between px-5 py-4 hover:bg-card/50 transition-colors">
-              <div className="flex items-center gap-3">
-                <flag.icon className="size-[20px] text-primary" />
-                <div>
-                  <p className="text-[13px] font-medium text-foreground font-inter">{flag.label}</p>
-                  <p className="text-[11px] text-muted-foreground font-inter">{flag.desc}</p>
-                </div>
-              </div>
-              <Switch
-                checked={settings[flag.key]}
-                onCheckedChange={(checked) => updateSetting(flag.key, checked)}
-                className="data-[state=checked]:bg-primary"
-              />
-            </div>
+      <AdminCard title="Feature flags" note="Enable or disable platform features globally">
+        <ul className="divide-y px-6">
+          {flags.map((flag) => (
+            <li key={flag.key}>
+              <label className="flex cursor-pointer items-center justify-between gap-4 py-4">
+                <span className="min-w-0">
+                  <span className="block font-medium">{flag.label}</span>
+                  <span className="block text-sm text-muted-foreground">{flag.desc}</span>
+                </span>
+                <Switch checked={settings[flag.key]} onCheckedChange={(checked) => updateSetting(flag.key, checked)} />
+              </label>
+            </li>
           ))}
-        </div>
-      </div>
+        </ul>
+      </AdminCard>
 
-      {/* ── Danger Zone ─────────────────────────────────────────────── */}
-      <div className="rounded-xl bg-destructive/10 border border-destructive/30 dark:border-destructive/20 overflow-hidden">
-        <div className="p-5 border-b border-destructive dark:border-destructive/10 flex items-center gap-2">
-          <TriangleAlert className="text-destructive size-[20px]" />
-          <div>
-            <h2 className="font-jakarta font-medium text-[16px] text-destructive">Danger zone</h2>
-            <p className="text-[11px] text-muted-foreground font-inter">Irreversible platform-level actions</p>
-          </div>
-        </div>
-        <div className="flex items-center justify-between px-5 py-4">
-          <div className="flex items-center gap-3">
-            <Construction className="size-[20px] text-destructive" />
-            <div>
-              <p className="text-[13px] font-medium text-foreground font-inter">Maintenance mode</p>
-              <p className="text-[11px] text-muted-foreground font-inter">
-                Blocks all non-admin access to the platform. Use during deployments.
-              </p>
-            </div>
-          </div>
+      <AdminCard title="Danger zone" note="Affects everyone who uses the platform">
+        <label className="flex cursor-pointer items-center justify-between gap-4 px-6 py-4">
+          <span className="min-w-0">
+            <span className="block font-medium text-destructive">Maintenance mode</span>
+            <span className="block text-sm text-muted-foreground">
+              Blocks all non-admin access to the platform. Use during deployments.
+            </span>
+          </span>
           <Switch
             checked={settings.maintenance_mode}
             onCheckedChange={(checked) => updateSetting('maintenance_mode', checked)}
             className="data-[state=checked]:bg-destructive"
           />
-        </div>
-      </div>
+        </label>
+      </AdminCard>
     </div>
   )
 }

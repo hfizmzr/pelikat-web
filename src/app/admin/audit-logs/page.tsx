@@ -2,7 +2,11 @@
 
 import { useState, useEffect, useCallback, Fragment } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { ChevronDown, Download, Loader2, ReceiptText, SearchX } from "lucide-react"
+import { ChevronDown, Download, LoaderCircle } from "lucide-react"
+import { AdminCard, WIDE } from '@/components/admin/admin-card'
+import { PageHeader } from '@/components/app/page-header'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AuditLogFilters, type AuditLogFilters as Filters } from '@/components/admin/audit-log-filters'
 
 const ITEMS_PER_PAGE = 20
@@ -139,194 +143,159 @@ export default function AdminAuditLogsPage() {
 
   const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE)
 
+  const toggle = (id: string) =>
+    setExpandedRows((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
   return (
-    <div className="flex flex-col gap-8 font-inter text-foreground">
-      {/* ── Header ──────────────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">Audit log</h1>
-          <p className="text-[13px] text-muted-foreground">
-            Immutable activity ledger — {totalCount.toLocaleString()} records
-          </p>
-        </div>
-        <button
-          onClick={handleExport}
-          disabled={exporting}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent hover:bg-accent text-foreground text-[13px] font-medium font-inter border border-border/30 transition-colors disabled:opacity-50"
-        >
-          {exporting
-            ? <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            : <Download className="size-[18px] text-primary" />
-          }
-          Export CSV
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Audit log"
+        description={`Every recorded action. Entries cannot be changed. ${totalCount.toLocaleString()} records`}
+        actions={
+          <Button variant="outline" onClick={handleExport} disabled={exporting}>
+            {exporting ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
+            ) : (
+              <Download aria-hidden="true" />
+            )}
+            Export CSV
+          </Button>
+        }
+      />
 
-      {/* ── Filters ─────────────────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border/30 p-4">
-        <AuditLogFilters onFilterChange={handleFilterChange} />
-      </div>
-
-      {/* ── Log Table ───────────────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
-        <div className="p-5 border-b border-border/30 flex items-center gap-2">
-          <ReceiptText className="text-success size-[20px]" />
-          <h2 className="font-jakarta font-medium text-[18px] text-foreground">Activity ledger</h2>
-          <span className="ml-auto text-[11px] text-muted-foreground font-mono">
+      <AdminCard
+        title="Activity ledger"
+        action={
+          <span className="text-sm tabular-nums text-muted-foreground">
             Page {currentPage} of {totalPages || 1}
           </span>
+        }
+      >
+        <div className="px-6 pb-2">
+          <AuditLogFilters onFilterChange={handleFilterChange} />
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="h-7 w-7 animate-spin text-primary" />
-          </div>
+          <LoaderCircle aria-label="Loading audit logs" className="mx-auto my-16 size-7 animate-spin text-muted-foreground" />
+        ) : auditLogs.length === 0 ? (
+          <p className="px-6 pt-6 pb-10 text-center text-muted-foreground">No audit logs found.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border/30">
-                  {['Timestamp', 'Actor', 'Action', 'Target', 'Details', ''].map((h, i) => (
-                    <th key={i} className="py-3 px-4 text-[11px] font-medium text-muted-foreground">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-accent/30 text-[13px]">
-                {auditLogs.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-muted-foreground">
-                      <SearchX className="size-[32px] block mb-2 text-muted-foreground" />
-                      No audit logs found.
-                    </td>
-                  </tr>
-                ) : (
-                  auditLogs.map((log) => {
-                    const isExpanded = expandedRows.has(log.id)
-                    const actorLabel = log.actor_email
-                      ? (log.actor_name || log.actor_email)
-                      : (log.metadata && (log.metadata as Record<string, unknown>).table
-                        ? 'System (DB trigger)'
-                        : 'System')
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={`${WIDE} pl-6`}>Timestamp</TableHead>
+                <TableHead className="@max-3xl:pl-6">Action</TableHead>
+                <TableHead className={WIDE}>Actor</TableHead>
+                <TableHead className={WIDE}>Target</TableHead>
+                <TableHead className={WIDE}>Details</TableHead>
+                <TableHead className="pr-6">
+                  <span className="sr-only">Show data</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {auditLogs.map((log) => {
+                const isExpanded = expandedRows.has(log.id)
+                const actorLabel = log.actor_email
+                  ? (log.actor_name || log.actor_email)
+                  : (log.metadata?.table ? 'System (DB trigger)' : 'System')
+                const time = new Date(log.created_at).toLocaleString()
 
-                    return (
-                      <Fragment key={log.id}>
-                        <tr
-                          className="hover:bg-card/60 cursor-pointer transition-colors"
-                          onClick={() => {
-                            setExpandedRows((prev) => {
-                              const next = new Set(prev)
-                              if (next.has(log.id)) next.delete(log.id)
-                              else next.add(log.id)
-                              return next
-                            })
-                          }}
-                        >
-                          <td className="py-3.5 px-4">
-                            <span className="text-[11px] font-mono text-muted-foreground">
-                              {new Date(log.created_at).toLocaleString()}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span className="px-2 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium border border-primary/20 font-inter truncate max-w-[140px] inline-block">
-                              {actorLabel}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span className="font-medium text-foreground capitalize">
-                              {log.action?.replace(/_/g, ' ')}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span className="px-2 py-0.5 rounded bg-card text-muted-foreground font-mono text-[11px] border border-border/20">
-                              {log.target_id?.slice(0, 8) || '—'}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 max-w-[200px]">
-                            <span className="text-muted-foreground text-[12px] truncate block">
-                              {log.metadata && (log.metadata as Record<string, unknown>).operation
-                                ? `${(log.metadata as Record<string, unknown>).operation as string} on ${(log.metadata as Record<string, unknown>).table as string}`
-                                : log.metadata
-                                  ? JSON.stringify(log.metadata).slice(0, 50)
-                                  : '—'}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <ChevronDown className={`size-[18px] text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                          </td>
-                        </tr>
-                        {isExpanded && (
-                          <tr className="border-b border-border/20">
-                            <td colSpan={6} className="px-4 py-4 bg-background/60">
-                              <div className="flex flex-col gap-3">
-                                {log.old_data && (
-                                  <div>
-                                    <p className="text-[11px] font-medium text-destructive mb-1.5 font-inter">Previous data</p>
-                                    <pre className="text-[11px] text-muted-foreground bg-destructive/10 border border-destructive dark:border-destructive/10 p-3 rounded-lg overflow-auto max-h-40 font-mono">
-                                      {JSON.stringify(log.old_data, null, 2)}
+                return (
+                  <Fragment key={log.id}>
+                    <TableRow className="cursor-pointer" onClick={() => toggle(log.id)}>
+                      <TableCell className={`${WIDE} pl-6 tabular-nums text-muted-foreground`}>{time}</TableCell>
+                      <TableCell className="whitespace-normal @max-3xl:pl-6">
+                        <p className="font-medium wrap-anywhere first-letter:uppercase">{log.action?.replace(/_/g, ' ')}</p>
+                        <p className="text-[13px] wrap-anywhere text-muted-foreground @3xl:hidden">{actorLabel}</p>
+                        <p className="text-[13px] tabular-nums text-muted-foreground @3xl:hidden">{time}</p>
+                      </TableCell>
+                      <TableCell className={`${WIDE} max-w-52 truncate`} title={actorLabel}>{actorLabel}</TableCell>
+                      <TableCell className={`${WIDE} font-mono text-[13px] text-muted-foreground`}>
+                        {log.target_id?.slice(0, 8) || '—'}
+                      </TableCell>
+                      <TableCell className={`${WIDE} max-w-44 truncate text-muted-foreground`}>
+                        {log.metadata?.operation
+                          ? `${log.metadata.operation as string} on ${log.metadata.table as string}`
+                          : log.metadata
+                            ? JSON.stringify(log.metadata).slice(0, 50)
+                            : '—'}
+                      </TableCell>
+                      <TableCell className="pr-4 text-right">
+                        {/* The click reaches the row, which opens and closes it. */}
+                        <Button variant="ghost" size="icon" aria-expanded={isExpanded} aria-label="Show data">
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={`size-5 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                          />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                    {isExpanded && (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={6} className="px-6 py-4 whitespace-normal">
+                          {/* w-0 min-w-full: long JSON scrolls in its box and never widens the table. */}
+                          <div className="flex w-0 min-w-full flex-col gap-4">
+                            {(
+                              [
+                                ['Previous data', log.old_data],
+                                ['New data', log.new_data],
+                                ['Context', log.metadata],
+                              ] as const
+                            ).map(
+                              ([label, data]) =>
+                                data && (
+                                  <div key={label}>
+                                    <p className="mb-1.5 text-[13px] font-medium">{label}</p>
+                                    <pre
+                                      tabIndex={0}
+                                      className="max-h-60 overflow-auto rounded-xl bg-muted p-3 font-mono text-[12px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                    >
+                                      {JSON.stringify(data, null, 2)}
                                     </pre>
                                   </div>
-                                )}
-                                {log.new_data && (
-                                  <div>
-                                    <p className="text-[11px] font-medium text-success mb-1.5 font-inter">New data</p>
-                                    <pre className="text-[11px] text-muted-foreground bg-success/5 border border-success/10 p-3 rounded-lg overflow-auto max-h-40 font-mono">
-                                      {JSON.stringify(log.new_data, null, 2)}
-                                    </pre>
-                                  </div>
-                                )}
-                                {log.metadata && (
-                                  <div>
-                                    <p className="text-[11px] font-medium text-muted-foreground mb-1.5 font-inter">Context</p>
-                                    <pre className="text-[11px] text-muted-foreground bg-card border border-border/20 p-3 rounded-lg overflow-auto max-h-40 font-mono">
-                                      {JSON.stringify(log.metadata, null, 2)}
-                                    </pre>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
+                                ),
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+
+        {totalPages > 1 && (
+          <div className="flex flex-col items-center justify-between gap-3 px-6 pb-3 sm:flex-row">
+            <p className="text-sm text-muted-foreground">
+              Showing{' '}
+              <span className="font-medium text-foreground">
+                {(currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, totalCount)}
+              </span>{' '}
+              of <span className="font-medium text-foreground">{totalCount.toLocaleString()}</span> logs
+            </p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" disabled={currentPage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </Button>
+            </div>
           </div>
         )}
-      </div>
-
-      {/* ── Pagination ───────────────────────────────────────────────── */}
-      {totalPages > 1 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-[12px] text-muted-foreground font-inter">
-            Showing{' '}
-            <span className="text-foreground font-medium">
-              {(currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, totalCount)}
-            </span>{' '}
-            of <span className="text-foreground font-medium">{totalCount.toLocaleString()}</span> logs
-          </p>
-          <div className="flex items-center gap-1">
-            <button
-              className="px-3 py-1.5 rounded-lg bg-card hover:bg-accent text-muted-foreground text-[12px] font-inter border border-border/30 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span className="px-3 text-[12px] text-muted-foreground font-inter">
-              {currentPage} / {totalPages}
-            </span>
-            <button
-              className="px-3 py-1.5 rounded-lg bg-card hover:bg-accent text-muted-foreground text-[12px] font-inter border border-border/30 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      </AdminCard>
     </div>
   )
 }

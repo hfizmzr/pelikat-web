@@ -2,16 +2,19 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  Banknote,
+  CircleAlert,
   Download,
-  Loader2,
-  ReceiptText,
+  LoaderCircle,
   RefreshCw,
-  Send,
-  Sparkles,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { AdminCard, WIDE } from '@/components/admin/admin-card'
+import { DetailRow } from '@/components/app/detail-row'
+import { Notice } from '@/components/app/notice'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
 import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -333,180 +336,124 @@ export default function AdminBillingPage() {
   ]
 
   return (
-    <div className="flex flex-col gap-8 font-inter text-foreground">
-      {/* ── Page Header ──────────────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">Billing & Payouts</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">
-            Centralized runner payments, Pelikat commissions, and post-close organizer settlements
-          </p>
-        </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Billing & Payouts"
+        description="Centralized runner payments, Pelikat commissions, and post-close organizer settlements"
+        actions={
+          <>
+            <Button variant="outline" onClick={() => fetchAll(payoutStatus, true)} disabled={refreshing}>
+              <RefreshCw aria-hidden="true" className={refreshing ? 'animate-spin' : undefined} />
+              Refresh
+            </Button>
+            <Button
+              onClick={() => {
+                exportLedgerToCSV(ledger)
+                toast.success('Billing ledger exported')
+              }}
+              disabled={ledger.length === 0}
+            >
+              <Download aria-hidden="true" />
+              Export ledger
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => fetchAll(payoutStatus, true)}
-            disabled={refreshing}
-          >
-            <RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              exportLedgerToCSV(ledger)
-              toast.success('Billing ledger exported')
-            }}
-            disabled={ledger.length === 0}
-          >
-            <Download className="size-4" />
-            <span>Export ledger</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* ── KPI Cards ────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {metricCards.map((m) => (
-          <div key={m.label} className="rounded-xl bg-card border border-border p-5 flex flex-col gap-2">
-            <span className="text-[13px] text-muted-foreground">{m.label}</span>
-            <span className="text-[28px] font-medium leading-none text-foreground tabular-nums">
-              {m.value}
-            </span>
-            <p className="text-[13px] text-muted-foreground">{m.sub}</p>
-          </div>
+          <StatTile key={m.label} compact label={m.label} value={m.value} hint={m.sub} />
         ))}
       </div>
 
-      {/* ── Tabs: Ledger vs Settlements & Blast Payout ───────────────────── */}
       <Tabs defaultValue="ledger" className="gap-4">
-        <TabsList className="w-full sm:w-fit overflow-x-auto justify-start">
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="ledger">Revenue & commission ledger</TabsTrigger>
           <TabsTrigger value="settlements">
             Settlements & Blast Payout
             {(summary?.readyBatchCount ?? 0) > 0 && (
-              <span className="ml-1 rounded-full bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-primary">
+              <span className="ml-1 rounded-full bg-primary px-2 py-0.5 text-[12px] text-primary-foreground tabular-nums">
                 {summary?.readyBatchCount}
               </span>
             )}
           </TabsTrigger>
         </TabsList>
 
-        {/* ── Ledger Tab ───────────────────────────────────────────────── */}
         <TabsContent value="ledger">
-          <div className="rounded-xl bg-card border border-border/40 overflow-hidden">
-            <div className="p-5 border-b border-border/30 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ReceiptText className="text-primary size-5" />
-                <h2 className="font-jakarta font-medium text-[18px] text-foreground">
-                  Transaction ledger
-                </h2>
-              </div>
-              <span className="text-[12px] text-muted-foreground font-mono">
-                {ledger.length} transactions
-              </span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-border/30">
-                    {[
-                      'Organizer',
-                      'Description',
-                      'Type',
-                      'Gross',
-                      'Fee %',
-                      'Commission',
-                      'Net payout',
-                      'Settlement',
-                      'Date',
-                    ].map((h) => (
-                      <th key={h} className="py-3 px-3 text-[11px] font-medium text-muted-foreground whitespace-nowrap">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-accent/30 text-[13px]">
-                  {loading ? (
-                    <tr>
-                      <td colSpan={9} className="py-16 text-center text-muted-foreground">
-                        <Loader2 className="h-7 w-7 animate-spin mx-auto text-primary mb-2" />
-                        <span>Aggregating financial ledger...</span>
-                      </td>
-                    </tr>
-                  ) : ledger.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="py-16 text-center text-muted-foreground">
-                        No payment records found
-                      </td>
-                    </tr>
-                  ) : (
-                    ledger.map((row) => (
-                      <tr key={row.id} className="hover:bg-card/50 transition-colors">
-                        <td className="py-3 px-3 font-medium text-foreground max-w-[160px] whitespace-normal break-words">
-                          {row.organizerName}
-                        </td>
-                        <td className="py-3 px-3 text-muted-foreground max-w-[190px] truncate" title={row.description}>
-                          {row.description}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span className="inline-block max-w-32 truncate px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">
-                            {statusLabel(row.orderType)}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-foreground whitespace-nowrap">
-                          {formatRM(row.grossAmount)}
-                        </td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-muted-foreground whitespace-nowrap">
-                          {Number(row.feePctApplied).toFixed(2)}%
-                        </td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-foreground whitespace-nowrap">
-                          {formatRM(row.platformFeeAmount)}
-                        </td>
-                        <td className="py-3 px-3 font-mono tabular-nums font-medium text-foreground whitespace-nowrap">
-                          {formatRM(row.netOrganizerAmount)}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <StatusTag
-                            tone={settlementTone(row.settlementStatus)}
-                            status={row.settlementStatus}
-                          />
-                        </td>
-                        <td className="py-3 px-3 font-mono text-[12px] text-muted-foreground whitespace-nowrap">
-                          {row.createdAt.slice(0, 10)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <AdminCard
+            title="Transaction ledger"
+            action={<span className="text-sm tabular-nums text-muted-foreground">{ledger.length} transactions</span>}
+          >
+            {loading ? (
+              <div role="status" className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
+            <LoaderCircle aria-hidden="true" className="size-6 animate-spin" />
+            Aggregating financial ledger...
           </div>
+            ) : ledger.length === 0 ? (
+              <p className="px-6 pt-4 pb-8 text-center text-muted-foreground">No payment records found</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-6">Organizer</TableHead>
+                    <TableHead className={WIDE}>Type</TableHead>
+                    <TableHead className={`${WIDE} text-right`}>Gross</TableHead>
+                    <TableHead className={`${WIDE} text-right`}>Commission</TableHead>
+                    <TableHead className="text-right @max-3xl:pr-6">Net payout</TableHead>
+                    <TableHead className={WIDE}>Settlement</TableHead>
+                    <TableHead className={`${WIDE} pr-6`}>Date</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {ledger.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="pl-6 align-top whitespace-normal">
+                        <p className="font-medium wrap-anywhere">{row.organizerName}</p>
+                        <p className="text-[13px] wrap-anywhere text-muted-foreground">{row.description}</p>
+                        <p className="text-[13px] text-muted-foreground @3xl:hidden">
+                          {statusLabel(row.orderType)} · <span className="whitespace-nowrap">{row.createdAt.slice(0, 10)}</span>
+                        </p>
+                        <StatusTag
+                          tone={settlementTone(row.settlementStatus)}
+                          status={row.settlementStatus}
+                          className="mt-1.5 @3xl:hidden"
+                        />
+                      </TableCell>
+                      <TableCell className={`${WIDE} align-top`}>{statusLabel(row.orderType)}</TableCell>
+                      <TableCell className={`${WIDE} text-right align-top tabular-nums`}>{formatRM(row.grossAmount)}</TableCell>
+                      <TableCell className={`${WIDE} text-right align-top tabular-nums`}>
+                        <p>{formatRM(row.platformFeeAmount)}</p>
+                        <p className="text-[13px] text-muted-foreground">{Number(row.feePctApplied).toFixed(2)}%</p>
+                      </TableCell>
+                      <TableCell className="text-right align-top tabular-nums @max-3xl:pr-6">
+                        <p className="font-semibold">{formatRM(row.netOrganizerAmount)}</p>
+                        <p className="text-[13px] text-muted-foreground @3xl:hidden">of {formatRM(row.grossAmount)}</p>
+                        <p className="text-[13px] text-muted-foreground @3xl:hidden">
+                          fee {formatRM(row.platformFeeAmount)} ({Number(row.feePctApplied).toFixed(2)}%)
+                        </p>
+                      </TableCell>
+                      <TableCell className={`${WIDE} align-top`}>
+                        <StatusTag tone={settlementTone(row.settlementStatus)} status={row.settlementStatus} />
+                      </TableCell>
+                      <TableCell className={`${WIDE} pr-6 align-top tabular-nums text-muted-foreground`}>
+                        {row.createdAt.slice(0, 10)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </AdminCard>
         </TabsContent>
 
-        {/* ── Settlements & Blast Payout Tab ───────────────────────────── */}
         <TabsContent value="settlements">
-          <div className="rounded-xl bg-card border border-border/40 overflow-hidden">
-            <div className="p-5 border-b border-border/30 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-center gap-2">
-                <Banknote className="text-primary size-5" />
-                <div>
-                  <h2 className="font-jakarta font-medium text-[18px] text-foreground">
-                    Settlement batches
-                  </h2>
-                  <p className="text-[12px] text-muted-foreground">
-                    Post-close registration & merch payout batches ready for bank disbursement
-                  </p>
-                </div>
-              </div>
-
+          <AdminCard
+            title="Settlement batches"
+            note="Post-close registration & merch payout batches ready for bank disbursement"
+            action={
               <div className="flex flex-wrap items-center gap-2">
                 <Select value={payoutStatus} onValueChange={setPayoutStatus}>
-                  <SelectTrigger className="w-[150px]" aria-label="Filter payout status">
+                  <SelectTrigger className="w-40" aria-label="Filter payout status">
                     <SelectValue placeholder="Filter status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -517,141 +464,108 @@ export default function AdminBillingPage() {
                     <SelectItem value="failed">Failed</SelectItem>
                   </SelectContent>
                 </Select>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleGenerateBatches}
-                  disabled={generating}
-                >
-                  {generating ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="size-4" />
-                  )}
-                  <span>Generate ready batches</span>
+                <Button variant="outline" onClick={handleGenerateBatches} disabled={generating}>
+                  {generating && <LoaderCircle aria-hidden="true" className="animate-spin" />}
+                  Generate ready batches
                 </Button>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleExportBankCsv}
-                  disabled={exportingCsv || batches.length === 0}
-                >
+                <Button variant="outline" onClick={handleExportBankCsv} disabled={exportingCsv || batches.length === 0}>
                   {exportingCsv ? (
-                    <Loader2 className="size-4 animate-spin" />
+                    <LoaderCircle aria-hidden="true" className="animate-spin" />
                   ) : (
-                    <Download className="size-4" />
+                    <Download aria-hidden="true" />
                   )}
-                  <span>Export bank CSV</span>
+                  Export bank CSV
                 </Button>
               </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-border/30">
-                    {[
-                      'Organizer & bank',
-                      'Scope',
-                      'Closed',
-                      'Gross',
-                      'Fee',
-                      'Net payout',
-                      'Status',
-                      'Transfer ref',
-                      'Action',
-                    ].map((h) => (
-                      <th key={h} className="py-3 px-4 text-[11px] font-medium text-muted-foreground">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-accent/30 text-[13px]">
-                  {loading ? (
-                    <tr>
-                      <td colSpan={9} className="py-16 text-center text-muted-foreground">
-                        <Loader2 className="h-7 w-7 animate-spin mx-auto text-primary mb-2" />
-                        <span>Loading payout batches...</span>
-                      </td>
-                    </tr>
-                  ) : batches.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="py-16 text-center text-muted-foreground">
-                        No payout batches found. Click &ldquo;Generate ready batches&rdquo; after an
-                        event registration close date or merch order deadline passes.
-                      </td>
-                    </tr>
-                  ) : (
-                    batches.map((batch) => (
-                      <tr key={batch.id} className="hover:bg-card/50 transition-colors">
-                        <td className="py-3.5 px-4">
-                          <div className="font-medium text-foreground">{batch.organizerName}</div>
-                          <div className="text-[11px] text-muted-foreground">
+            }
+          >
+            {loading ? (
+              <div role="status" className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
+            <LoaderCircle aria-hidden="true" className="size-6 animate-spin" />
+            Loading payout batches...
+          </div>
+            ) : batches.length === 0 ? (
+              <p className="mx-auto max-w-md px-6 pt-4 pb-8 text-center text-pretty text-muted-foreground">
+                No payout batches found. Click &ldquo;Generate ready batches&rdquo; after an
+                event registration close date or merch order deadline passes.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-6">Organizer & bank</TableHead>
+                    <TableHead className={WIDE}>Scope</TableHead>
+                    <TableHead className={`${WIDE} text-right`}>Gross</TableHead>
+                    <TableHead className={`${WIDE} text-right`}>Net payout</TableHead>
+                    <TableHead className={WIDE}>Status</TableHead>
+                    <TableHead className={WIDE}>Transfer ref</TableHead>
+                    <TableHead className={`${WIDE} pr-6 text-right`}>Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {batches.map((batch) => {
+                    const scope = SCOPE_LABELS[batch.scopeType] ?? statusLabel(batch.scopeType)
+                    const source = `${batch.eventName ? `${batch.eventName} · ` : ''}${batch.itemCount} payment${batch.itemCount === 1 ? '' : 's'}`
+                    const closed = batch.periodClosedAt?.slice(0, 10)
+                    return (
+                      // On narrow cards the cells stack, so the button sits under the batch.
+                      <TableRow key={batch.id} className="@max-3xl:flex @max-3xl:flex-col">
+                        <TableCell className="pl-6 align-top whitespace-normal @max-3xl:pr-6">
+                          <p className="font-medium wrap-anywhere">{batch.organizerName}</p>
+                          <p className="text-[13px] wrap-anywhere text-muted-foreground">
                             {batch.bankName
                               ? `${batch.bankName}${batch.bankAccountHolder ? ` · ${batch.bankAccountHolder}` : ''}`
                               : 'Bank details not set'}
+                          </p>
+                          <div className="text-[13px] text-muted-foreground @3xl:hidden">
+                            <p className="wrap-anywhere">{scope} · {source}</p>
+                            {closed && <p>Closed {closed}</p>}
+                            <p className="mt-1.5 text-sm tabular-nums">
+                              <span className="font-semibold text-foreground">{formatRM(batch.netPayout)}</span>{' '}
+                              of {formatRM(batch.grossTotal)} (fee {formatRM(batch.feeTotal)})
+                            </p>
+                            {batch.transferReference && <p className="wrap-anywhere">Ref {batch.transferReference}</p>}
+                            {batch.notes && <p className="wrap-anywhere">{batch.notes}</p>}
+                            <StatusTag tone={settlementTone(batch.status)} status={batch.status} className="mt-1.5" />
                           </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="text-foreground">
-                            {SCOPE_LABELS[batch.scopeType] ?? statusLabel(batch.scopeType)}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {batch.eventName ? `${batch.eventName} · ` : ''}
-                            {batch.itemCount} payment{batch.itemCount === 1 ? '' : 's'}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-[12px] text-muted-foreground whitespace-nowrap">
-                          {batch.periodClosedAt ? batch.periodClosedAt.slice(0, 10) : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums text-foreground">
-                          {formatRM(batch.grossTotal)}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums text-muted-foreground">
-                          {formatRM(batch.feeTotal)}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums font-medium text-foreground">
+                        </TableCell>
+                        <TableCell className={`${WIDE} align-top whitespace-normal`}>
+                          <p>{scope}</p>
+                          <p className="text-[13px] wrap-anywhere text-muted-foreground">{source}</p>
+                          {closed && <p className="text-[13px] text-muted-foreground">Closed {closed}</p>}
+                        </TableCell>
+                        <TableCell className={`${WIDE} text-right align-top tabular-nums`}>
+                          <p>{formatRM(batch.grossTotal)}</p>
+                          <p className="text-[13px] text-muted-foreground">fee {formatRM(batch.feeTotal)}</p>
+                        </TableCell>
+                        <TableCell className={`${WIDE} text-right align-top font-semibold tabular-nums`}>
                           {formatRM(batch.netPayout)}
-                        </td>
-                        <td className="py-3.5 px-4">
+                        </TableCell>
+                        <TableCell className={`${WIDE} align-top`}>
                           <StatusTag tone={settlementTone(batch.status)} status={batch.status} />
-                        </td>
-                        <td className="py-3.5 px-4 text-[12px]">
-                          {batch.transferReference ? (
-                            <div>
-                              <span className="font-mono text-foreground">{batch.transferReference}</span>
-                              {batch.notes && (
-                                <p className="text-[11px] text-muted-foreground truncate max-w-[160px]">
-                                  {batch.notes}
-                                </p>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
+                        </TableCell>
+                        <TableCell className={`${WIDE} align-top whitespace-normal`}>
+                          <p className="wrap-anywhere">{batch.transferReference ?? '—'}</p>
+                          {batch.transferReference && batch.notes && (
+                            <p className="text-[13px] wrap-anywhere text-muted-foreground">{batch.notes}</p>
                           )}
-                        </td>
-                        <td className="py-3.5 px-4">
+                        </TableCell>
+                        <TableCell className="pr-6 align-top @max-3xl:pt-0 @max-3xl:pl-6 @3xl:text-right">
                           {batch.status === 'ready' ? (
-                            <Button size="sm" onClick={() => openBlastModal(batch)}>
-                              <Send className="size-3.5" />
-                              <span>Blast Payout</span>
-                            </Button>
+                            <Button onClick={() => openBlastModal(batch)}>Blast Payout</Button>
                           ) : (
-                            <span className="text-[11px] text-muted-foreground font-mono">
-                              {batch.disbursedAt ? batch.disbursedAt.slice(0, 10) : '—'}
+                            <span className="text-[13px] tabular-nums text-muted-foreground">
+                              {batch.disbursedAt ? `Paid ${batch.disbursedAt.slice(0, 10)}` : '—'}
                             </span>
                           )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </AdminCard>
         </TabsContent>
       </Tabs>
 
@@ -662,7 +576,7 @@ export default function AdminBillingPage() {
           if (!open && !disbursing) setSelectedBatch(null)
         }}
       >
-        <DialogContent className="sm:max-w-[460px]">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Blast Payout</DialogTitle>
             <DialogDescription>
@@ -674,31 +588,22 @@ export default function AdminBillingPage() {
 
           {selectedBatch && (
             <form onSubmit={handleConfirmDisburse} className="space-y-4">
-              <div className="rounded-lg border border-border bg-muted/40 p-3 text-[13px] space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Net payout</span>
-                  <span className="font-mono font-medium text-foreground">
-                    {formatRM(selectedBatch.netPayout)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Bank</span>
-                  <span className="text-foreground">
-                    {selectedBatch.bankName
-                      ? `${selectedBatch.bankName} (${selectedBatch.bankAccountHolder ?? '—'})`
-                      : 'Not configured'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Scope</span>
-                  <span className="text-foreground">
-                    {SCOPE_LABELS[selectedBatch.scopeType] ?? selectedBatch.scopeType}
-                    {selectedBatch.eventName ? ` · ${selectedBatch.eventName}` : ''}
-                  </span>
-                </div>
-              </div>
+              <dl className="flex flex-col gap-2 rounded-2xl bg-muted p-4 text-sm">
+                <DetailRow label="Net payout">
+                  <span className="font-semibold tabular-nums">{formatRM(selectedBatch.netPayout)}</span>
+                </DetailRow>
+                <DetailRow label="Bank">
+                  {selectedBatch.bankName
+                    ? `${selectedBatch.bankName} (${selectedBatch.bankAccountHolder ?? '—'})`
+                    : 'Not configured'}
+                </DetailRow>
+                <DetailRow label="Scope">
+                  {SCOPE_LABELS[selectedBatch.scopeType] ?? selectedBatch.scopeType}
+                  {selectedBatch.eventName ? ` · ${selectedBatch.eventName}` : ''}
+                </DetailRow>
+              </dl>
 
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="blast-transfer-ref">Transfer reference *</Label>
                 <Input
                   id="blast-transfer-ref"
@@ -712,7 +617,7 @@ export default function AdminBillingPage() {
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="blast-notes">Notes (optional)</Label>
                 <Textarea
                   id="blast-notes"
@@ -725,9 +630,9 @@ export default function AdminBillingPage() {
               </div>
 
               {modalError && (
-                <p role="alert" className="text-[12px] text-destructive bg-destructive/10 rounded-md px-3 py-2">
+                <Notice tone="error" icon={CircleAlert} role="alert">
                   {modalError}
-                </p>
+                </Notice>
               )}
 
               <DialogFooter>
@@ -740,7 +645,7 @@ export default function AdminBillingPage() {
                   Cancel
                 </Button>
                 <Button type="submit" disabled={disbursing}>
-                  {disbursing && <Loader2 className="size-4 animate-spin" />}
+                  {disbursing && <LoaderCircle aria-hidden="true" className="animate-spin" />}
                   <span>Confirm Blast Payout</span>
                 </Button>
               </DialogFooter>

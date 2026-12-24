@@ -17,7 +17,7 @@ export default function OfflinePage() {
         <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
           <WifiOff aria-hidden="true" className="size-6" />
         </span>
-        <h1 className="text-2xl font-semibold">You’re offline</h1>
+        <h1 className="text-[28px] leading-tight font-semibold tracking-tight">You’re offline</h1>
         <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
           This page needs a connection. It opens by itself once you’re back online.
         </p>

@@ -132,7 +132,7 @@ export default async function OrganizerEventLeaderboardPage({
               <TableRow className="hover:bg-transparent">
                 <TableHead className="pl-6">Runner</TableHead>
                 <TableHead className="text-right">Distance</TableHead>
-                <TableHead className="text-right max-@xl:pr-6">Duration</TableHead>
+                <TableHead className="text-right @max-xl:pr-6">Duration</TableHead>
                 <TableHead className="hidden pr-6 text-right @xl:table-cell">Logged</TableHead>
               </TableRow>
             </TableHeader>
@@ -148,7 +148,7 @@ export default async function OrganizerEventLeaderboardPage({
                       <p className="text-[13px] text-muted-foreground @xl:hidden">{logged}</p>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{log.distance_km} km</TableCell>
-                    <TableCell className="text-right tabular-nums max-@xl:pr-6">{Math.floor(log.duration_sec / 60)}m {log.duration_sec % 60}s</TableCell>
+                    <TableCell className="text-right tabular-nums @max-xl:pr-6">{Math.floor(log.duration_sec / 60)}m {log.duration_sec % 60}s</TableCell>
                     <TableCell className="hidden pr-6 text-right text-muted-foreground @xl:table-cell">{logged}</TableCell>
                   </TableRow>
                 )
