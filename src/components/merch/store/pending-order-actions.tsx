@@ -5,7 +5,6 @@ import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { createClient } from '@/lib/supabase/client'
 import {
   cancelMerchCheckout,
   resumeLegacyMerchOrder,
@@ -34,17 +33,16 @@ export function PendingOrderActions({
 
   // HitPay can return the runner before the webhook confirms payment, and
   // the page read the status once server-side. While it is still pending,
-  // keep watching the authoritative row and re-render when it leaves
+  // keep asking the server (which asks HitPay) and re-render when it leaves
   // pending (same pattern as the runner payment page). The status is never
   // flipped locally, and the watch is capped at 10 tries × 3 s so it never
   // polls forever.
   useEffect(() => {
-    const supabase = createClient()
-    const table = kind === 'checkout' ? 'merch_checkouts' : 'merch_orders'
     let attempts = 0
     let inFlight = false
+    const leaving = new AbortController()
 
-    const poll = window.setInterval(async () => {
+    const check = async () => {
       if (inFlight) return
       if (attempts >= 10) {
         window.clearInterval(poll)
@@ -52,16 +50,23 @@ export function PendingOrderActions({
       }
       attempts += 1
       inFlight = true
-      const { data: row } = await supabase.from(table).select('status').eq('id', id).maybeSingle()
+      const next = await fetch(`/api/merch/payment-status?kind=${kind}&id=${id}`, { signal: leaving.signal })
+        .then((response) => response.json() as Promise<{ status: string | null }>)
+        .then((body) => body.status)
+        .catch(() => null) // the next try asks again
       inFlight = false
-      const next = (row as { status?: string } | null)?.status
-      if (next && next !== 'pending') {
+      if (!leaving.signal.aborted && next && next !== 'pending') {
         window.clearInterval(poll)
         router.refresh()
       }
-    }, 3000)
+    }
+    const poll = window.setInterval(check, 3000)
+    check()
 
-    return () => window.clearInterval(poll)
+    return () => {
+      leaving.abort()
+      window.clearInterval(poll)
+    }
   }, [kind, id, router])
 
   function cancel() {
