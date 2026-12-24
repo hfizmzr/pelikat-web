@@ -19,11 +19,11 @@ const PAGES = [
 ]
 
 const LOG = [
-  { bib: "21K-0457", counter: "Counter 3", time: "11:42 am" },
-  { bib: "5K-0342", counter: "Counter 2", time: "11:41 am" },
-  { bib: "10K-0188", counter: "Counter 1", time: "11:41 am" },
-  { bib: "21K-0610", counter: "Counter 3", time: "11:40 am" },
-  { bib: "5K-0077", counter: "Counter 2", time: "11:38 am" },
+  { bib: "21K-0457", booth: "Booth 3", time: "11:42 am" },
+  { bib: "5K-0342", booth: "Booth 2", time: "11:41 am" },
+  { bib: "10K-0188", booth: "Booth 1", time: "11:41 am" },
+  { bib: "21K-0610", booth: "Booth 3", time: "11:40 am" },
+  { bib: "5K-0077", booth: "Booth 2", time: "11:38 am" },
 ]
 
 const PAYMENTS = [
@@ -221,7 +221,7 @@ function Kits() {
       <div className="grid gap-3 @3xl:h-[124px] @3xl:grid-cols-3">
         {[
           { title: "Collected", value: "1,386", text: "of 2,174 runners" },
-          { title: "Remaining", value: "788", text: "across 3 counters" },
+          { title: "Remaining", value: "788", text: "across 3 booths" },
           { title: "Missing shirt size", value: "3", text: "runners to message" },
         ].map((s, i) => (
           <Panel key={s.title} title={s.title} className={cn(i > 0 && "@max-3xl:hidden")}>
@@ -245,8 +245,8 @@ function Kits() {
         </Panel>
         <Panel title="Collection log">
           <DataTable
-            columns={[{ label: "Bib" }, { label: "Counter" }, { label: "Time" }]}
-            rows={LOG.map((l) => ({ key: l.bib, cells: [l.bib, l.counter, l.time] }))}
+            columns={[{ label: "Bib" }, { label: "Booth" }, { label: "Time" }]}
+            rows={LOG.map((l) => ({ key: l.bib, cells: [l.bib, l.booth, l.time] }))}
           />
         </Panel>
       </div>

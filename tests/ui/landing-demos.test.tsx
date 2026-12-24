@@ -99,8 +99,12 @@ describe('feature demos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hand over kit' }))
     expect(screen.getByText('Kit handed over')).toBeInTheDocument()
     expect(within(screen.getByRole('list')).getByText('21K-0457')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Scan it again at Counter 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scan it again at Booth 2' }))
     expect(screen.getByText('Already collected')).toBeInTheDocument()
+    // The refused scan points at the first hand-over instead of adding a row
+    const rows = within(screen.getByRole('list')).getAllByRole('listitem')
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toHaveTextContent('Scanned again at Booth 2, no kit given')
     fireEvent.click(screen.getByRole('button', { name: 'Start again' }))
     expect(within(screen.getByRole('list')).queryByText('21K-0457')).not.toBeInTheDocument()
   })

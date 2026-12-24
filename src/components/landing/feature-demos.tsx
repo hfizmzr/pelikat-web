@@ -126,21 +126,22 @@ export function PaymentDemo({ code }: { code: ReactNode }) {
 
 const KIT = RUNNERS[0]
 const SCANS = [
-  { counter: "Counter 1", title: KIT.bib, text: `${KIT.name}, shirt ${KIT.shirt}`, action: "Hand over kit", tone: "" },
-  { counter: "Counter 1", title: "Kit handed over", text: `${KIT.bib} is now marked at every counter.`, action: "Scan it again at Counter 2", tone: styles.scanOk },
-  { counter: "Counter 2", title: "Already collected", text: `${KIT.bib} got a kit a moment ago. Don't hand over another.`, action: "Start again", tone: styles.scanStop },
+  { booth: "Booth 1", title: KIT.bib, text: `${KIT.name}, shirt ${KIT.shirt}`, action: "Hand over kit", tone: "" },
+  { booth: "Booth 1", title: "Kit handed over", text: `${KIT.bib} is now marked at every booth.`, action: "Scan it again at Booth 2", tone: styles.scanOk },
+  { booth: "Booth 2", title: "Already collected", text: `${KIT.bib} got a kit at Booth 1. Don't hand over another.`, action: "Start again", tone: styles.scanStop },
 ]
 
 export function KitDemo({ code }: { code: ReactNode }) {
   const [step, setStep] = useState(0)
   const scan = SCANS[step]
-  const log = [...(step > 0 ? [{ ...KIT, counter: "Counter 1" }] : []), ...RUNNERS.slice(1, 4).map((r, i) => ({ ...r, counter: `Counter ${3 - (i % 2)}` }))]
+  const refused = step === 2
+  const log = [...(step > 0 ? [{ ...KIT, booth: "Booth 1" }] : []), ...RUNNERS.slice(1, 4).map((r, i) => ({ ...r, booth: `Booth ${3 - (i % 2)}` }))]
 
   return (
     <>
       <Phone>
         <div className={cn("flex flex-1 flex-col p-4 transition-colors duration-200", scan.tone)}>
-          <p className="text-[13px]">{scan.counter}</p>
+          <p className="text-[13px]">{scan.booth}</p>
           <div className="my-3 grid aspect-[1.12] place-items-center rounded-[18px] bg-[#0f1a19]">
             <div className="w-[46%] rounded-[10px] bg-white p-2 text-black">{code}</div>
           </div>
@@ -160,15 +161,28 @@ export function KitDemo({ code }: { code: ReactNode }) {
       <Sheet>
         <p className="text-base font-semibold tracking-[-0.015em]">Collection log</p>
         <ul className="mt-1.5">
-          {log.map((r) => (
-            <li key={r.bib} className={cn("flex justify-between gap-3 border-t border-border py-2.5", r === log[0] && step > 0 && styles.fresh)}>
-              <span className="font-medium">
-                {r.bib}
-                <span className="block text-[13px] font-normal text-muted-foreground">{r.name}, shirt {r.shirt}</span>
-              </span>
-              <span className="shrink-0">{r.counter}</span>
-            </li>
-          ))}
+          {log.map((r) => {
+            const again = refused && r.bib === KIT.bib
+            return (
+              <li key={r.bib} className="border-t border-border py-1">
+                <div
+                  className={cn(
+                    "-mx-3 flex justify-between gap-3 rounded-[12px] px-3 py-1.5",
+                    r.bib === KIT.bib && (again ? styles.scanStop : styles.fresh),
+                  )}
+                >
+                  <span className="font-medium">
+                    {r.bib}
+                    <span className={cn("block text-[13px] font-normal", !again && "text-muted-foreground")}>
+                      {r.name}, shirt {r.shirt}
+                    </span>
+                    {again && <span className="block text-[13px]">Scanned again at Booth 2, no kit given</span>}
+                  </span>
+                  <span className="shrink-0">{r.booth}</span>
+                </div>
+              </li>
+            )
+          })}
         </ul>
       </Sheet>
     </>

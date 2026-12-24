@@ -64,7 +64,7 @@ export function ProductSection() {
 
             <Feature
               id="kits"
-              title="One kit for each runner, at any counter."
+              title="One kit for each runner, at any booth."
               more="Volunteers scan with their own phones, and a second scan of the same bib is stopped. Try it."
             >
               <KitDemo code={<QrCode value="PELIKAT-REPC:21K-0457" label="Sample runner QR key" />} />
