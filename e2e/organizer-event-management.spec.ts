@@ -1,7 +1,9 @@
 // Covers: FR-09–FR-14 (UC04 event builder, lifecycle/settings, race category management & read-only commission) — organizer event flows
 
 import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { goto, keepDesktopView, login } from './helpers'
+
+test.beforeEach(({ page }) => keepDesktopView(page))
 
 const ORGANIZER = 'klcityrunners@pelikat.test'
 // Seeded events owned by klcityrunners@pelikat.test (supabase/seed.sql)

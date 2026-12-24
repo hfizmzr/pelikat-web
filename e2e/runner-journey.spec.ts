@@ -51,7 +51,8 @@ test.describe('runner1 authenticated journey', () => {
     await goto(page, `/runner/leaderboard?event_id=${MERDEKA_ID}`)
     await expect(page.getByRole('heading', { name: 'Leaderboard' })).toBeVisible()
     // runner1 is Adam Faizal bin Harun (seed) — ranked #1 on this event
-    await expect(page.getByText('Global rankings')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Merdeka Virtual Run Challenge' })).toBeVisible()
+    await expect(page.getByText('Virtual run rankings by total distance')).toBeVisible()
     await expect(page.getByText('Adam Faizal bin Harun')).toBeVisible()
   })
 })

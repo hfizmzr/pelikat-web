@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import { goto, login } from './helpers'
 
 test.describe('runner run log (FR-59/60, US10)', () => {
-  test('manual entry logs a km/duration run and shows it in history (FR-59)', async ({ page }) => {
+  test('manual entry logs a km/duration run and shows it in history (FR-59)', { tag: '@writes' }, async ({ page }) => {
     await login(page, 'runner1@pelikat.test')
     await goto(page, '/runner/run-log')
     await expect(page.getByRole('heading', { name: 'Run log' })).toBeVisible()
@@ -54,7 +54,7 @@ test.describe('runner run log (FR-59/60, US10)', () => {
 })
 
 test.describe('GPS tracker (FR-63, .068 eventParam)', () => {
-  test('mock GPS watches feed the polyline submit path on the run-log form', async ({ page }) => {
+  test('mock GPS watches feed the polyline submit path on the run-log form', { tag: '@writes' }, async ({ page }) => {
     await login(page, 'runner1@pelikat.test')
 
     // Grant the geolocation permission BEFORE entering the tracker

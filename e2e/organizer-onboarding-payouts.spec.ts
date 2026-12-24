@@ -1,7 +1,7 @@
 // Covers: UC01, UC02, UC09 / FR-01, FR-02, FR-04, FR-05, FR-74, FR-75 — onboarding, commissions, and payouts
 
 import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { goto, keepDesktopView, login } from './helpers'
 
 const ADMIN = 'admin1@pelikat.test'
 const ORGANIZER = 'klcityrunners@pelikat.test'
@@ -15,6 +15,24 @@ test.describe('Track 1 — Organizer onboarding (UC01 / FR-01, FR-05)', () => {
     await expect(page.getByText('Commission deducted per transaction')).toBeVisible()
     await expect(page.getByText('Every feature included — no annual fee')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Apply as organizer' })).toBeVisible()
+  })
+
+  test('a phone visitor stays on the apply page', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 393, height: 851 },
+      hasTouch: true,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+    })
+    const page = await context.newPage()
+    await goto(page, '/')
+    await page.locator('a[data-hero-cta]').first().click()
+    await page.waitForURL((url) => url.pathname === '/organizer/apply', { timeout: 15000 })
+    // The redirect to the phone console fires late, once the page is live.
+    await page.waitForTimeout(2500)
+    expect(new URL(page.url()).pathname).toBe('/organizer/apply')
+    await expect(page.getByRole('button', { name: 'Apply as organizer' })).toBeVisible()
+    await context.close()
   })
 
   test('application form requires bank details and T&C acceptance before submit', async ({ page }) => {
@@ -93,6 +111,8 @@ test.describe('Track 2 — Admin commission engine & payouts (UC02 / FR-02, FR-0
 })
 
 test.describe('Track 2 — Organizer financial breakdown & payouts (UC09 / FR-75)', () => {
+  test.beforeEach(({ page }) => keepDesktopView(page))
+
   test('organizer finance page displays KPI cards, revenue streams, and payout batches', async ({ page }) => {
     await login(page, ORGANIZER)
     await goto(page, '/organizer/financial')
@@ -100,13 +120,15 @@ test.describe('Track 2 — Organizer financial breakdown & payouts (UC09 / FR-75
     await expect(page.getByRole('heading', { name: 'Finance', exact: true })).toBeVisible({ timeout: 15000 })
     await expect(page.getByRole('button', { name: 'Export report' })).toBeVisible()
 
-    for (const kpi of ['Gross', 'Pelikat Commission (%)', 'Net Organizer Payout', 'Disbursed Payouts']) {
+    for (const kpi of ['Gross', 'Pelikat Commission (RM)', 'Net Organizer Payout', 'Disbursed Payouts']) {
       await expect(page.getByText(kpi, { exact: true }).first()).toBeVisible()
     }
 
+    await expect(page.getByText(/^\d+\.\d{2}% weighted average/)).toBeVisible()
+
     await expect(page.getByRole('heading', { name: 'Revenue by stream' })).toBeVisible()
     for (const stream of ['Registrations', 'Merchandise', 'Photo sales']) {
-      await expect(page.getByRole('cell', { name: stream, exact: true }).first()).toBeVisible()
+      await expect(page.getByRole('table').first().getByText(stream, { exact: true })).toBeVisible()
     }
 
     await expect(page.getByRole('heading', { name: 'Payout batches' })).toBeVisible()

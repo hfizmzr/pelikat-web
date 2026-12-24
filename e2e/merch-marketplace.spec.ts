@@ -1,7 +1,9 @@
 // Covers: UC08, UC16 / FR-37–41, FR-69–73 — unified merch marketplace & organizer hub
 
 import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { goto, keepDesktopView, login } from './helpers'
+
+test.beforeEach(({ page }) => keepDesktopView(page))
 
 const E1_ID = 'd0e5e000-0000-4000-8000-000000000021'
 const ORGANIZER = 'klcityrunners@pelikat.test'

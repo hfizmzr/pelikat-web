@@ -1,7 +1,9 @@
 // Covers: FR-13 + FR-13a (UC04 Batik Heritage preset → preview → save → self-heal) — organizer theme journey
 
 import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { goto, keepDesktopView, login } from './helpers'
+
+test.beforeEach(({ page }) => keepDesktopView(page))
 
 /**
  * klcityrunners' published active event (seed id ...25, custody of organizer
@@ -23,7 +25,7 @@ const batikCard = (page: import('@playwright/test').Page) =>
 const customCard = (page: import('@playwright/test').Page) =>
   page.locator('button', { hasText: 'Platform + your overrides' }).first()
 
-test('organizer selects a theme preset and saves it', async ({ page }) => {
+test('organizer selects a theme preset and saves it', { tag: '@writes' }, async ({ page }) => {
   // Up to three serialized save round-trips (recover + verify + cleanup) —
   // allow for slow dev-server SSR under the parallel multi-project run.
   test.setTimeout(90000)
