@@ -4,18 +4,13 @@ import { useEffect, useRef, useState, useCallback } from "react"
 import { Map, Marker, LngLatBounds, setWorkerUrl } from "maplibre-gl"
 import type { GeoJSONSource } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
+import { splitAtGaps, type GpsPoint } from "@/lib/gps-track"
 
 // maplibre draws streets and lines in a web worker. After bundling it cannot
 // find that file by itself, so point it at the copy the build emits.
 // Needs maplibre-gl 6.13+: older worker files import a second file that the
 // build does not emit.
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString())
-
-interface GpsPoint {
-  lat: number
-  lon: number
-  ts: number
-}
 
 function createStartElement(): HTMLElement {
   const el = document.createElement("div")
@@ -56,10 +51,12 @@ export default function RouteMap({ points }: { points: GpsPoint[] }) {
       source.setData({
         type: "Feature",
         properties: {},
-        geometry:
-          coords.length >= 2
-            ? { type: "LineString", coordinates: coords }
-            : { type: "LineString", coordinates: [] },
+        geometry: {
+          type: "MultiLineString",
+          coordinates: splitAtGaps(points)
+            .filter((part) => part.length >= 2)
+            .map((part) => part.map((p) => [p.lon, p.lat])),
+        },
       })
     }
 

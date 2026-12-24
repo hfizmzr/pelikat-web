@@ -289,6 +289,15 @@ describe('run-log page unsaved GPS run', () => {
     expect(screen.getByText('Your GPS run is not saved yet.')).toBeInTheDocument()
   })
 
+  it('warns when part of the route is missing', async () => {
+    localStorage.setItem(
+      'tracker_result',
+      JSON.stringify({ distance_km: 5.02, duration_sec: 1595, pace_min_km: 5.3, gps_points: GPS_POINTS, route_incomplete: true }),
+    )
+    render(<RunnerRunLogPage />)
+    expect(await screen.findByText(/Part of your route was not recorded/)).toBeInTheDocument()
+  })
+
   it('does not show for a run typed by hand', async () => {
     render(<RunnerRunLogPage />)
     await screen.findByRole('button', { name: 'Log run' })

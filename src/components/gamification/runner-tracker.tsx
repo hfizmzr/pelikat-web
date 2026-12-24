@@ -1,32 +1,17 @@
 "use client"
 
-import { Gauge, MapPin, Pause, Play, Ruler, Satellite, Square, X } from "lucide-react"
+import { CircleAlert, Gauge, MapPin, Pause, Play, Ruler, Satellite, Square, X } from "lucide-react"
 import { useState, useRef, useCallback, useEffect } from "react"
 import Link from "next/link"
+import { Notice } from "@/components/app/notice"
 import { Button } from "@/components/ui/button"
 import { StatusTag } from "@/components/ui/status-tag"
+import { useScreenWakeLock } from "@/hooks/use-screen-wake-lock"
+import { distanceKm, isGpsSilent, isLostPart, type GpsPoint } from "@/lib/gps-track"
 import { cn } from "@/lib/utils"
 
 // Big enough to hit while running.
 const control = "h-16 px-4 text-lg [&_svg:not([class*='size-'])]:size-6"
-
-interface GpsPoint {
-  lat: number
-  lon: number
-  ts: number
-}
-
-function haversineDistance(p1: GpsPoint, p2: GpsPoint): number {
-  const R = 6371
-  const dLat = ((p2.lat - p1.lat) * Math.PI) / 180
-  const dLon = ((p2.lon - p1.lon) * Math.PI) / 180
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((p1.lat * Math.PI) / 180) *
-      Math.cos((p2.lat * Math.PI) / 180) *
-      Math.sin(dLon / 2) ** 2
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-}
 
 type TrackerState = "idle" | "tracking" | "paused"
 
@@ -35,6 +20,8 @@ interface RunResult {
   duration_sec: number
   pace_min_km: number
   gps_points: GpsPoint[]
+  /** Part of the route, and its distance, is probably missing. */
+  route_incomplete: boolean
 }
 
 function formatTime(secs: number) {
@@ -57,10 +44,17 @@ export default function RunnerTracker() {
   const [gpsDistance, setGpsDistance] = useState(0)
   const [gpsPointCount, setGpsPointCount] = useState(0)
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
+  const [lostPart, setLostPart] = useState(false)
+  const screenStaysOn = useScreenWakeLock(state === "tracking")
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const geoWatchRef = useRef<number | null>(null)
   const pointsRef = useRef<GpsPoint[]>([])
+  const resumedRef = useRef(false)
+  const elapsedRef = useRef(0)
+  // The timer at the last point, to take back the seconds of a lost part.
+  const elapsedAtPointRef = useRef(0)
+  const lastShownRef = useRef(0)
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) {
@@ -77,14 +71,32 @@ export default function RunnerTracker() {
     return clearTimers
   }, [clearTimers])
 
-  const accumulatePoint = useCallback((pt: GpsPoint) => {
-    pointsRef.current.push(pt)
-    setGpsPointCount(pointsRef.current.length)
-    if (pointsRef.current.length >= 2) {
-      setGpsDistance(
-        (d) => d + haversineDistance(pointsRef.current[pointsRef.current.length - 2], pt)
-      )
+  useEffect(() => {
+    const onChange = () => {
+      if (document.visibilityState === "visible") lastShownRef.current = Date.now()
     }
+    document.addEventListener("visibilitychange", onChange)
+    return () => document.removeEventListener("visibilitychange", onChange)
+  }, [])
+
+  const accumulatePoint = useCallback((pt: GpsPoint) => {
+    const prev = pointsRef.current.at(-1)
+    // After an unlock the browser can hand over a position from before the lock.
+    if (prev && pt.ts <= prev.ts) return
+    const wasHidden = !!prev && lastShownRef.current > prev.ts
+    const gap = !prev ? undefined : resumedRef.current ? "paused" : isLostPart(prev, pt, wasHidden) ? "lost" : undefined
+    resumedRef.current = false
+    pointsRef.current.push(gap ? { ...pt, gap } : pt)
+    setGpsPointCount(pointsRef.current.length)
+    // Nobody knows the way taken in a gap, so it adds no distance and no time.
+    if (gap === "lost") {
+      setLostPart(true)
+      elapsedRef.current = elapsedAtPointRef.current
+      setElapsed(elapsedRef.current)
+    }
+    const age = Math.max(0, Math.round((Date.now() - pt.ts) / 1000))
+    elapsedAtPointRef.current = Math.max(elapsedAtPointRef.current, elapsedRef.current - age)
+    if (prev && !gap) setGpsDistance((d) => d + distanceKm(prev, pt))
   }, [])
 
   const startWatching = useCallback(() => {
@@ -94,7 +106,7 @@ export default function RunnerTracker() {
           accumulatePoint({
             lat: pos.coords.latitude,
             lon: pos.coords.longitude,
-            ts: Date.now(),
+            ts: pos.timestamp,
           })
           setGpsAccuracy(pos.coords.accuracy)
         },
@@ -110,25 +122,39 @@ export default function RunnerTracker() {
     startWatching()
     setState("tracking")
     timerRef.current = setInterval(() => {
-      setElapsed((prev) => prev + 1)
+      elapsedRef.current += 1
+      setElapsed(elapsedRef.current)
     }, 1000)
   }, [startWatching])
 
   const startTracking = useCallback(() => {
     pointsRef.current = []
     setGpsPointCount(0)
+    elapsedRef.current = 0
+    elapsedAtPointRef.current = 0
     setElapsed(0)
     setGpsDistance(0)
+    setLostPart(false)
+    resumedRef.current = false
 
     resume()
   }, [resume])
 
+  // Unlocking the phone and tapping Pause or Finish leaves no time for a new
+  // point, so an old last point also means that part of the route is missing.
+  const lostSinceLastPoint = useCallback(() => {
+    const last = pointsRef.current.at(-1)
+    return !!last && isGpsSilent(last.ts, Date.now(), lastShownRef.current > last.ts)
+  }, [])
+
   const pauseTracking = useCallback(() => {
     clearTimers()
+    if (lostSinceLastPoint()) setLostPart(true)
     setState("paused")
-  }, [clearTimers])
+  }, [clearTimers, lostSinceLastPoint])
 
   const resumeTracking = useCallback(() => {
+    resumedRef.current = true
     resume()
   }, [resume])
 
@@ -143,11 +169,12 @@ export default function RunnerTracker() {
       duration_sec: durationSec,
       pace_min_km: parseFloat(pace.toFixed(2)),
       gps_points: pointsRef.current,
+      route_incomplete: lostPart || (state === "tracking" && lostSinceLastPoint()),
     }
 
     localStorage.setItem("tracker_result", JSON.stringify(result))
     window.location.href = runLogHref
-  }, [elapsed, gpsDistance, clearTimers, runLogHref])
+  }, [state, elapsed, gpsDistance, lostPart, lostSinceLastPoint, clearTimers, runLogHref])
 
   const pace =
     elapsed > 0 && gpsDistance > 0
@@ -190,7 +217,7 @@ export default function RunnerTracker() {
           </span>
           <div className="max-w-sm">
             <h2 className="text-[28px] leading-tight font-semibold">Ready to run</h2>
-            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">Your GPS route is captured while this screen stays open.</p>
+            <p className="mt-2 text-[15px] text-pretty text-muted-foreground">Keep this screen open while you run. If you lock your phone or switch apps, that part is not recorded.</p>
           </div>
         </div>
       ) : (
@@ -205,6 +232,17 @@ export default function RunnerTracker() {
               </div>
             ))}
           </div>
+          {lostPart ? (
+            <Notice tone="warn" icon={CircleAlert} role="status">
+              <span className="font-semibold">Part of your route was not recorded.</span> It is left out of your run. Keep this screen open.
+            </Notice>
+          ) : (
+            state === "tracking" && screenStaysOn === false && (
+              <Notice tone="info" icon={CircleAlert} role="status">
+                Your phone may turn the screen off by itself. Keep it on, or GPS stops.
+              </Notice>
+            )
+          )}
         </div>
       )}
 

@@ -18,6 +18,7 @@ import { RunShareCard } from '@/components/gamification/run-share-card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import type { GpsPoint } from '@/lib/gps-track'
 import { drawRunCard, cardToBlob, uploadRunCard } from '@/lib/run-card'
 import RunLogLoading from './loading'
 
@@ -25,12 +26,6 @@ const RouteMap = dynamic(
   () => import('@/components/gamification/route-map'),
   { ssr: false }
 )
-
-interface GpsPoint {
-  lat: number
-  lon: number
-  ts: number
-}
 
 interface AwardedBadge {
   badge_key: string
@@ -75,6 +70,7 @@ export default function RunnerRunLogPage() {
   const [gpsRoutePoints, setGpsRoutePoints] = useState<GpsPoint[]>([])
   // A run from the tracker is only in the form until the runner logs it.
   const [unsavedGpsRun, setUnsavedGpsRun] = useState(false)
+  const [routeIncomplete, setRouteIncomplete] = useState(false)
   // The run just saved — powers the share card under the route card.
   const [lastSavedRun, setLastSavedRun] = useState<RunLogEntry | null>(null)
 
@@ -131,6 +127,7 @@ export default function RunnerRunLogPage() {
           duration_sec: number
           pace_min_km: number
           gps_points: GpsPoint[]
+          route_incomplete?: boolean
         }
 
         gpsTrackDataRef.current = data.gps_points || []
@@ -149,6 +146,7 @@ export default function RunnerRunLogPage() {
           duration_seconds: String(s),
         })
         setUnsavedGpsRun(true)
+        setRouteIncomplete(data.route_incomplete === true)
       } catch {}
       localStorage.removeItem("tracker_result")
     }
@@ -296,6 +294,9 @@ export default function RunnerRunLogPage() {
         {unsavedGpsRun && (
           <Notice tone="warn" icon={CircleAlert} role="status">
             <span className="font-semibold">Your GPS run is not saved yet.</span> Check it below, then tap Log run.
+            {routeIncomplete && (
+              <p className="mt-2">Part of your route was not recorded. Check the distance and time, and correct them before you log.</p>
+            )}
           </Notice>
         )}
 
