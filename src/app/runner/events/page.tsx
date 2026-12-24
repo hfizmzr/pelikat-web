@@ -20,9 +20,9 @@ async function loadEvents(supabase: Supabase, search: string) {
     .order('event_date', { ascending: false })
 
   if (search) {
-    query = query.or(
-      `name.ilike.%${search}%,description.ilike.%${search}%,location.ilike.%${search}%`
-    )
+    // Quoted, or a comma or bracket in the search would break the filter.
+    const match = `"%${search.replace(/["\\]/g, '\\$&')}%"`
+    query = query.or(`name.ilike.${match},description.ilike.${match},location.ilike.${match}`)
   }
 
   const { data } = await query
@@ -51,9 +51,11 @@ async function loadMyEntries(supabase: Supabase) {
 export default async function RunnerEventsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; search?: string }>
+  searchParams: Promise<{ period?: string; search?: string | string[] }>
 }) {
-  const [{ search = '' }, supabase] = await Promise.all([searchParams, createClient()])
+  const [params, supabase] = await Promise.all([searchParams, createClient()])
+  // An address that repeats `search` gives a list: use the first one.
+  const search = [params.search ?? ''].flat()[0]
   const [rows, entries] = await Promise.all([loadEvents(supabase, search), loadMyEntries(supabase)])
 
   const events: ExploreEvent[] = rows

@@ -38,7 +38,8 @@ export function ExploreEvents({ events, today, search }: { events: ExploreEvent[
     period === 'upcoming' ? event.event_date >= today : period === 'past' ? event.event_date < today : true
   )
   const joinedEvents = shown.filter((event) => event.entry)
-  const unjoinedEvents = shown.filter((event) => !event.entry)
+  // A search lists every match; without one, joined races have their own row above.
+  const listed = search ? shown : shown.filter((event) => !event.entry)
 
   const periodHref = (value: string) => `/runner/events?${new URLSearchParams({ period: value, ...(search && { search }) })}`
 
@@ -129,10 +130,10 @@ export function ExploreEvents({ events, today, search }: { events: ExploreEvent[
             {search ? 'Search results' : 'Discover events'}
           </h2>
 
-          {unjoinedEvents.length > 0 ? (
+          {listed.length > 0 ? (
             <Card className="py-2">
               <ul className="px-2">
-                {unjoinedEvents.map(event => (
+                {listed.map(event => (
                   <li key={event.id}>
                     <Link
                       href={`/runner/events/${event.id}`}
@@ -150,6 +151,7 @@ export function ExploreEvents({ events, today, search }: { events: ExploreEvent[
                             plural(event.categoryCount, 'category', 'categories'),
                           ].filter(Boolean).join(' · ')}
                         </span>
+                        {event.entry && <StatusTag status={event.entry.paymentStatus} className="mt-1.5" />}
                       </span>
                       <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
                     </Link>
