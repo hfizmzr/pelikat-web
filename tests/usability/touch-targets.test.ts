@@ -50,11 +50,9 @@ describe('Usability: Touch Targets', () => {
     const headerPath = join(componentsDir, 'landing', 'header.tsx')
     const content = readFileSync(headerPath, 'utf-8')
     
-    // Navigation should have gap-8 (32px) for desktop
-    expect(content).toContain('gap-8')
-    
-    // Mobile nav should have gap-4 (16px) which is still acceptable for stacked items
-    expect(content).toContain('gap-4')
+    // Links are at least 44px tall on desktop and 48px in the phone menu
+    expect(content).toContain('min-h-11')
+    expect(content).toContain('min-h-12')
   })
 
   it('Form inputs should have adequate padding for touch', () => {

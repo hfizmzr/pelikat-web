@@ -1,49 +1,66 @@
 import Link from "next/link"
-import type { CSSProperties } from "react"
-import { ArrowRight } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { DashboardWindow, DuplicateChip, PhoneFrame, ScannerScreen } from "./product-visuals"
+import { DashboardDemo } from "./dashboard-demo"
+import { buttonShape, Container } from "./parts"
+import { Skyline } from "./skyline"
 import styles from "./landing.module.css"
 
-const delay = (i: number) => ({ "--i": i }) as CSSProperties
+const FACTS = [
+  { title: "RM 0 upfront", text: "A commission applies only when a runner pays." },
+  { title: "DuitNow QR, FPX, card", text: "Paid through HitPay, confirmed on its own." },
+  { title: "Nothing to install", text: "Runners and volunteers use their browser." },
+  { title: "Built for PDPA", text: "Consent recorded, IC files encrypted." },
+]
 
 export function HeroSection() {
   return (
-    <section className="relative overflow-x-clip pt-12 sm:pt-24" aria-labelledby="hero-title">
-      <div className={cn(styles.container, "grid gap-6 lg:grid-cols-[1.25fr_1fr] lg:items-end lg:gap-16")}>
-        <h1 id="hero-title" className={cn(styles.h1, styles.enter, "max-w-[14ch]")} style={delay(0)}>
-          Malaysian races, from first entry to finisher certificate
+    <Container>
+      <section
+        aria-labelledby="hero-title"
+        className="grid gap-x-16 gap-y-[18px] pt-[clamp(40px,5.4vw,76px)] pb-[clamp(32px,3.4vw,48px)] lg:grid-cols-[1.35fr_1fr] lg:items-end"
+      >
+        <h1
+          id="hero-title"
+          className="text-[clamp(42px,5.3vw,72px)] leading-[1.02] font-semibold tracking-[-0.045em] text-balance"
+        >
+          Run your whole race from one place
         </h1>
-        <div className={styles.enter} style={delay(1)}>
-          <p className={cn(styles.lead, "max-w-[44ch]")}>
-            Registration, DuitNow payments, QR kit collection, race photos and
-            e-certificates in one place. RM 0 upfront for organizers — commission
-            is deducted per transaction. Runners use it free in their browser.
+        <div>
+          <p className="text-[17px] text-pretty text-muted-foreground sm:text-lg">
+            Pelikat handles entries, payments, kit collection, race photos and payouts for running event organizers in Malaysia.
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Link href="/organizer/apply" className={cn(styles.btn, styles.btnPrimary)} data-hero-cta>
-              Apply as organizer <ArrowRight className="size-4" />
-            </Link>
-            <Link href="/register" className={cn(styles.btn, styles.btnGhost)}>
-              I&apos;m a runner
-            </Link>
+          <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Button asChild className={cn(buttonShape, "max-sm:flex-1 max-sm:px-2.5")}>
+              <Link href="/organizer/apply" data-hero-cta>Apply as organizer</Link>
+            </Button>
+            <Button asChild variant="outline" className={cn(buttonShape, "max-sm:flex-1 max-sm:px-2.5")}>
+              <a href="#product">See how it works</a>
+            </Button>
+            <Button asChild variant="link" className="h-11 px-2.5 text-[15px] max-sm:w-full">
+              <Link href="/register">I&apos;m a runner</Link>
+            </Button>
           </div>
         </div>
+      </section>
+
+      {/* The sun comes up and the dashboard rises as the page scrolls */}
+      <div className={styles.stage}>
+        <span className={styles.dawn} />
+        <span className={styles.sun} />
+        <Skyline className={styles.skyline} />
+        <span className={styles.ground} />
+        <DashboardDemo className={styles.rise} />
       </div>
 
-      {/* Product view: organizer dashboard with the kit-collection scanner */}
-      <div className={cn(styles.container, "relative mt-14 sm:mt-20")}>
-        <div className={cn(styles.enter, "relative pb-16 md:pb-24")} style={delay(2)}>
-          <DashboardWindow className="hidden w-[86%] md:block" />
-
-          <div className="relative mx-auto w-fit md:absolute md:bottom-8 md:right-0 md:mx-0">
-            <PhoneFrame>
-              <ScannerScreen />
-            </PhoneFrame>
-            <DuplicateChip className="absolute -bottom-6 -right-4 w-max sm:-right-24 md:-left-72 md:right-auto md:bottom-0" />
+      <dl className="mt-[clamp(28px,3.4vw,44px)] grid grid-cols-2 gap-y-6 lg:grid-cols-4">
+        {FACTS.map((f) => (
+          <div key={f.title} className="pr-4 lg:border-l lg:border-border lg:px-7 lg:first:border-l-0 lg:first:pl-0">
+            <dt className="text-[17px] font-semibold tracking-[-0.015em]">{f.title}</dt>
+            <dd className="text-[15px] text-pretty text-muted-foreground">{f.text}</dd>
           </div>
-        </div>
-      </div>
-    </section>
+        ))}
+      </dl>
+    </Container>
   )
 }

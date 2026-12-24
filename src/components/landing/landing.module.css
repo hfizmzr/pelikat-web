@@ -1,377 +1,231 @@
-/* Landing page tokens, surfaces and motion. Scoped to .root so nothing leaks
-   into the app routes (global CSS imported from a page is never unloaded).
+/* The landing page pieces that utilities can't express: its own white page, the
+   sunrise, and scroll-linked motion. Everything else uses the app's theme.
+   Scoped, because global CSS imported from a page is never unloaded.
 
-   Direction: race morning. Quiet ink-tinted chrome, the brand teal used
-   rarely, and the colour kept for the product views and the race bib. */
+   Animations use longhands: the CSS module compiler takes `auto` in the
+   `animation` shorthand for a keyframes name. */
 
 .root {
-  --bg: oklch(0.985 0.003 220);
-  --surface: oklch(1 0 0);
-  --surface-2: oklch(0.975 0.004 220);
-  --surface-3: oklch(0.945 0.005 220);
-  --ink: oklch(0.2 0.012 240);
-  --ink-2: oklch(0.42 0.012 240);
-  --muted: oklch(0.52 0.012 240);
-  --line: oklch(0.2 0.012 240 / 0.08);
-  --line-strong: oklch(0.2 0.012 240 / 0.14);
-  --accent: oklch(0.52 0.1 195);
-  --accent-strong: oklch(0.47 0.1 195);
-  --accent-ink: oklch(1 0 0);
-  --ok: oklch(0.55 0.13 155);
-  --warn: oklch(0.58 0.14 60);
+  --page: #fff;
+  --wash: #f1f5f4;
+  --quiet: #64726f;
+  --app: #e9efed;
+  /* Sky as you arrive, and once you have scrolled */
+  --sky-early: linear-gradient(#0a4049, #2b8084 13%, #dd9a70 27%, #ffc08a 38%);
+  --sky-late: linear-gradient(#a5dfda, #e4f3e9 20%, #ffe2bd 40%);
+  --sky-closing: linear-gradient(#a5dfda, #e4f3e9 45%, #ffe2bd 88%);
+  --far-early: #2f7478;
+  --far: #7fbcb6;
+  --near: #0f5f5d;
+  --sun-early: #ffd08f;
+  --sun: #ffe3b3;
 
-  /* The race bib: Tyvek white with dark ink, the same in both themes. */
-  --bib: oklch(0.985 0.004 90);
-  --bib-ink: oklch(0.2 0.01 240);
-  --bib-band: oklch(0.45 0.09 195);
-
-  --shadow-sm: 0 1px 2px oklch(0.2 0.02 240 / 0.05);
-  --shadow-md: 0 8px 24px oklch(0.2 0.02 240 / 0.06);
-  --highlight: inset 0 1px 0 oklch(1 0 0 / 0.6);
-
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-
-  background: var(--bg);
-  color: var(--ink);
   overflow-x: clip;
+  background: var(--page);
 }
-
 :global(.dark) .root {
-  --bg: oklch(0.155 0.006 240);
-  --surface: oklch(0.185 0.006 240);
-  --surface-2: oklch(0.2 0.007 240);
-  --surface-3: oklch(0.245 0.008 240);
-  --ink: oklch(0.95 0.004 240);
-  --ink-2: oklch(0.76 0.008 240);
-  --muted: oklch(0.66 0.01 240);
-  --line: oklch(0.95 0.004 240 / 0.08);
-  --line-strong: oklch(0.95 0.004 240 / 0.13);
-  --accent: oklch(0.76 0.11 192);
-  --accent-strong: oklch(0.81 0.1 192);
-  --accent-ink: oklch(0.18 0.03 200);
-  --ok: oklch(0.76 0.13 155);
-  --warn: oklch(0.8 0.13 70);
-
-  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
-  --shadow-md: 0 12px 32px oklch(0 0 0 / 0.35);
-  --highlight: inset 0 1px 0 oklch(1 0 0 / 0.05);
+  --page: #0f1514;
+  --wash: #161d1c;
+  --quiet: #93a19e;
+  --app: #0f1514;
+  --sky-early: linear-gradient(#03161b, #0c3a40 13%, #5b4a45 27%, #8a5a45 38%);
+  --sky-late: linear-gradient(#0d3b42, #2a6365 18%, #a8765a 40%);
+  --sky-closing: linear-gradient(#0d3b42, #245a5d 45%, #a8765a 92%);
+  --far-early: #113c40;
+  --far: #2a5f60;
+  --near: #0a3335;
+  --sun-early: #e0a878;
+  --sun: #f0c493;
 }
+.page { background: var(--page); }
+.wash { background: var(--wash); }
+.quiet { color: var(--quiet); }
 
-/* ── Layout and type ───────────────────────────────────────────────── */
+/* ── Hero stage: sky, sun, skyline, ground, then the dashboard ─────── */
 
-.container {
-  width: 100%;
-  max-width: 1200px;
-  margin-inline: auto;
-  padding-inline: max(20px, env(safe-area-inset-left));
-}
-@media (min-width: 640px) { .container { padding-inline: 32px; } }
-
-.section { padding-block: clamp(64px, 8vw, 96px); }
-
-.h1 {
-  font-size: clamp(40px, 5.6vw, 68px);
-  line-height: 1.04;
-  letter-spacing: -0.03em;
-  font-weight: 500;
-  text-wrap: balance;
-}
-.h2 {
-  font-size: clamp(30px, 3.4vw, 44px);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-weight: 500;
-  text-wrap: balance;
-}
-.h3 { font-size: 17px; line-height: 1.35; font-weight: 500; }
-.lead { font-size: clamp(17px, 1.4vw, 19px); line-height: 1.55; color: var(--ink-2); text-wrap: pretty; }
-.body { font-size: 15px; line-height: 1.6; color: var(--ink-2); }
-.muted { color: var(--muted); }
-
-/* The signature: bib numbers always set the same way. */
-.bibNo {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-}
-
-/* ── Buttons ───────────────────────────────────────────────────────── */
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 20px;
-  border-radius: 10px;
-  font-size: 15px;
-  font-weight: 500;
-  white-space: nowrap;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 140ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
-}
-.btn:active { transform: scale(0.98); }
-.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.btnPrimary {
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.16);
-}
-.btnGhost {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-}
-.btnSm { min-height: 40px; padding: 0 16px; font-size: 14px; border-radius: 8px; }
-@media (hover: hover) and (pointer: fine) {
-  .btnPrimary:hover { background: var(--accent-strong); }
-  .btnGhost:hover { background: var(--surface-2); }
-}
-
-.link { transition: color 160ms var(--ease); }
-.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-@media (hover: hover) and (pointer: fine) {
-  .link:hover { color: var(--ink); }
-}
-
-/* ── Header ────────────────────────────────────────────────────────── */
-
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  padding-top: env(safe-area-inset-top);
-  background: color-mix(in oklch, var(--bg) 88%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid transparent;
-  transition: border-color 160ms var(--ease);
-}
-.headerScrolled { border-bottom-color: var(--line); }
-.logoMark {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-/* ── Surfaces ──────────────────────────────────────────────────────── */
-
-.card {
+.stage {
   position: relative;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-sm);
+  isolation: isolate;
+  overflow: clip;
+  border-radius: 22px;
+  padding: 56px clamp(16px, 4.6vw, 64px);
+  background: var(--sky-late);
 }
-.panel {
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+.dawn { position: absolute; inset: 0; z-index: -3; background: var(--sky-early); opacity: 0; }
+.sun {
+  position: absolute;
+  z-index: -2;
+  top: 44px;
+  left: 16%;
+  width: 150px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--sun);
 }
-.inset { border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
-.chip {
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-md);
+.skyline { position: absolute; z-index: -1; top: 60px; left: 0; width: 100%; height: 300px; overflow: visible; }
+.ground { position: absolute; z-index: -1; inset: 358px 0 0; background: var(--near); }
+.skyline [data-layer="far"], .closingSkyline [data-layer="far"] { fill: var(--far); }
+.skyline [data-layer="near"], .closingSkyline [data-layer="near"] { fill: var(--near); }
+
+.app {
+  background: var(--app);
+  box-shadow: 0 0 0 1px rgb(10 42 42 / 0.12), 0 40px 70px -30px rgb(4 37 42 / 0.6);
+}
+:global(.dark) .app { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 40px 70px -30px #000; }
+
+@media (max-width: 1023px) {
+  .stage { border-radius: 18px; padding: 44px 14px 24px; }
+  .skyline { height: 220px; }
+  .ground { inset: 278px 0 0; }
 }
 
-/* Status tags: quiet text with a dot, not glowing pills. */
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
+/* ── Demo pieces ───────────────────────────────────────────────────── */
+
+.sheet { box-shadow: 0 0 0 1px rgb(10 42 42 / 0.07), 0 24px 44px -32px rgb(4 37 42 / 0.6); }
+.phone { background: #0a1413; box-shadow: 0 30px 50px -28px rgb(4 37 42 / 0.8); }
+:global(.dark) .sheet { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08); }
+:global(.dark) .phone { background: #3c4947; box-shadow: none; }
+
+/* The scanner's answer fills the screen, the same in both themes */
+.scanOk { background: #c4efdc; color: #062b1b; }
+.scanStop { background: #ff8259; color: #2b0b00; }
+
+/* White paper in both themes */
+.certificate {
+  --muted-foreground: #4d5a58;
+  --card: #fff;
+  --hero: #00a79d;
+  border: 1px solid #cbd6d3;
+  border-radius: 4px;
+  outline: 6px solid #fff;
+  background: #fff;
+  color: #101a18;
+  box-shadow: 0 24px 44px -28px rgb(4 37 42 / 0.6);
+}
+
+.photo { position: relative; overflow: hidden; aspect-ratio: 1.55; background: #000; }
+.photoCanvas { position: absolute; inset: -6% 0 auto; aspect-ratio: 4 / 3; }
+.bibBox {
+  position: absolute;
+  border: 2.5px solid #fff;
   border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  background: var(--surface-3);
-  color: var(--ink-2);
-}
-.pill::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.pillOk::before { background: var(--ok); }
-.pillWarn { color: var(--warn); }
-.pillWarn::before { background: var(--warn); }
-.pillAccent::before { background: var(--accent); }
-.pillMuted::before { background: var(--muted); }
-.pillPlain::before { display: none; }
-
-/* ── Product window and phone ──────────────────────────────────────── */
-
-.window {
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-md);
-  overflow: hidden;
-}
-.windowBar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-}
-.windowDot { width: 10px; height: 10px; border-radius: 50%; background: var(--surface-3); }
-
-.phone {
-  position: relative;
-  width: 264px;
-  padding: 8px;
-  border-radius: 44px;
-  background: oklch(0.22 0.006 240);
-  box-shadow:
-    inset 0 0 0 1px oklch(1 0 0 / 0.1),
-    0 32px 64px -24px oklch(0 0 0 / 0.45);
-}
-.phoneScreen {
-  position: relative;
-  overflow: hidden;
-  border-radius: 36px;
-  background: var(--bg);
-}
-.phoneNotch {
-  position: absolute;
-  top: 10px;
-  left: 50%;
-  z-index: 2;
-  width: 84px;
-  height: 24px;
-  transform: translateX(-50%);
-  border-radius: 12px;
-  background: oklch(0.1 0 0);
-}
-
-.scanFrame {
-  position: relative;
-  border-radius: 12px;
-  overflow: hidden;
-  background: oklch(0.18 0.006 240);
-}
-.scanLine {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 62%;
-  height: 2px;
-  border-radius: 2px;
-  background: oklch(0.8 0.11 192);
-}
-
-.bars { display: flex; align-items: flex-end; gap: 6px; }
-.bar {
-  flex: 1;
-  border-radius: 4px 4px 2px 2px;
-  background: var(--surface-3);
-}
-.barCurrent { background: var(--accent); }
-
-.photoCard {
-  position: absolute;
-  width: 64%;
-  aspect-ratio: 4 / 3;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 3px solid var(--surface);
-  box-shadow: var(--shadow-md);
-}
-
-/* ── Race bib (runner app moment) ──────────────────────────────────── */
-
-.bib {
-  position: relative;
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--bib);
-  color: var(--bib-ink);
-  box-shadow: 0 1px 2px oklch(0 0 0 / 0.12), 0 12px 24px -12px oklch(0 0 0 / 0.3);
-}
-.bibBand {
-  background: var(--bib-band);
-  color: oklch(1 0 0);
-}
-/* Safety-pin holes in the four corners. */
-.bibPin {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: oklch(0.2 0.01 240 / 0.18);
-  box-shadow: inset 0 1px 1px oklch(0 0 0 / 0.25);
-}
-
-/* ── Steps ─────────────────────────────────────────────────────────── */
-
-.stepNum {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-/* ── FAQ ───────────────────────────────────────────────────────────── */
-
-.faqItem { border-bottom: 1px solid var(--line); }
-.faqItem summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 60px;
-  padding: 16px 0;
   cursor: pointer;
-  list-style: none;
-  font-size: 17px;
-  font-weight: 500;
-  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  box-shadow: 0 0 0 9999px transparent;
 }
+.bibBox::before { content: ""; position: absolute; inset: -8px -24px -40px; }
+.bibBox span {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 50%;
+  translate: -50%;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: #fff;
+  color: #101a18;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bibBox[aria-pressed="true"] { border-color: #5cf0e0; box-shadow: 0 0 0 9999px rgb(2 26 29 / 0.55); }
+.bibBox:focus-visible span { outline: 3px solid #5cf0e0; outline-offset: 2px; }
+@media (max-width: 639px) {
+  .photo { aspect-ratio: 0.95; }
+  .photoCanvas { inset: -2% auto auto -62%; width: 176%; }
+}
+
+/* ── Race morning ──────────────────────────────────────────────────── */
+
+.morning { position: relative; isolation: isolate; overflow: clip; scroll-margin-top: 68px; background: #07181a; color: #fff; }
+.morning .quiet { color: #c5d6d3; }
+.morning::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(4 24 27 / 0.91), rgb(4 24 27 / 0.69) 55%, rgb(4 24 27 / 0.6));
+}
+.morningPhoto { position: absolute; z-index: -2; inset: -12% 0 auto; width: 100%; height: 124%; max-width: none; object-fit: cover; }
+.hours {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+  margin-top: clamp(56px, 8vw, 120px);
+  padding-top: 28px;
+}
+.hours::before, .hours::after { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: rgb(255 255 255 / 0.3); }
+.hours::after { background: #7ee6dc; transform-origin: 0 0; }
+@media (max-width: 767px) {
+  .hours { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 0 0 0 22px; }
+  .hours::before, .hours::after { inset: 0 auto 0 0; width: 2px; height: auto; }
+}
+
+/* ── Questions ─────────────────────────────────────────────────────── */
+
+.faqItem summary { list-style: none; }
 .faqItem summary::-webkit-details-marker { display: none; }
-.faqItem summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.faqIcon { flex: none; transition: transform 200ms var(--ease); color: var(--muted); }
-.faqItem[open] .faqIcon { transform: rotate(45deg); }
+.faqItem::details-content { interpolate-size: allow-keywords; overflow: clip; contain: layout; }
+.faqItem:not([open])::details-content { block-size: 0; }
+.faqItem[open] .faqIcon { rotate: 45deg; }
 
-/* ── Mobile action bar (phones and the installed PWA) ──────────────── */
+/* ── Closing call to action ────────────────────────────────────────── */
 
-.mobileBar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 50;
-  padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  background: color-mix(in oklch, var(--bg) 92%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid var(--line);
-  transform: translateY(110%);
-  transition: transform 320ms var(--ease);
-}
-.mobileBarShown { transform: none; }
-@media (min-width: 1024px) { .mobileBar { display: none; } }
+.closing { position: relative; isolation: isolate; overflow: clip; border-radius: 22px; background: var(--sky-closing); }
+.closingSkyline { position: absolute; z-index: -1; inset: auto 0 0; width: 100%; height: clamp(180px, 24vw, 330px); }
 
-/* ── Entrance: one short fade and rise for the hero, nothing else ──── */
+/* ── Motion. Without support, or with less motion asked for, everything
+      simply rests in its finished state. ──────────────────────────── */
 
 @media (prefers-reduced-motion: no-preference) {
-  :global(html.js) .root .enter {
-    opacity: 0;
-    transform: translateY(8px);
-    animation: enter 420ms var(--ease) forwards;
-    animation-delay: calc(var(--i, 0) * 50ms);
+  .bibBox { transition: box-shadow 350ms, border-color 350ms; }
+  .faqIcon { transition: rotate 240ms ease; }
+  .faqItem::details-content {
+    transition: block-size, content-visibility;
+    transition-duration: 240ms;
+    transition-timing-function: ease;
+    transition-behavior: allow-discrete;
+  }
+  .fresh { animation: fresh 1.8s; }
+
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .dawn, .sun, .skyline, .skyline [data-layer="far"], .ground, .rise {
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: scroll(root);
+      animation-range: 0 440px;
+    }
+    .dawn { animation-name: dawn; }
+    .sun { animation-name: sunrise; }
+    .skyline, .ground { animation-name: sink; }
+    .skyline [data-layer="far"] { animation-name: haze; }
+    .rise { animation-name: rise; animation-range: 0 420px; }
+
+    .panel > *, .morningPhoto, .hours::after, .closingSkyline {
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+    }
+    .panel > * { animation-name: lift; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); animation-range: entry 0% entry 70%; }
+    .panel > * + * { animation-range: entry 12% entry 90%; }
+    .morningPhoto { animation-name: drift; }
+    .hours::after { animation-name: fill-across; animation-range: entry 60% cover 58%; }
+    .closingSkyline { animation-name: emerge; animation-range: entry 0% cover 50%; }
+  }
+  @media (max-width: 767px) {
+    .hours::after { animation-name: fill-down; }
   }
 }
-@keyframes enter { to { opacity: 1; transform: none; } }
+@keyframes dawn { from { opacity: 1; } }
+@keyframes sunrise { from { translate: 0 175px; background: var(--sun-early); } }
+@keyframes sink { to { translate: 0 46px; } }
+@keyframes haze { from { fill: var(--far-early); } }
+@keyframes rise { from { translate: 0 150px; scale: 0.94; } }
+@keyframes lift { from { translate: 0 70px; opacity: 0.15; } }
+@keyframes drift { from { translate: 0 -5%; } to { translate: 0 7%; } }
+@keyframes fill-across { from { transform: scaleX(0); } }
+@keyframes fill-down { from { transform: scaleY(0); } }
+@keyframes emerge { from { translate: 0 40%; } }
+@keyframes fresh { from { background: var(--secondary); } }

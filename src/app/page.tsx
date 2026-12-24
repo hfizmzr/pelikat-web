@@ -1,26 +1,21 @@
-import type { Metadata, Viewport } from 'next'
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
+import { CTASection } from "@/components/landing/cta-section"
+import { ExtrasSection } from "@/components/landing/extras-section"
+import { FaqSection } from "@/components/landing/faq-section"
+import { Footer } from "@/components/landing/footer"
 import { Header } from "@/components/landing/header"
 import { HeroSection } from "@/components/landing/hero-section"
-import { FeaturesBento } from "@/components/landing/features-bento"
-import { StepsSection } from "@/components/landing/steps-section"
-import { RunnerApp } from "@/components/landing/runner-app"
-import { PricingTable } from "@/components/landing/pricing-table"
-import { FaqSection } from "@/components/landing/faq-section"
-import { CTASection } from "@/components/landing/cta-section"
-import { Footer } from "@/components/landing/footer"
-import { MobileActionBar } from "@/components/landing/mobile-action-bar"
-import { ActivityTicker } from "@/components/landing/activity-ticker"
+import { PricingSection } from "@/components/landing/pricing-section"
+import { ProductSection } from "@/components/landing/product-section"
+import { RaceMorning } from "@/components/landing/race-morning"
 import styles from "@/components/landing/landing.module.css"
 import { getUserRole } from "@/lib/auth/requireRole"
 import { createClient } from "@/lib/supabase/server"
 
-// The landing page keeps its own brand colour in the browser bar.
-export const viewport: Viewport = { themeColor: '#0f9b9b' }
-
 export const metadata: Metadata = {
   title: 'Pelikat',
-  description: "Race management platform for Malaysian runners and event organizers",
+  description: "Entries, payments, kit collection, race photos and payouts for running event organizers in Malaysia",
 }
 
 // Signed-in users (including the installed PWA, whose start_url is "/")
@@ -40,9 +35,6 @@ export default async function Home() {
 
   return (
     <div className={styles.root}>
-      {/* Gate the hero entrance on JS before first paint, so content is
-          never hidden for visitors without scripts. */}
-      <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
@@ -52,16 +44,14 @@ export default async function Home() {
       <Header />
       <main id="main-content">
         <HeroSection />
-        <ActivityTicker />
-        <FeaturesBento />
-        <StepsSection />
-        <RunnerApp />
-        <PricingTable />
+        <ProductSection />
+        <RaceMorning />
+        <ExtrasSection />
+        <PricingSection />
         <FaqSection />
         <CTASection />
       </main>
       <Footer />
-      <MobileActionBar />
     </div>
   )
 }

@@ -127,8 +127,7 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  /* Small steps stay as they were (the landing page uses them); card steps
-     are larger. rounded-2xl and rounded-3xl share one 24px step so component
+  /* Card steps are larger than the small steps. rounded-2xl and rounded-3xl share one 24px step so component
      rounding can't spike past the scale. */
   --radius-xl: calc(var(--radius) + 8px);
   --radius-2xl: calc(var(--radius) + 12px);

@@ -81,8 +81,14 @@ describe('ThemeColor', () => {
     document.head.innerHTML = ''
   })
 
-  it.each(['/', '/events/fun-run'])('leaves %s to its own colour', (pathname) => {
-    h.pathname = pathname
+  it('matches the white landing page', () => {
+    h.pathname = '/'
+    render(<ThemeColor />)
+    expect(tags().map((m) => m.getAttribute('content'))).toEqual(['#ffffff', '#0f1514'])
+  })
+
+  it('leaves public event pages to their own colour', () => {
+    h.pathname = '/events/fun-run'
     render(<ThemeColor />)
     expect(tags()).toEqual([])
   })
