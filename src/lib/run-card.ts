@@ -2,9 +2,10 @@
 // Pure client-side rendering — a 1080×1350 transparent PNG with Distance/Pace/Time
 // stats on top and the runner's GPS route in bright teal below.
 
+import { splitAtGaps, type GpsPoint } from '@/lib/gps-track'
 import { createClient } from '@/lib/supabase/client'
 
-export type GpsPoint = { lat: number; lon: number; ts: number }
+export type { GpsPoint }
 
 // The card is made for dark surfaces (white text), so the route keeps the
 // dark-mode brand teal whatever theme the runner's app is in.
@@ -49,19 +50,24 @@ export function formatDuration(durationSec: number): string {
  * Even-index downsample. The stride widens past 2 only when the raw track is
  * more than twice maxPoints long (a plain stride-2 pass would still exceed the
  * cap, e.g. 5000 points → 2500). The final point is always kept so the route
- * ends where the run ended.
+ * ends where the run ended. A gap on a dropped point moves to the next kept one.
  */
 export function simplifyPoints(points: GpsPoint[], maxPoints = DEFAULT_MAX_POINTS): GpsPoint[] {
   if (points.length <= maxPoints) return points
   const stride = Math.ceil(points.length / maxPoints)
   const out: GpsPoint[] = []
-  for (let i = 0; i < points.length; i += stride) out.push(points[i])
-  const last = points[points.length - 1]
-  if (out[out.length - 1] !== last) {
+  const keep = (i: number, from: number) => {
+    const gap = points.slice(from, i + 1).find((p) => p.gap)?.gap
+    return gap && !points[i].gap ? { ...points[i], gap } : points[i]
+  }
+  for (let i = 0; i < points.length; i += stride) out.push(keep(i, Math.max(0, i - stride + 1)))
+  const lastIndex = points.length - 1
+  const lastKept = (out.length - 1) * stride
+  if (lastKept !== lastIndex) {
     // Keep the endpoint, but never exceed the cap: replace the last sample
     // when the stride already filled the budget.
-    if (out.length < maxPoints) out.push(last)
-    else out[out.length - 1] = last
+    if (out.length < maxPoints) out.push(keep(lastIndex, lastKept + 1))
+    else out[out.length - 1] = keep(lastIndex, Math.max(0, lastKept - stride + 1))
   }
   return out
 }
@@ -131,7 +137,7 @@ export function drawRunCard(canvas: HTMLCanvasElement, input: RunCardInput): voi
   // Aspect-correct longitudes by cos(mean lat) so tracks aren't squashed.
   const meanLatRad = ((bounds.minLat + bounds.maxLat) / 2) * (Math.PI / 180)
   const cosLat = Math.cos(meanLatRad)
-  const proj = points.map((p) => ({ x: p.lon * cosLat, y: p.lat }))
+  const proj = points.map((p) => ({ x: p.lon * cosLat, y: p.lat, gap: p.gap }))
 
   let minX = Infinity
   let maxX = -Infinity
@@ -157,11 +163,13 @@ export function drawRunCard(canvas: HTMLCanvasElement, input: RunCardInput): voi
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.beginPath()
-  for (let i = 0; i < proj.length; i++) {
-    const px = offsetX + (proj[i].x - minX) * scale
-    const py = offsetY + (maxY - proj[i].y) * scale // flip Y so north is up
-    if (i === 0) ctx.moveTo(px, py)
-    else ctx.lineTo(px, py)
+  for (const part of splitAtGaps(proj)) {
+    part.forEach((q, i) => {
+      const px = offsetX + (q.x - minX) * scale
+      const py = offsetY + (maxY - q.y) * scale // flip Y so north is up
+      if (i === 0) ctx.moveTo(px, py)
+      else ctx.lineTo(px, py)
+    })
   }
   ctx.stroke()
 }
