@@ -1,66 +1,60 @@
 import { Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Container, SectionTitle, sectionSpace } from "./parts"
 import styles from "./landing.module.css"
 
-export function FaqSection() {
-  const faqs = [
-    {
-      q: "Do runners need to install an app?",
-      a: "No. Pelikat runs in the browser and can be added to the home screen, where it opens full-screen like an app. Registration, payment, the bib and race photos all live there.",
-    },
-    {
-      q: "How do runners pay?",
-      a: "Through HitPay, by DuitNow QR, FPX or card. Payment is confirmed automatically and the registration updates on its own.",
-    },
-    {
-      q: "What does it cost?",
-      a: "Organizers pay RM 0 upfront — a percentage commission is deducted from your listed price per completed transaction. Runner accounts are free.",
-    },
-    {
-      q: "How is runner data protected?",
-      a: "IC and passport documents are encrypted, and organizers see masked identity details rather than the documents. Runners give PDPA consent before uploading anything.",
-    },
-    {
-      q: "Can we give out free entries?",
-      a: "Yes. Add complimentary entries for sponsors, pacers or guests. They get a confirmed entry and a bib without paying.",
-    },
-    {
-      q: "Can we run a virtual event?",
-      a: "Yes. Make the event virtual and set a target distance. Runners log their runs by GPS and earn the badge and certificate when they reach it.",
-    },
-    {
-      q: "How do we get started?",
-      a: "Apply as an organizer with your details, payout bank account, and your first event. Once approved, you can publish the event and open entries immediately.",
-    },
-  ]
+const FAQS = [
+  {
+    q: "What do we need to get started?",
+    a: "Your organizer details, a bank account for payouts and your first event. Once you're approved, you can publish it and open entries.",
+  },
+  {
+    q: "How do runners pay?",
+    a: "By DuitNow QR, FPX or card through HitPay. The entry is confirmed when the payment goes through.",
+  },
+  {
+    q: "Do runners need to install an app?",
+    a: "No. Pelikat runs in the browser. Runners can add it to their home screen, where it opens like an app.",
+  },
+  {
+    q: "Do volunteers need special scanners?",
+    a: "No. The scanner opens in the browser of an ordinary phone.",
+  },
+  {
+    q: "How is runner data protected?",
+    a: "IC and passport documents are encrypted, runners give PDPA consent before uploading anything, and organizers see masked details instead of the documents.",
+  },
+  {
+    q: "Can we run a virtual event?",
+    a: "Yes. Make the event virtual and set a target distance. Runners log their runs by GPS and earn the badge and certificate when they reach it.",
+  },
+]
 
+export function FaqSection() {
   return (
-    <section id="faq" className={styles.section} aria-labelledby="faq-title">
-      <div className={cn(styles.container, "grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16")}>
+    <section id="faq" className={sectionSpace} aria-labelledby="faq-title">
+      <Container className="grid gap-x-[clamp(40px,7vw,110px)] gap-y-8 lg:grid-cols-[1fr_1.5fr]">
         <div>
-          <h2 id="faq-title" className={styles.h2}>
-            Questions organizers ask
-          </h2>
-          <p className={cn(styles.body, "mt-4 max-w-[36ch]")}>
+          <SectionTitle id="faq-title" className="text-balance">Questions organizers ask</SectionTitle>
+          <p className="mt-4 text-muted-foreground">
             Something else? Email{" "}
-            <a href="mailto:admin@pelikat.com" className="text-[var(--ink)] underline decoration-[var(--line-strong)] underline-offset-4 hover:decoration-current">
+            <a href="mailto:admin@pelikat.com" className="font-medium text-primary underline underline-offset-4">
               admin@pelikat.com
             </a>
-            .
           </p>
         </div>
-        <div className={cn(styles.card, "px-6 py-2 sm:px-8")}>
-          {faqs.map((item, i) => (
-            <details key={item.q} className={cn(styles.faqItem, i === faqs.length - 1 && "border-b-0")} open={i === 0}>
-              <summary>
+        <div>
+          {FAQS.map((item, i) => (
+            <details key={item.q} className={cn(styles.faqItem, "border-t border-border")} open={i === 0}>
+              <summary className="flex min-h-[66px] cursor-pointer items-center justify-between gap-5 rounded-lg text-lg leading-snug font-semibold tracking-[-0.015em] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
                 {item.q}
-                <Plus className={cn(styles.faqIcon, "size-[18px]")} strokeWidth={1.75} aria-hidden="true" />
+                <Plus className={cn(styles.faqIcon, "size-5 shrink-0 text-muted-foreground")} aria-hidden="true" />
               </summary>
-              <p className={cn(styles.body, "pb-5 pr-8")}>{item.a}</p>
+              <p className="max-w-[62ch] pr-10 pb-6 text-pretty text-muted-foreground">{item.a}</p>
             </details>
           ))}
         </div>
-      </div>
+      </Container>
     </section>
   )
 }

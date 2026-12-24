@@ -1,19 +1,22 @@
+import Image from "next/image"
 import Link from "next/link"
-import styles from "./landing.module.css"
 
 export const navLinks = [
-  { label: "Features", href: "#features" },
-  { label: "How it works", href: "#how-it-works" },
-  { label: "Runners", href: "#runners" },
+  { label: "Product", href: "#product" },
+  { label: "Race day", href: "#race-day" },
   { label: "Pricing", href: "#pricing" },
-  { label: "FAQ", href: "#faq" },
+  { label: "Questions", href: "#faq" },
 ]
 
 export function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2.5 rounded-lg" aria-label="Pelikat Batik home">
-      <span className={styles.logoMark} aria-hidden="true">P</span>
-      <span className="text-[16px] font-medium">Pelikat Batik</span>
+    <Link
+      href="/"
+      className="inline-flex min-h-11 items-center gap-2 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      aria-label="Pelikat home"
+    >
+      <Image src="/images/landing/logo.png" alt="" width={30} height={30} className="dark:brightness-150" />
+      <span className="text-[19px] font-semibold tracking-[-0.02em]">Pelikat</span>
     </Link>
   )
 }

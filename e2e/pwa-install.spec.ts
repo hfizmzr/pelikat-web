@@ -60,7 +60,7 @@ test.describe('Usability: PWA Install', () => {
   test('theme-color meta tag should be present', async ({ page }) => {
     await page.goto('/')
     
-    const themeColor = await page.locator('meta[name="theme-color"]').getAttribute('content')
+    const themeColor = await page.locator('meta[name="theme-color"]').first().getAttribute('content')
     expect(themeColor).toBeTruthy()
   })
 })

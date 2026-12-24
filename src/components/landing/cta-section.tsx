@@ -1,28 +1,30 @@
 import Link from "next/link"
-import { ArrowRight } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { buttonShape, Container } from "./parts"
+import { Skyline } from "./skyline"
 import styles from "./landing.module.css"
 
 export function CTASection() {
   return (
-    <section className={styles.section} aria-labelledby="cta-title">
-      <div className={cn(styles.container, "text-center")}>
-        <h2 id="cta-title" className={cn(styles.h2, "mx-auto max-w-[18ch]")}>
-          Ready for your next race morning?
+    <Container>
+      <section
+        aria-labelledby="cta-title"
+        className={cn(styles.closing, "px-[clamp(22px,5vw,72px)] pt-[clamp(48px,6vw,88px)] pb-[clamp(190px,21vw,290px)]")}
+      >
+        <h2 id="cta-title" className="max-w-[15ch] text-[clamp(34px,4.6vw,62px)] leading-[1.04] font-semibold tracking-[-0.045em] text-balance">
+          Put your next race on Pelikat
         </h2>
-        <p className={cn(styles.lead, "mx-auto mt-4 max-w-[48ch]")}>
-          Apply with your organizer details and first event. Once you&apos;re
-          approved and subscribed, publish it and entries open.
-        </p>
-        <div className="mt-8 mx-auto flex max-w-[360px] flex-col items-stretch justify-center gap-3 sm:max-w-none sm:flex-row sm:items-center">
-          <Link href="/organizer/apply" className={cn(styles.btn, styles.btnPrimary)}>
-            Apply as organizer <ArrowRight className="size-4" />
-          </Link>
-          <Link href="/login" className={cn(styles.btn, styles.btnGhost)}>
-            Log in
-          </Link>
+        <div className="mt-5 flex flex-wrap gap-2.5">
+          <Button asChild className={buttonShape}>
+            <Link href="/organizer/apply">Apply as organizer</Link>
+          </Button>
+          <Button asChild variant="outline" className={cn(buttonShape, "bg-card hover:bg-accent")}>
+            <Link href="/register">Create runner account</Link>
+          </Button>
         </div>
-      </div>
-    </section>
+        <Skyline className={styles.closingSkyline} />
+      </section>
+    </Container>
   )
 }
