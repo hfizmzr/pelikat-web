@@ -28,6 +28,9 @@ export default function OrganizerLayout({
     !pathname.startsWith('/organizer/mobile')
 
   useEffect(() => {
+    // These pages have no phone version, and their visitors may not enter the
+    // console: from there they would only end up on /login or back here.
+    if (pathname.startsWith('/organizer/apply') || pathname.startsWith('/organizer/account-inactive')) return
     // Detect standalone PWA mode
     const navWithStandalone = navigator as Navigator & { standalone?: boolean }
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && !!navWithStandalone.standalone)
