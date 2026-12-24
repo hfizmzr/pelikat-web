@@ -9,18 +9,8 @@ const h = vi.hoisted(() => ({
   refresh: vi.fn(),
 }))
 
-// The merch_orders browser-client reads the order page's poll watches.
-const supabaseState = vi.hoisted(() => {
-  return {
-    status: 'pending',
-    reads: 0,
-    tables: [] as string[],
-    maybeSingle: () => async () => {
-      supabaseState.reads += 1
-      return { data: { status: supabaseState.status }, error: null }
-    },
-  }
-})
+// What /api/merch/payment-status (which asks Django and HitPay) answers.
+const server = vi.hoisted(() => ({ status: vi.fn() }))
 
 vi.mock('next/navigation', () => {
   // stable router object — Next.js returns one stable instance per
@@ -28,15 +18,6 @@ vi.mock('next/navigation', () => {
   const router = { push: h.push, replace: vi.fn(), back: vi.fn(), refresh: h.refresh }
   return { useRouter: () => router }
 })
-
-vi.mock('@/lib/supabase/client', () => ({
-  createClient: () => ({
-    from: (table: string) => {
-      supabaseState.tables.push(table)
-      return { select: () => ({ eq: () => ({ maybeSingle: supabaseState.maybeSingle() }) }) }
-    },
-  }),
-}))
 
 vi.mock('@/components/merch/store-actions', () => ({
   cancelMerchCheckout: vi.fn(),
@@ -51,16 +32,19 @@ function mount(kind: 'checkout' | 'order' = 'checkout') {
 }
 
 beforeEach(() => {
-  supabaseState.status = 'pending'
-  supabaseState.reads = 0
-  supabaseState.tables = []
+  server.status.mockReset().mockResolvedValue('pending')
   h.refresh.mockClear()
   h.push.mockClear()
+  vi.stubGlobal('fetch', async (url: string) => {
+    const status = await server.status(url)
+    return { json: async () => ({ status }) }
+  })
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -69,21 +53,40 @@ describe('pending merch order status polling', () => {
     mount()
     expect(screen.getByText('Continue to payment')).toBeInTheDocument()
 
+    // the first check runs at once: the runner may just be back from HitPay
+    expect(server.status).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(3000)
     // still pending → keep watching; no server rerender was triggered yet
-    expect(supabaseState.reads).toBe(1)
+    expect(server.status).toHaveBeenCalledTimes(2)
     expect(h.refresh).not.toHaveBeenCalled()
 
-    supabaseState.status = 'paid'
+    server.status.mockResolvedValue('paid')
     await vi.advanceTimersByTimeAsync(3000)
     await waitFor(() => expect(h.refresh).toHaveBeenCalledTimes(1))
 
-    const readsAtConfirm = supabaseState.reads
     await vi.advanceTimersByTimeAsync(15000)
-    // watcher stopped immediately after the webhook-updated status: no
-    // extra reads, and the pending UI was never locally flipped
-    expect(supabaseState.reads).toBe(readsAtConfirm)
+    // watcher stopped immediately after the confirmed status: no extra
+    // checks, and the pending UI was never locally flipped
+    expect(server.status).toHaveBeenCalledTimes(3)
     expect(h.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps watching after a check that fails', async () => {
+    server.status.mockRejectedValueOnce(new Error('offline'))
+    mount()
+    server.status.mockResolvedValue('paid')
+    await vi.advanceTimersByTimeAsync(3000)
+    await waitFor(() => expect(h.refresh).toHaveBeenCalledTimes(1))
+  })
+
+  it('does not refresh after the runner left the page', async () => {
+    let answer: (status: string) => void = () => {}
+    server.status.mockReturnValue(new Promise<string>((resolve) => { answer = resolve }))
+    mount()
+    cleanup()
+    answer('paid')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(h.refresh).not.toHaveBeenCalled()
   })
 
   it('never flips the UI itself while the server still says pending', async () => {
@@ -98,20 +101,17 @@ describe('pending merch order status polling', () => {
   it('caps at 10 attempts (no infinite polling)', async () => {
     mount()
     await vi.advanceTimersByTimeAsync(60000)
-    expect(supabaseState.reads).toBe(10)
+    expect(server.status).toHaveBeenCalledTimes(10)
     expect(h.refresh).not.toHaveBeenCalled()
   })
 
-  it('watches merch_checkouts for a checkout and merch_orders for a pre-098 order', async () => {
+  it('asks about the checkout, or about a pre-098 order', async () => {
     mount('checkout')
-    await vi.advanceTimersByTimeAsync(3000)
-    expect(supabaseState.tables).toEqual(['merch_checkouts'])
+    expect(server.status).toHaveBeenLastCalledWith('/api/merch/payment-status?kind=checkout&id=chk-1')
     cleanup()
 
-    supabaseState.tables = []
     mount('order')
-    await vi.advanceTimersByTimeAsync(3000)
-    expect(supabaseState.tables).toEqual(['merch_orders'])
+    expect(server.status).toHaveBeenLastCalledWith('/api/merch/payment-status?kind=order&id=chk-1')
     expect(screen.getByText('Cancel order')).toBeInTheDocument()
   })
 })
