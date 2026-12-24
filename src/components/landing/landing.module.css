@@ -15,10 +15,16 @@
   --sky-late: linear-gradient(#a5dfda, #e4f3e9 20%, #ffe2bd 40%);
   --sky-closing: linear-gradient(#a5dfda, #e4f3e9 45%, #ffe2bd 88%);
   --far-early: #2f7478;
+  --hills-early: #8c8b76;
+  --hills: #b7d3c7;
   --far: #7fbcb6;
   --near: #0f5f5d;
   --sun-early: #ffd08f;
   --sun: #ffe3b3;
+  --sun-closing: #ffcf87;
+  --lights: #ffe6bb;
+  --edge: #3a8a86;
+  --cloud: #fff;
 
   overflow-x: clip;
   background: var(--page);
@@ -32,10 +38,16 @@
   --sky-late: linear-gradient(#0d3b42, #2a6365 18%, #a8765a 40%);
   --sky-closing: linear-gradient(#0d3b42, #245a5d 45%, #a8765a 92%);
   --far-early: #113c40;
+  --hills-early: #333f3e;
+  --hills: #54685f;
   --far: #2a5f60;
   --near: #0a3335;
   --sun-early: #e0a878;
   --sun: #f0c493;
+  --sun-closing: #eeb27c;
+  --lights: #ffcf8f;
+  --edge: #1f585a;
+  --cloud: #c98f6c;
 }
 .page { background: var(--page); }
 .wash { background: var(--wash); }
@@ -64,8 +76,14 @@
 }
 .skyline { position: absolute; z-index: -1; top: 60px; left: 0; width: 100%; height: 300px; overflow: visible; }
 .ground { position: absolute; z-index: -1; inset: 358px 0 0; background: var(--near); }
-.skyline [data-layer="far"], .closingSkyline [data-layer="far"] { fill: var(--far); }
-.skyline [data-layer="near"], .closingSkyline [data-layer="near"] { fill: var(--near); }
+.root [data-layer="hills"] { fill: var(--hills); }
+.root [data-layer="far"] { fill: var(--far); }
+.root [data-layer="near"] { fill: var(--near); }
+.root [data-layer="lights"] { fill: var(--lights); opacity: 0.7; }
+.root [data-layer="edge"] { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.root [data-layer="glass"] { fill: var(--edge); opacity: 0.4; }
+.root [data-layer="sun"] { fill: var(--sun-closing); }
+.root [data-layer="cloud"] { fill: var(--cloud); opacity: 0.5; }
 
 .app {
   background: var(--app);
@@ -127,7 +145,8 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.bibBox[aria-pressed="true"] { border-color: #5cf0e0; box-shadow: 0 0 0 9999px rgb(2 26 29 / 0.55); }
+/* On top, so its shade also covers the other bib and its label */
+.bibBox[aria-pressed="true"] { z-index: 1; border-color: #5cf0e0; box-shadow: 0 0 0 9999px rgb(2 26 29 / 0.55); }
 .bibBox:focus-visible span { outline: 3px solid #5cf0e0; outline-offset: 2px; }
 @media (max-width: 639px) {
   .photo { aspect-ratio: 0.95; }
@@ -172,7 +191,7 @@
 /* ── Closing call to action ────────────────────────────────────────── */
 
 .closing { position: relative; isolation: isolate; overflow: clip; border-radius: 22px; background: var(--sky-closing); }
-.closingSkyline { position: absolute; z-index: -1; inset: auto 0 0; width: 100%; height: clamp(180px, 24vw, 330px); }
+.closingSkyline { position: absolute; z-index: -1; inset: auto 0 -1px; width: 100%; height: clamp(180px, 24vw, 330px); }
 
 /* ── Motion. Without support, or with less motion asked for, everything
       simply rests in its finished state. ──────────────────────────── */
@@ -189,7 +208,7 @@
   .fresh { animation: fresh 1.8s; }
 
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
-    .dawn, .sun, .skyline, .skyline [data-layer="far"], .ground, .rise {
+    .dawn, .sun, .skyline, .skyline [data-layer="hills"], .skyline [data-layer="far"], .skyline [data-layer="lights"], .ground, .rise {
       animation-duration: auto;
       animation-timing-function: linear;
       animation-fill-mode: both;
@@ -199,10 +218,12 @@
     .dawn { animation-name: dawn; }
     .sun { animation-name: sunrise; }
     .skyline, .ground { animation-name: sink; }
+    .skyline [data-layer="hills"] { animation-name: hills; }
     .skyline [data-layer="far"] { animation-name: haze; }
+    .skyline [data-layer="lights"] { animation-name: lights-out; }
     .rise { animation-name: rise; animation-range: 0 420px; }
 
-    .panel > *, .morningPhoto, .hours::after, .closingSkyline {
+    .panel > *, .morningPhoto, .hours::after, .closingSkyline, .closingSkyline [data-layer="sun"] {
       animation-duration: auto;
       animation-timing-function: linear;
       animation-fill-mode: both;
@@ -212,7 +233,9 @@
     .panel > * + * { animation-range: entry 12% entry 90%; }
     .morningPhoto { animation-name: drift; }
     .hours::after { animation-name: fill-across; animation-range: entry 60% cover 58%; }
-    .closingSkyline { animation-name: emerge; animation-range: entry 0% cover 50%; }
+    .closingSkyline { animation-name: emerge; animation-timeline: --closing; animation-range: entry 0% cover 42%; }
+    .closingSkyline [data-layer="sun"] { animation-name: sun-up; animation-timeline: --closing; animation-range: cover 15% cover 58%; }
+    .closing { view-timeline: --closing; }
   }
   @media (max-width: 767px) {
     .hours::after { animation-name: fill-down; }
@@ -221,7 +244,10 @@
 @keyframes dawn { from { opacity: 1; } }
 @keyframes sunrise { from { translate: 0 175px; background: var(--sun-early); } }
 @keyframes sink { to { translate: 0 46px; } }
+@keyframes hills { from { fill: var(--hills-early); } }
 @keyframes haze { from { fill: var(--far-early); } }
+@keyframes lights-out { from { opacity: 1; } to { opacity: 0.45; } }
+@keyframes sun-up { from { translate: 0 110px; } }
 @keyframes rise { from { translate: 0 150px; scale: 0.94; } }
 @keyframes lift { from { translate: 0 70px; opacity: 0.15; } }
 @keyframes drift { from { translate: 0 -5%; } to { translate: 0 7%; } }
