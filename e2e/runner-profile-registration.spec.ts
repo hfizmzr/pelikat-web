@@ -138,6 +138,27 @@ test.describe('UC11 explore events listing and registration page states', () => 
     await expect(page.getByText('JB Ultra Marathon 2027').first()).toBeVisible()
   })
 
+  test('search also finds a race the runner already joined', async ({ page }) => {
+    await login(page, RUNNER_COMPLETE)
+    await goto(page, '/runner/events?period=all&search=JB%20Ultra')
+    const results = page.getByRole('region', { name: 'Search results' })
+    await expect(results.getByRole('link', { name: /JB Ultra Marathon 2027/ })).toBeVisible({ timeout: 15000 })
+  })
+
+  test('search accepts a place with a comma, as the list shows it', async ({ page }) => {
+    await login(page, RUNNER_COMPLETE)
+    await goto(page, '/runner/events?period=all&search=Dataran%20Merdeka%2C%20Kuala%20Lumpur')
+    const results = page.getByRole('region', { name: 'Search results' })
+    await expect(results.getByRole('link', { name: /KL City Night Run 2026/ })).toBeVisible({ timeout: 15000 })
+  })
+
+  test('an address with two searches uses the first', async ({ page }) => {
+    await login(page, RUNNER_COMPLETE)
+    await goto(page, '/runner/events?period=all&search=JB%20Ultra&search=zzz')
+    await expect(page.getByLabel('Search events and locations')).toHaveValue('JB Ultra', { timeout: 15000 })
+    await expect(page.getByRole('link', { name: /JB Ultra Marathon 2027/ })).toBeVisible()
+  })
+
   test('already-registered physical event displays BIB, category, and post-registration links', async ({ page }) => {
     await login(page, RUNNER_COMPLETE)
     await goto(page, `/runner/events/${KL_NIGHT_RUN_ID}`)

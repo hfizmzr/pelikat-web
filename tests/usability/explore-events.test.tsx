@@ -13,7 +13,7 @@ const race = (id: string, event_date: string, entry: ExploreEvent['entry'] = nul
 })
 const refunded = { paymentStatus: 'refunded', bibNumber: 'N10-001', categoryName: '10K' }
 const events = [race('old', '2026-11-04', refunded), race('today', '2026-12-23'), race('next', '2027-01-10')]
-const show = () => render(<ExploreEvents events={events} today="2026-12-23" search="" />)
+const show = (search = '') => render(<ExploreEvents events={events} today="2026-12-23" search={search} />)
 const names = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
 
 beforeEach(() => window.history.replaceState(null, '', '/runner/events'))
@@ -44,5 +44,22 @@ describe('ExploreEvents', () => {
     window.history.replaceState(null, '', '/runner/events?period=all')
     const { container } = show()
     expect(container.querySelector('input[name="period"]')).toHaveValue('all')
+  })
+
+  it('also finds races the runner already joined, with their status', () => {
+    window.history.replaceState(null, '', '/runner/events?period=all&search=Race')
+    show('Race')
+    const results = within(screen.getByRole('region', { name: 'Search results' }))
+    expect(results.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      '/runner/events/old', '/runner/events/today', '/runner/events/next',
+    ])
+    expect(within(results.getByRole('link', { name: /Race old/ })).getByText('Refunded')).toBeInTheDocument()
+    expect(results.getAllByText('Refunded')).toHaveLength(1)
+  })
+
+  it('lists joined races only once when not searching', () => {
+    window.history.replaceState(null, '', '/runner/events?period=all')
+    show()
+    expect(screen.getAllByText('Race old')).toHaveLength(1)
   })
 })
