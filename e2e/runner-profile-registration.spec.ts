@@ -4,13 +4,15 @@ import { test, expect } from '@playwright/test'
 import { goto, login } from './helpers'
 
 const RUNNER_COMPLETE = 'runner1@pelikat.test'
+// Complete profile, and never entered JB Ultra (runner1 has since registered for it).
+const RUNNER_NOT_ENTERED = 'runner10@pelikat.test'
 const RUNNER_INCOMPLETE = 'runner11@pelikat.test'
 const RUNNER_UNREGISTERED_CLOSED = 'runner7@pelikat.test'
 
 // Seeded events (supabase/seed.sql)
 const KL_NIGHT_RUN_ID = 'd0e5e000-0000-4000-8000-000000000021' // closed, physical — runner1 registered (N10-001), runner7 unregistered
 const VIRTUAL_60K_ID = 'd0e5e000-0000-4000-8000-000000000025' // published, virtual — runner1 registered
-const JB_ULTRA_ID = 'd0e5e000-0000-4000-8000-000000000027' // published, physical, future open reg window — runner1 unregistered
+const JB_ULTRA_ID = 'd0e5e000-0000-4000-8000-000000000027' // published, physical, future open reg window — runner10 unregistered
 
 test.describe('UC10–UC11 unauthenticated redirects', () => {
   for (const path of [
@@ -114,7 +116,7 @@ test.describe('UC10 runner dashboard & profile (PDPA / PII / IC states)', () => 
 
 test.describe('UC11 explore events listing and registration page states', () => {
   test('explore events supports period tabs, registered section, and search filtering', async ({ page }) => {
-    await login(page, RUNNER_COMPLETE)
+    await login(page, RUNNER_NOT_ENTERED)
     await goto(page, '/runner/events')
 
     await expect(page.getByRole('heading', { name: 'Explore events' })).toBeVisible({ timeout: 15000 })
@@ -159,7 +161,7 @@ test.describe('UC11 explore events listing and registration page states', () => 
   })
 
   test('unregistered open event shows category selection, saved profile prefill, and Register now CTA', async ({ page }) => {
-    await login(page, RUNNER_COMPLETE)
+    await login(page, RUNNER_NOT_ENTERED)
     await goto(page, `/runner/events/${JB_ULTRA_ID}`)
 
     await expect(page.getByRole('heading', { name: 'My registration' })).toBeVisible({ timeout: 15000 })

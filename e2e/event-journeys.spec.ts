@@ -1,7 +1,9 @@
 // Covers: FR-20–FR-21 (UC05), FR-23–FR-24 (UC06), FR-37–FR-41 (UC08), FR-38–FR-39 (UC12), FR-54–FR-55, FR-57 (UC13), FR-69–FR-73 (UC16) — organizer & runner event journeys
 
-import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { test, expect, type Page } from '@playwright/test'
+import { goto, keepDesktopView, login } from './helpers'
+
+test.beforeEach(({ page }) => keepDesktopView(page))
 
 /**
  * P4 partner journeys against the RUNNING prod stack (:3000, cloud Supabase).
@@ -27,6 +29,13 @@ const RUNNER = 'runner1@pelikat.test'
  */
 const SEED_ORDER = 'PM-SEED001'
 
+/** The QR code is signed by pelikat-api, which a local web server may not have. */
+async function skipWithoutQrService(page: Page) {
+  const local = new URL(page.url()).hostname === 'localhost'
+  const missing = await page.getByText(/^Secure QR (service|code)/).first().isVisible()
+  test.skip(local && missing, 'pelikat-api is not running, so the bib has no QR code')
+}
+
 test.describe('Organizer: merch hub', () => {
   test('tabs, stat cards and seeded orders render for KL Night Run', async ({ page }) => {
     await login(page, ORGANIZER)
@@ -45,14 +54,15 @@ test.describe('Organizer: merch hub', () => {
     await page.getByRole('tab', { name: 'Orders' }).click()
     const filterTabs = page.getByRole('tablist', { name: 'Filter orders by status' })
     await expect(filterTabs).toBeVisible({ timeout: 15000 })
-    for (const filter of ['All', 'Pending', 'Confirmed', 'Ready', 'Collected', 'Cancelled']) {
-      // Accessible name has no space between label and count ("All4").
-      await expect(filterTabs.getByRole('tab', { name: new RegExp(`^${filter}\\d+$`) })).toBeVisible()
+    for (const filter of ['All', 'Pending', 'Confirmed', 'Ready', 'Collected', 'Shipped', 'Delivered', 'Cancelled']) {
+      // Each filter shows its count, such as "All 4".
+      await expect(filterTabs.getByRole('tab', { name: new RegExp(`^${filter}\\s*\\d+$`) })).toBeVisible()
     }
     await expect(page.getByLabel('Search orders')).toBeVisible()
     // Seeded order row (desktop table cell / mobile order card both expose a
     // per-row select checkbox with the same accessible name).
-    await expect(page.getByRole('checkbox', { name: `Select ${SEED_ORDER}` })).toBeVisible({ timeout: 15000 })  })
+    await expect(page.getByRole('checkbox', { name: `Select ${SEED_ORDER}` })).toBeVisible({ timeout: 15000 })
+  })
 })
 
 test.describe('Organizer: REPC check-in', () => {
@@ -91,26 +101,35 @@ test.describe('Organizer: photo management', () => {
 })
 
 test.describe('Runner: race photo gallery', () => {
-  test('gallery shows the tagged photo with disabled download/share and a working report flow', async ({ page }) => {
+  test('gallery shows the tagged photo with its actions and a working report flow', async ({ page }) => {
     await login(page, RUNNER)
-    await goto(page, `/runner/events/${E1_ID}/gallery`)
-
-    await expect(page.getByRole('heading', { name: 'My photos' })).toBeVisible({ timeout: 15000 })
-    // Track 5 gallery renders "BIB <bib> · <n> photo(s)" (singular for 1 photo).
+    // Needs one of runner1's photos: the placeholder from supabase/seed.sql
+    // (E1), or the real ones uploaded to E3. No photo at all is a failure.
     // Scoped to main: Next briefly keeps a hidden streamed copy outside it.
-    // Needs runner1's photo from supabase/seed.sql; an empty gallery is a failure.
-    const badge = page.getByRole('main').getByText(/BIB N10-001 · [1-9]\d* photos?/)
+    const badge = page.getByRole('main').getByText(/BIB (N10|PH21)-001 · [1-9]\d* photos?/)
+    let galleryPath = ''
+    for (const eventId of [E1_ID, E3_ID]) {
+      galleryPath = `/runner/events/${eventId}/gallery`
+      await goto(page, galleryPath)
+      await expect(page.getByRole('heading', { name: 'My photos' })).toBeVisible({ timeout: 15000 })
+      await expect(badge.or(page.getByRole('main').getByText('No photos found yet'))).toBeVisible()
+      if (await badge.isVisible()) break
+    }
     await expect(badge).toBeVisible()
     // The grid shows photos only; the actions are in the viewer.
     await page.getByRole('button', { name: /^View photo 1 of/ }).click()
     await expect(page.getByRole('dialog', { name: 'Photo viewer' })).toBeVisible()
 
-    // Placeholder storage objects (no signed URL): download/share stay disabled…
     const download = page.getByTitle('Download photo').first()
     const share = page.getByTitle('Share photo').first()
-    await expect(download).toBeDisabled()
-    await expect(share).toBeDisabled()
-    // …but the "not me" report affordance is enabled. Opening it is safe
+    await expect(download).toBeVisible()
+    await expect(share).toBeVisible()
+    if (galleryPath.includes(E1_ID)) {
+      // The placeholder has no file behind it, so both stay disabled.
+      await expect(download).toBeDisabled()
+      await expect(share).toBeDisabled()
+    }
+    // The "not me" report affordance is enabled. Opening it is safe
     // (modal only) — verify the confirm dialog renders, then back out.
     const report = page.getByTitle('Not me? Send back to organizer review').first()
     await expect(report).toBeEnabled()
@@ -120,7 +139,7 @@ test.describe('Runner: race photo gallery', () => {
     await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
     // Reload instead of closing via Cancel to prove the report was NOT
     // submitted (photo badge/count unchanged below) without risking a submit.
-    await goto(page, `/runner/events/${E1_ID}/gallery`)
+    await goto(page, galleryPath)
     await expect(page.getByText('Send this photo back to review?')).toBeHidden()
     await expect(badge).toBeVisible()
   })
@@ -168,8 +187,9 @@ test.describe('Runner: dashboard → digital BIB navigation (FR-38)', () => {
     await page.waitForURL((url) => url.pathname.endsWith('/bib'), { timeout: 15000 })
 
     await expect(page.getByText('PH21-001').first()).toBeVisible({ timeout: 15000 })
-    // Server-rendered secure QR: inline <svg> inside the white pass container.
-    await expect(page.locator('div.bg-white svg').first()).toBeVisible()
+    // Server-rendered secure QR: an inline <svg>.
+    await skipWithoutQrService(page)
+    await expect(page.locator('[data-bib-qr] svg').first()).toBeVisible()
   })
 })
 
@@ -202,7 +222,7 @@ test.describe('Runner: race-day schedule card (FR-54)', () => {
 })
 
 test.describe('Runner: storefront order journey (E9)', () => {
-  test('organizer lists a product, runner checks out, order appears and is cancelled', async ({ page }) => {
+  test('organizer lists a product, runner checks out, order appears and is cancelled', { tag: '@writes' }, async ({ page }) => {
     // Six server-rendered page loads + two logins — Mobile Safari hydration
     // needs more than the default 30s budget.
     test.setTimeout(90_000)
@@ -286,8 +306,8 @@ test.describe('Runner: storefront order journey (E9)', () => {
       await goto(page, `/organizer/merch?event=${E9_ID}`)
     }
     const myCard = page
-      .locator('div.bg-card.rounded-xl.border', { has: page.getByRole('heading', { name: productName }) })
-      .first()
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: productName }) })
     await myCard.getByLabel('Hide from store').click()
     await expect(myCard.getByLabel('Show in store')).toBeVisible({ timeout: 15000 })
   })
@@ -325,16 +345,20 @@ test.describe('Offline BIB access (FR-39/NFR03)', () => {
     await expect(page.getByText('PH21-001').first()).toBeVisible({ timeout: 15000 })
     // Deterministic gate: wait until the SW actually wrote the navigation
     // response into its 'bib-pages' Cache API entry (no sleeps).
-    await page.waitForFunction(async () => {
-      const cache = await caches.open('bib-pages').catch(() => null)
-      if (!cache) return false
-      return Boolean(await cache.match(location.pathname))
-    }, undefined, { timeout: 20000 })
+    // Only a page with its QR code is saved.
+    await skipWithoutQrService(page)
+    await expect
+      .poll(
+        () => page.evaluate(async () => Boolean(await (await caches.open('bib-pages')).match(location.pathname))),
+        { timeout: 20000 }
+      )
+      .toBe(true)
 
     // Offline reload — the BIB pass renders from the SW cache.
     await context.setOffline(true)
     await page.reload()
     await expect(page.getByText('PH21-001').first()).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('[data-bib-qr] svg').first()).toBeVisible()
     await expect(page.getByText('Checked in').first()).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Race-day schedule' })).toBeVisible()
   })

@@ -4,9 +4,10 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vite
 import { render, act, cleanup, waitFor } from '@testing-library/react'
 
 const push = vi.fn()
+const replace = vi.fn()
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push, replace: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push, replace, back: vi.fn() }),
   usePathname: () => window.__orgTestPathname,
 }))
 
@@ -104,5 +105,28 @@ describe('organizer layout routing guards', () => {
     renderLayout('/organizer', 'organizer', { is_active: true })
     await settle()
     expect(push).not.toHaveBeenCalled()
+  })
+})
+
+describe('organizer layout on a phone', () => {
+  const userAgent = navigator.userAgent
+  beforeEach(() => {
+    replace.mockClear()
+    Object.defineProperty(navigator, 'userAgent', { value: 'Android Mobile', configurable: true })
+  })
+  afterEach(() => {
+    cleanup()
+    Object.defineProperty(navigator, 'userAgent', { value: userAgent, configurable: true })
+  })
+
+  it.each(['/organizer/apply', '/organizer/account-inactive'])('stays on %s', async (path) => {
+    renderLayout(path, 'expired', { is_active: false })
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('still opens the phone console for the other pages', async () => {
+    renderLayout('/organizer', 'organizer', { is_active: true })
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/organizer/mobile'))
   })
 })

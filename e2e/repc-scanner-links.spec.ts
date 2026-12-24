@@ -1,7 +1,9 @@
 // Covers: UC06, UC07 / FR-77, NFR04 headers on /repc/scan/[token], NFR05 revocation/invalid token, NFR13 representative proof form
 
 import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { goto, keepDesktopView, login } from './helpers'
+
+test.beforeEach(({ page }) => keepDesktopView(page))
 
 const E3_ID = 'd0e5e000-0000-4000-8000-000000000023'
 const ORGANIZER = 'klcityrunners@pelikat.test'

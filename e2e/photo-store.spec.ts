@@ -1,7 +1,9 @@
 // Covers: UC05, UC13 / FR-76, FR-78 — photo store pricing, Pelikat pool, and runner HD unlock gallery
 
 import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { goto, keepDesktopView, login } from './helpers'
+
+test.beforeEach(({ page }) => keepDesktopView(page))
 
 const E1_ID = 'd0e5e000-0000-4000-8000-000000000021'
 const ADMIN = 'admin1@pelikat.test'

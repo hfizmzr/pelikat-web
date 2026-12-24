@@ -1,7 +1,9 @@
 // Covers: FR-33–FR-36 (UC09 analytics: registration chart, demographics, check-in rate) — organizer analytics
 
 import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { goto, keepDesktopView, login } from './helpers'
+
+test.beforeEach(({ page }) => keepDesktopView(page))
 
 /**
  * FR-33–36 analytics coverage. Component truth (verified in src at the

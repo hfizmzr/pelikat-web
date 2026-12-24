@@ -1,7 +1,9 @@
 // Covers: FR-61, FR-62, FR-64, FR-65 (UC14 badges, e-certificates, run-log history & share card); FR-29–FR-32 (UC17 notifications, Web Push settings & broadcast composer); NFR12
 
 import { test, expect } from '@playwright/test'
-import { goto, login } from './helpers'
+import { goto, keepDesktopView, login } from './helpers'
+
+test.beforeEach(({ page }) => keepDesktopView(page))
 
 const RUNNER = 'runner1@pelikat.test'
 const ORGANIZER = 'klcityrunners@pelikat.test'

@@ -72,6 +72,9 @@ pnpm test:e2e         # playwright E2E (auth flows, PWA install/offline, touch t
 pnpm test:e2e:pwa     # playwright PWA config
 pnpm test:k6          # k6 load test
 pnpm test:k6:local    # k6 load test (local config)
+# Tests tagged @writes change the database they run against; leave them out with:
+pnpm test:e2e --grep-invert @writes
+# E2E_BASE_URL=https://... runs the tests against a server that is already up
 # also: test:watch, test:ui, test:e2e:ui
 ```
 

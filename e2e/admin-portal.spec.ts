@@ -33,8 +33,8 @@ test('admin overview renders aggregate KPI cards with counts (FR-06/07)', async 
   await goto(page, '/admin')
 
   await expect(page.getByText('Active organizers').first()).toBeVisible()
-  await expect(page.getByText('Registrations', { exact: true }).first()).toBeVisible()
-  await expect(page.getByText('Events', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Registrations', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByText('Events', { exact: true }).filter({ visible: true }).first()).toBeVisible()
 })
 // FR-03: /admin/organizers is the tenant directory with server-side
 // search/filter/sort over the organizers table
