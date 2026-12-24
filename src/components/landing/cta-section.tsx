@@ -23,7 +23,7 @@ export function CTASection() {
             <Link href="/register">Create runner account</Link>
           </Button>
         </div>
-        <Skyline className={styles.closingSkyline} />
+        <Skyline sunrise className={styles.closingSkyline} />
       </section>
     </Container>
   )
