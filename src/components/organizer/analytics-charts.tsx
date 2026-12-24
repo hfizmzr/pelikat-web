@@ -185,7 +185,7 @@ export default function OrganizerAnalyticsCharts({ data }: { data: AnalyticsData
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="pl-6">Event</TableHead>
                     <TableHead className="hidden text-right @2xl:table-cell">Paid registrations</TableHead>
-                    <TableHead className="text-right max-@2xl:pr-6">Revenue (RM)</TableHead>
+                    <TableHead className="text-right @max-2xl:pr-6">Revenue (RM)</TableHead>
                     <TableHead className="hidden pr-6 text-right @2xl:table-cell">Avg / registration</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -199,7 +199,7 @@ export default function OrganizerAnalyticsCharts({ data }: { data: AnalyticsData
                         </p>
                       </TableCell>
                       <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{event.paid}</TableCell>
-                      <TableCell className="text-right tabular-nums max-@2xl:pr-6">{event.revenue.toFixed(2)}</TableCell>
+                      <TableCell className="text-right tabular-nums @max-2xl:pr-6">{event.revenue.toFixed(2)}</TableCell>
                       <TableCell className="hidden pr-6 text-right tabular-nums text-muted-foreground @2xl:table-cell">
                         {average(event.revenue, event.paid)}
                       </TableCell>
@@ -215,7 +215,7 @@ export default function OrganizerAnalyticsCharts({ data }: { data: AnalyticsData
                       </p>
                     </TableCell>
                     <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{totalPaid}</TableCell>
-                    <TableCell className="text-right tabular-nums max-@2xl:pr-6">{totalRevenue.toFixed(2)}</TableCell>
+                    <TableCell className="text-right tabular-nums @max-2xl:pr-6">{totalRevenue.toFixed(2)}</TableCell>
                     <TableCell className="hidden pr-6 text-right tabular-nums text-muted-foreground @2xl:table-cell">
                       {average(totalRevenue, totalPaid)}
                     </TableCell>

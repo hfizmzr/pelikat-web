@@ -131,7 +131,7 @@ export default async function OrganizerEventsPage() {
           )}
         </div>
         <div className="flex items-center gap-2 @4xl:justify-end">
-          <Button asChild variant="ghost" className="max-@4xl:order-1">
+          <Button asChild variant="ghost" className="@max-4xl:order-1">
             <Link href={`/organizer/events/${event.id}/checkin`}>
               <QrCode />
               Check-in

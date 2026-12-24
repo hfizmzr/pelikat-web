@@ -1,16 +1,20 @@
 'use client'
 
-import { statusLabel } from '@/components/ui/status-tag'
+import { StatusTag, statusLabel } from '@/components/ui/status-tag'
 import { useState, useEffect, useCallback } from 'react'
 import type { LucideIcon } from "lucide-react"
-import { BadgeCheck, History, Loader2, Lock, LogIn, RefreshCw, Shield, UserCog } from "lucide-react"
+import { BadgeCheck, History, LoaderCircle, Lock, LogIn, RefreshCw, Shield } from "lucide-react"
+import { AdminCard, WIDE } from '@/components/admin/admin-card'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 
 interface IAMRole {
   role: string
   scope: string
   count: number | string
-  color: string
   description: string
 }
 
@@ -19,7 +23,6 @@ interface SecurityPolicy {
   scope: string
   status: string
   icon: LucideIcon
-  color: string
   detail: string
 }
 
@@ -81,162 +84,105 @@ export default function AdminSecurityPage() {
     {
       label: 'Accounts',
       value: stats ? stats.totalIdentities.toLocaleString() : '—',
-      unit: 'Accounts',
-      icon: UserCog,
-      color: 'text-primary',
-      bg: 'bg-primary/20',
       sub: `${stats?.organizersCount ?? 0} organizers · ${stats?.runnersCount ?? 0} runners`,
     },
     {
       label: 'PDPA consent given',
       value: stats?.pdpaConsentRate || '—',
-      unit: '',
-      icon: Shield,
-      color: 'text-success',
-      bg: 'bg-success/20',
       sub: 'Runners who agreed to the privacy notice',
     },
     {
       label: 'Audit log entries',
-      value: stats ? stats.auditLogsCount.toLocaleString() : '0',
-      unit: 'Events',
-      icon: History,
-      color: 'text-primary',
-      bg: 'bg-primary/20',
+      value: stats ? stats.auditLogsCount.toLocaleString() : '—',
       sub: 'All time',
     },
   ]
 
+  const spinner = (label: string) => (
+    <div role="status" className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
+      <LoaderCircle aria-hidden="true" className="size-6 animate-spin" />
+      {label}
+    </div>
+  )
+
   return (
-    <div className="flex flex-col gap-8 font-inter text-foreground">
-      {/* ── Page Header ──────────────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">Security</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">Who can access what, and PDPA consent records</p>
-        </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Security"
+        description="Who can access what, and PDPA consent records"
+        actions={
+          <Button variant="outline" onClick={() => fetchSecurityData(true)} disabled={refreshing}>
+            <RefreshCw aria-hidden="true" className={refreshing ? 'animate-spin' : undefined} />
+            Re-audit access controls
+          </Button>
+        }
+      />
 
-        <button
-          onClick={() => fetchSecurityData(true)}
-          disabled={refreshing}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-accent text-foreground text-[13px] font-medium hover:bg-accent hover:text-primary transition-[color,background-color,border-color,opacity] border border-border/30"
-        >
-          <RefreshCw className={`size-[16px] ${refreshing ? 'animate-spin' : ''}`} />
-          <span>Re-audit access controls</span>
-        </button>
-      </div>
-
-      {/* ── Metric Cards ─────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {metricCards.map((m, i) => (
-          <div key={i} className="rounded-xl bg-card border border-border p-5 flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] text-muted-foreground">{m.label}</span>
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-[28px] font-medium leading-none text-foreground tabular-nums">{m.value}</span>
-              {m.unit && <span className="text-[13px] text-muted-foreground">{m.unit}</span>}
-            </div>
-            <p className="text-[13px] text-muted-foreground">{m.sub}</p>
-          </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        {metricCards.map((m) => (
+          <StatTile key={m.label} label={m.label} value={m.value} hint={m.sub} />
         ))}
       </div>
 
-      {/* ── IAM Role Matrix ──────────────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
-        <div className="p-5 border-b border-border/30 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <UserCog className="text-primary size-[20px]" />
-            <h2 className="font-jakarta font-medium text-[18px] text-foreground">IAM role access matrix</h2>
-          </div>
-          <span className="text-[11px] text-muted-foreground font-mono">Live identity counts</span>
-        </div>
+      <AdminCard title="IAM role access matrix" note="Live identity counts">
+        {loading ? (
+          spinner('Auditing IAM principals...')
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-6">Role tier</TableHead>
+                <TableHead className={WIDE}>Access boundary scope</TableHead>
+                <TableHead className="text-right @max-3xl:pr-6">Active principals</TableHead>
+                <TableHead className={`${WIDE} pr-6`}>Description</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {roles.map((r) => (
+                <TableRow key={r.role}>
+                  <TableCell className="pl-6 whitespace-normal">
+                    <p className="font-medium">{statusLabel(r.role)}</p>
+                    <p className="text-[13px] text-muted-foreground @3xl:hidden">{r.scope}</p>
+                    <p className="text-[13px] text-muted-foreground @3xl:hidden">{r.description}</p>
+                  </TableCell>
+                  <TableCell className={`${WIDE} whitespace-normal text-muted-foreground`}>{r.scope}</TableCell>
+                  <TableCell className="text-right align-top font-medium tabular-nums @max-3xl:pr-6 @3xl:align-middle">{r.count}</TableCell>
+                  <TableCell className={`${WIDE} pr-6 whitespace-normal text-muted-foreground`}>{r.description}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </AdminCard>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-border/30">
-                {['Role tier', 'Access boundary scope', 'Active principals', 'Description'].map((h) => (
-                  <th key={h} className="py-3 px-5 text-[11px] font-medium text-muted-foreground">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-accent/30 text-[13px]">
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="py-12 text-center text-muted-foreground">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary mb-2" />
-                    <span>Auditing IAM principals...</span>
-                  </td>
-                </tr>
-              ) : (
-                roles.map((r, i) => (
-                  <tr key={i} className="hover:bg-card/50 transition-colors">
-                    {/* Role */}
-                    <td className="py-4 px-5">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${r.color}`}>
-                        {statusLabel(r.role)}
-                      </span>
-                    </td>
-
-                    {/* Scope */}
-                    <td className="py-4 px-5 text-muted-foreground">
-                      {r.scope}
-                    </td>
-
-                    {/* Count */}
-                    <td className="py-4 px-5 font-mono font-medium text-foreground">
-                      {r.count}
-                    </td>
-
-                    {/* Description */}
-                    <td className="py-4 px-5 text-[12px] text-muted-foreground">
-                      {r.description}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* ── Security Policy Checklist ────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border overflow-hidden">
-        <div className="px-5 py-4 border-b border-border">
-          <h2 className="font-medium text-[16px] text-foreground">Security policies</h2>
-        </div>
-
-        <div className="divide-y divide-accent/30">
-          {loading ? (
-            <div className="py-12 text-center text-muted-foreground">
-              <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary mb-2" />
-              <span>Verifying compliance policies...</span>
-            </div>
-          ) : (
-            policies.map((p, i) => (
-              <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 hover:bg-card/50 transition-colors">
-                <div className="flex items-start gap-3">
-                  <span className={`size-[22px] ${p.color} mt-0.5`}><p.icon className="size-[22px]" /></span>
-                  <div>
-                    <p className="text-[14px] font-medium text-foreground font-jakarta">{p.name}</p>
-                    <p className="text-[12px] text-muted-foreground font-inter">{p.detail}</p>
-                    <p className="text-[11px] text-muted-foreground font-mono mt-0.5">Boundary: {p.scope}</p>
+      <AdminCard title="Security policies">
+        {loading ? (
+          spinner('Verifying compliance policies...')
+        ) : (
+          <ul className="divide-y px-6">
+            {policies.map((p) => (
+              <li key={p.name} className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
+                <div className="flex items-start gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-secondary text-secondary-foreground"
+                  >
+                    <p.icon className="size-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-medium">{p.name}</p>
+                    <p className="text-sm wrap-anywhere text-muted-foreground">{p.detail}</p>
+                    <p className="text-[13px] text-muted-foreground">Boundary: {p.scope}</p>
                   </div>
                 </div>
-
-                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border self-start sm:self-center ${
-                  p.status === 'enforced'
-                    ? 'text-success bg-success/10 border-success/20'
-                    : 'text-destructive bg-destructive/10 border-destructive/30 dark:border-destructive/20'
-                }`}>
+                <StatusTag tone={p.status === 'enforced' ? 'success' : 'destructive'} className="self-start max-sm:ml-[58px] sm:self-center">
                   {statusLabel(p.status)}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+                </StatusTag>
+              </li>
+            ))}
+          </ul>
+        )}
+      </AdminCard>
     </div>
   )
 }

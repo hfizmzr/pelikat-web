@@ -1,5 +1,6 @@
 'use client'
 
+import { LoaderCircle } from 'lucide-react'
 import { Suspense, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -40,7 +41,7 @@ export default function CallbackPage() {
       fallback={
         <div className="flex min-h-dvh items-center justify-center bg-background">
           <div className="text-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4" />
+            <LoaderCircle aria-hidden="true" className="mx-auto mb-4 size-8 animate-spin text-muted-foreground" />
             <p className="text-muted-foreground">Processing login...</p>
           </div>
         </div>

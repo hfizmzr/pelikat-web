@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/requireRole'
-import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { PhotoUploader } from '@/components/events/photo-uploader'
 import { PhotoBatchList } from '@/components/events/photo-batch-list'
@@ -72,28 +71,21 @@ export default async function AdminEventPhotosPage({ params }: { params: Promise
   const isVirtual = event.event_type === 'virtual'
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/admin/settings">
-            <ArrowLeft className="mr-1 h-4 w-4" /> Commissions
-          </Link>
-        </Button>
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{event.name}</h1>
-          <p className="text-sm text-muted-foreground">Pelikat photos · organized by {organizerName}</p>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        back={{ href: '/admin/settings', label: 'Commissions' }}
+        title={event.name}
+        description={`Pelikat photos · organized by ${organizerName}`}
+      />
 
       <div className="grid gap-3 sm:grid-cols-3">
         {counts.map((row) => (
-          <div key={row.label} className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">{row.label} photos</p>
-            <p className="mt-2 text-[28px] leading-none font-medium tabular-nums">{row.total}</p>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {row.ready} watermarked{row.failed > 0 ? ` · ${row.failed} failed` : ''}
-            </p>
-          </div>
+          <StatTile
+            key={row.label}
+            label={`${row.label} photos`}
+            value={row.total}
+            hint={`${row.ready} watermarked${row.failed > 0 ? ` · ${row.failed} failed` : ''}`}
+          />
         ))}
       </div>
 

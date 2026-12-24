@@ -6,9 +6,11 @@ import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { BrandLink } from '@/components/brand-mark'
+import { Button } from '@/components/ui/button'
 import {
   Sheet,
   SheetContent,
+  SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { clearSavedPages } from '@/lib/bib-cache'
@@ -70,8 +72,6 @@ interface NavItem {
   title: string
   href: string
   icon: LucideIcon
-  badge?: string
-  pulse?: boolean
 }
 
 const platformNav: NavItem[] = [
@@ -106,69 +106,64 @@ function SidebarContent({
   const isActive = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href)
 
-  const NavRow = ({ item }: { item: NavItem }) => {
-    const active = isActive(item.href)
-    return (
-      <Link
-        href={item.href}
-        aria-current={active ? 'page' : undefined}
-        className={cn(
-          'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14px] transition-colors',
-          active
-            ? 'bg-accent text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-        )}
-      >
-        <item.icon className={cn('size-[18px] shrink-0', active && 'text-primary')} strokeWidth={1.75} />
-        <span className="flex-1 truncate">{item.title}</span>
-        {item.href === '/admin/organizers' && activeOrgCount > 0 && (
-          <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{activeOrgCount}</span>
-        )}
-      </Link>
-    )
-  }
-
   return (
-    <div className="flex h-full w-64 flex-col overflow-y-auto border-r border-border bg-sidebar select-none scrollbar-none">
-      <div className={cn('flex h-16 shrink-0 items-center justify-between gap-2 px-5', headerClassName)}>
-        <BrandLink href="/admin" label="Admin dashboard" />
-        <span className="text-[12px] text-muted-foreground">Admin</span>
+    <div className="flex h-full w-64 flex-col bg-sidebar">
+      <div className={cn('flex shrink-0 items-center gap-3 px-6 pt-5 pb-4', headerClassName)}>
+        <BrandLink href="/admin" label="Admin dashboard" wordmark={false} size="lg" />
+        <div className="min-w-0">
+          <p className="text-[17px] leading-tight font-semibold text-sidebar-foreground">Pelikat</p>
+          <p className="text-[13px] text-muted-foreground">Admin</p>
+        </div>
       </div>
 
-      <nav className="flex flex-1 flex-col px-3 pb-4" aria-label="Admin">
+      <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-1" aria-label="Admin">
         {[
           { label: 'Platform', items: platformNav },
           { label: 'Governance', items: governanceNav },
         ].map((section) => (
-          <div key={section.label} className="mt-5 first:mt-2">
-            <p className="mb-2 px-2.5 text-[12px] text-muted-foreground">{section.label}</p>
-            <div className="flex flex-col gap-0.5">
-              {section.items.map((item) => <NavRow key={item.href} item={item} />)}
-            </div>
+          <div key={section.label} className="flex flex-col gap-1">
+            <p className="px-4 pb-1 text-[13px] text-muted-foreground">{section.label}</p>
+            {section.items.map((item) => {
+              const active = isActive(item.href)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex min-h-11 shrink-0 items-center gap-3.5 rounded-full px-4 text-[15px] outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 forced-colors:aria-[current=page]:outline-2',
+                    active
+                      ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
+                      : 'font-medium text-sidebar-foreground hover:bg-accent'
+                  )}
+                >
+                  <item.icon className="size-5 shrink-0" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />
+                  <span className="flex-1 truncate">{item.title}</span>
+                  {item.href === '/admin/organizers' && activeOrgCount > 0 && (
+                    <span className="text-[13px] font-medium tabular-nums">{activeOrgCount}</span>
+                  )}
+                </Link>
+              )
+            })}
           </div>
         ))}
       </nav>
 
-      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-3">
-        <div className="flex min-w-0 items-center gap-2.5 px-1">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-[13px] font-medium text-foreground">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-3">
+        <div className="flex min-w-0 items-center gap-3 pl-3">
+          <div
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-[14px] font-semibold text-sidebar-accent-foreground"
+          >
             {user?.email?.[0]?.toUpperCase() ?? 'A'}
           </div>
-          <div className="min-w-0">
-            <p className="truncate text-[13px] text-foreground">
-              {user?.user_metadata?.full_name ?? user?.email?.split('@')[0] ?? 'Admin'}
-            </p>
-            <p className="text-[12px] text-muted-foreground">Platform admin</p>
-          </div>
+          <span className="truncate text-[14px] text-sidebar-foreground">
+            {user?.user_metadata?.full_name ?? user?.email?.split('@')[0] ?? 'Admin'}
+          </span>
         </div>
-        <button
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          title="Sign out"
-          aria-label="Sign out"
-          onClick={onLogout}
-        >
-          <LogOut className="size-[18px]" strokeWidth={1.75} />
-        </button>
+        <Button variant="ghost" size="icon" onClick={onLogout} title="Sign out" aria-label="Sign out">
+          <LogOut className="size-5" strokeWidth={1.75} />
+        </Button>
       </div>
     </div>
   )
@@ -195,19 +190,21 @@ export function AdminMobileNav() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <button aria-label="Open menu" className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors lg:hidden">
+        <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
           <Menu className="size-5" strokeWidth={1.75} />
-        </button>
+        </Button>
       </SheetTrigger>
       <SheetContent
         side="left"
-        className="w-64 p-0 border-r border-border bg-sidebar"
+        className="w-64 gap-0 overflow-hidden rounded-r-3xl border-r-0 bg-sidebar p-0"
+        aria-describedby={undefined}
         // Close the sheet when any link inside it is followed (nav items, the
         // logo): the layout persists across navigations, so it would stay open.
         onClickCapture={(e) => {
           if ((e.target as HTMLElement).closest('a[href]')) setOpen(false)
         }}
       >
+        <SheetTitle className="sr-only">Menu</SheetTitle>
         <SidebarContent
           pathname={pathname}
           user={user}

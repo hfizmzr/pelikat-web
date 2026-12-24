@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { Loader2, Percent, RotateCcw, Save } from 'lucide-react'
+import { LoaderCircle, RotateCcw } from 'lucide-react'
+import { AdminCard } from '@/components/admin/admin-card'
 import { toast } from 'sonner'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
@@ -219,20 +220,10 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
       : (data?.merchProducts ?? []).filter((m) => m.eventId === eventFilter)
 
   return (
-    <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
-      <div className="p-5 border-b border-border/30 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          <Percent className="text-primary size-5" />
-          <div>
-            <h2 className="font-jakarta font-medium text-[16px] text-foreground">
-              Commission overrides
-            </h2>
-            <p className="text-[11px] text-muted-foreground font-inter">
-              Leave blank to inherit platform defaults. Photo % applies to physical runs only.
-            </p>
-          </div>
-        </div>
-
+    <AdminCard
+      title="Commission overrides"
+      note="Leave blank to inherit platform defaults. Photo % applies to physical runs only."
+      action={
         <Select value={eventFilter} onValueChange={setEventFilter}>
           <SelectTrigger className="w-full sm:w-[220px]" aria-label="Filter overrides by event">
             <SelectValue placeholder="All events" />
@@ -246,13 +237,11 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
             ))}
           </SelectContent>
         </Select>
-      </div>
-
-      <div className="p-5">
+      }
+    >
+      <div className="px-6 pt-1 pb-3">
         {loading ? (
-          <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          </div>
+          <LoaderCircle aria-label="Loading commission overrides" className="mx-auto my-8 size-6 animate-spin text-muted-foreground" />
         ) : (
           <Tabs defaultValue="categories" className="gap-4">
             <TabsList className="w-full sm:w-fit overflow-x-auto justify-start">
@@ -262,11 +251,11 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
 
             <TabsContent value="categories">
               {filteredCategories.length === 0 ? (
-                <p className="text-[13px] text-muted-foreground py-6 text-center">
+                <p className="py-6 text-center text-muted-foreground">
                   No categories found.
                 </p>
               ) : (
-                <div className="divide-y divide-border/40">
+                <div className="divide-y">
                   {filteredCategories.map((cat) => {
                     const busy = savingKey === `category-${cat.id}`
                     const photoBusy = savingKey === `photo-${cat.eventId}`
@@ -279,13 +268,13 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                         className="py-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
                       >
                         <div className="min-w-0">
-                          <p className="text-[13px] font-medium text-foreground truncate">
+                          <p className="font-medium wrap-anywhere">
                             {cat.name}{' '}
                             <span className="font-normal text-muted-foreground">
                               · RM {Number(cat.price).toFixed(2)}
                             </span>
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-[13px] wrap-anywhere text-muted-foreground">
                             {isPhysical
                               ? `${cat.eventName} · Effective: Reg ${cat.effectiveFeePct}% · Photo ${effectivePhoto}%`
                               : `${cat.eventName} · Virtual · Effective: Reg ${cat.effectiveFeePct}%`}
@@ -295,7 +284,7 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                           <div className="flex items-center gap-1.5">
                             <label
                               htmlFor={`cat-reg-${cat.id}`}
-                              className="text-[11px] text-muted-foreground"
+                              className="text-sm text-muted-foreground"
                             >
                               Reg %
                             </label>
@@ -311,7 +300,7 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                               onChange={(e) =>
                                 setCategoryDrafts((p) => ({ ...p, [cat.id]: e.target.value }))
                               }
-                              className="w-24 h-8 text-[12px]"
+                              className="w-24"
                               disabled={busy || photoBusy}
                             />
                           </div>
@@ -319,7 +308,7 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                             <div className="flex items-center gap-1.5">
                               <label
                                 htmlFor={`cat-photo-${cat.id}`}
-                                className="text-[11px] text-muted-foreground"
+                                className="text-sm text-muted-foreground"
                               >
                                 Photo %
                               </label>
@@ -338,12 +327,12 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                                     [cat.eventId]: e.target.value,
                                   }))
                                 }
-                                className="w-24 h-8 text-[12px]"
+                                className="w-24"
                                 disabled={busy || photoBusy}
                               />
                               {cat.photoFeePct != null && (
                                 <Button
-                                  size="sm"
+                                  size="icon"
                                   variant="ghost"
                                   onClick={() => resetEventPhoto(cat)}
                                   disabled={busy || photoBusy}
@@ -351,42 +340,37 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                                   title={`Reset event photo % override for ${cat.eventName}`}
                                 >
                                   {photoBusy ? (
-                                    <Loader2 className="size-3.5 animate-spin" />
+                                    <LoaderCircle aria-hidden="true" className="animate-spin" />
                                   ) : (
-                                    <RotateCcw className="size-3.5" />
+                                    <RotateCcw aria-hidden="true" />
                                   )}
                                 </Button>
                               )}
                               <Link
                                 href={`/admin/events/${cat.eventId}/photos`}
-                                className="text-[11px] text-primary underline-offset-2 hover:underline"
+                                className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
                               >
                                 Photos
                               </Link>
                             </div>
                           )}
                           <Button
-                            size="sm"
                             variant="outline"
                             onClick={() => saveCategory(cat)}
                             disabled={busy || photoBusy}
                           >
-                            {busy ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              <Save className="size-3.5" />
-                            )}
-                            <span>Save</span>
+                            {busy && <LoaderCircle aria-hidden="true" className="animate-spin" />}
+                            Save
                           </Button>
                           {hasCategoryOverride && (
                             <Button
-                              size="sm"
+                              size="icon"
                               variant="ghost"
                               onClick={() => resetCategory(cat)}
                               disabled={busy || photoBusy}
                               aria-label={`Reset override for ${cat.name}`}
                             >
-                              <RotateCcw className="size-3.5" />
+                              <RotateCcw aria-hidden="true" />
                             </Button>
                           )}
                         </div>
@@ -399,11 +383,11 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
 
             <TabsContent value="merch">
               {filteredMerch.length === 0 ? (
-                <p className="text-[13px] text-muted-foreground py-6 text-center">
+                <p className="py-6 text-center text-muted-foreground">
                   No merch products found.
                 </p>
               ) : (
-                <div className="divide-y divide-border/40">
+                <div className="divide-y">
                   {filteredMerch.map((item) => {
                     const busy = savingKey === `merch-${item.id}`
                     return (
@@ -412,13 +396,13 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                         className="py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0">
-                          <p className="text-[13px] font-medium text-foreground truncate">
+                          <p className="font-medium wrap-anywhere">
                             {item.name}{' '}
                             <span className="font-normal text-muted-foreground">
                               · RM {Number(item.price).toFixed(2)}
                             </span>
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-[13px] wrap-anywhere text-muted-foreground">
                             {item.eventName ?? 'Standalone'} · {item.organizerName} · Effective:{' '}
                             {item.effectiveFeePct}%
                           </p>
@@ -435,25 +419,20 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                             onChange={(e) =>
                               setMerchDrafts((p) => ({ ...p, [item.id]: e.target.value }))
                             }
-                            className="w-24 h-8 text-[12px]"
+                            className="w-24"
                             disabled={busy}
                           />
                           <Button
-                            size="sm"
                             variant="outline"
                             onClick={() => saveMerch(item)}
                             disabled={busy}
                           >
-                            {busy ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              <Save className="size-3.5" />
-                            )}
-                            <span>Save</span>
+                            {busy && <LoaderCircle aria-hidden="true" className="animate-spin" />}
+                            Save
                           </Button>
                           {item.platformFeePct != null && (
                             <Button
-                              size="sm"
+                              size="icon"
                               variant="ghost"
                               onClick={() =>
                                 runPatches(
@@ -471,7 +450,7 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
                               disabled={busy}
                               aria-label={`Reset override for ${item.name}`}
                             >
-                              <RotateCcw className="size-3.5" />
+                              <RotateCcw aria-hidden="true" />
                             </Button>
                           )}
                         </div>
@@ -484,6 +463,6 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
           </Tabs>
         )}
       </div>
-    </div>
+    </AdminCard>
   )
 }

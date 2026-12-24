@@ -1,6 +1,7 @@
 'use client'
 
-import { Calendar as CalendarIcon, CalendarDays, Search, X } from "lucide-react"
+import { Calendar as CalendarIcon, Search, X } from "lucide-react"
+import { Button } from '@/components/ui/button'
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import {
@@ -16,7 +17,6 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { Calendar } from '@/components/ui/calendar'
-import { cn } from '@/lib/utils'
 
 interface AuditLogFiltersProps {
   onFilterChange: (filters: AuditLogFilters) => void
@@ -65,23 +65,27 @@ export function AuditLogFilters({ onFilterChange }: AuditLogFiltersProps) {
 
   const hasFilters = search || actionType !== 'all' || startDate || endDate
 
+  const dates = [
+    { label: 'From', value: startDate, set: (d: Date | undefined) => { setStartDate(d); emit({ startDate: d }) } },
+    { label: 'To', value: endDate, set: (d: Date | undefined) => { setEndDate(d); emit({ endDate: d }) } },
+  ]
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {/* Search */}
-      <div className="relative flex-1 min-w-[200px]">
-        <Search className="absolute left-3 top-2.5 text-muted-foreground size-[18px] pointer-events-none" />
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="relative min-w-56 flex-1">
+        <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-muted-foreground" />
         <Input
+          aria-label="Search the audit log"
           placeholder="Search by action, actor, or target…"
           value={search}
           onChange={(e) => {
             setSearch(e.target.value)
             emit({ search: e.target.value })
           }}
-          className="pl-9 bg-card border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
+          className="pl-11"
         />
       </div>
 
-      {/* Action type */}
       <Select
         value={actionType}
         onValueChange={(val) => {
@@ -89,77 +93,38 @@ export function AuditLogFilters({ onFilterChange }: AuditLogFiltersProps) {
           emit({ actionType: val })
         }}
       >
-        <SelectTrigger className="w-[150px] bg-card border-border/40 text-foreground text-[13px] rounded-lg focus:ring-1 focus:ring-primary">
-          <SelectValue placeholder="Action type" />
+        <SelectTrigger aria-label="Action type" className="w-40">
+          <SelectValue />
         </SelectTrigger>
-        <SelectContent className="bg-card border-border/40 text-foreground">
+        <SelectContent>
           {ACTION_TYPES.map((t) => (
-            <SelectItem key={t.value} value={t.value} className="text-[13px] focus:bg-accent focus:text-primary">
+            <SelectItem key={t.value} value={t.value}>
               {t.label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
 
-      {/* Start date */}
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-2 rounded-lg border text-[13px] font-inter transition-colors',
-              startDate
-                ? 'bg-primary/10 border-primary/30 text-primary'
-                : 'bg-card border-border/40 text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <CalendarIcon className="size-[16px]" />
-            {startDate ? startDate.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : 'From'}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent className="w-auto p-0 bg-card border border-border/40 rounded-xl">
-          <Calendar
-            mode="single"
-            selected={startDate}
-            onSelect={(d) => { setStartDate(d); emit({ startDate: d }) }}
-            className="text-foreground"
-          />
-        </PopoverContent>
-      </Popover>
+      {dates.map(({ label, value, set }) => (
+        <Popover key={label}>
+          <PopoverTrigger asChild>
+            <Button variant={value ? 'secondary' : 'outline'}>
+              <CalendarIcon aria-hidden="true" />
+              {label}
+              {value && ` ${value.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}`}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-0">
+            <Calendar mode="single" selected={value} onSelect={set} />
+          </PopoverContent>
+        </Popover>
+      ))}
 
-      {/* End date */}
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-2 rounded-lg border text-[13px] font-inter transition-colors',
-              endDate
-                ? 'bg-primary/10 border-primary/30 text-primary'
-                : 'bg-card border-border/40 text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <CalendarDays className="size-[16px]" />
-            {endDate ? endDate.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : 'To'}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent className="w-auto p-0 bg-card border border-border/40 rounded-xl">
-          <Calendar
-            mode="single"
-            selected={endDate}
-            onSelect={(d) => { setEndDate(d); emit({ endDate: d }) }}
-            className="text-foreground"
-          />
-        </PopoverContent>
-      </Popover>
-
-      {/* Clear filters */}
       {hasFilters && (
-        <button
-          onClick={handleReset}
-          className="flex items-center gap-1 px-3 py-2 rounded-lg text-[13px] text-destructive bg-destructive/10 border border-destructive/30 dark:border-destructive/20 hover:bg-destructive/15 transition-colors font-inter"
-        >
-          <X className="size-[16px]" />
+        <Button variant="ghost" onClick={handleReset}>
+          <X aria-hidden="true" />
           Clear
-        </button>
+        </Button>
       )}
     </div>
   )

@@ -55,7 +55,8 @@ test.describe('admin tenant directory (FR-03)', () => {
     await expect(page.getByRole('cell', { name: PENANG })).toBeVisible()
     // Status chips (Active/Inactive/Expiring soon/Expired) render — the seed
     // has active approved tenants, so the exact-text 'Active' badge exists.
-    await expect(page.getByText('Active', { exact: true }).first()).toBeVisible()
+    // Each row holds a phone and a desktop copy of its tag; only one shows.
+    await expect(page.getByText('Active', { exact: true }).filter({ visible: true }).first()).toBeVisible()
   })
 
   test('search input filters the tenant table', async ({ page }) => {

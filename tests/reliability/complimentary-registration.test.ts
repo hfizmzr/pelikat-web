@@ -107,7 +107,8 @@ describe('Reliability: confirmed predicate (paid OR waived)', () => {
 
   it('admin registrations page union admits waived and styles it as confirmed', () => {
     expect(adminPage).toContain("'paid' | 'pending' | 'refunded' | 'waived'")
-    expect(adminPage).toContain("reg.payment_status === 'paid' || reg.payment_status === 'waived'")
+    expect(adminPage).toContain('<StatusTag status={reg.payment_status} />')
+    expect(toneFor('waived')).toBe(toneFor('paid'))
   })
 })
 

@@ -209,7 +209,7 @@ export function RegistrationsPerDayCard({ days }: { days: { date: string; count:
       <div
         role="img"
         aria-label={`Registrations per day, ${first} to ${last}. Highest on ${formatDay(peak.date)} with ${num(peak.count)}.`}
-        className="grid grid-cols-14 items-end gap-1 text-center text-[11px] tabular-nums sm:gap-2 sm:text-[13px]"
+        className="grid grid-cols-14 items-end gap-1 text-center text-[12px] tabular-nums sm:gap-2 sm:text-[13px]"
       >
         {days.map((d) => (
           <div key={d.date} className="flex min-w-0 flex-col gap-1.5" title={`${formatDay(d.date)}: ${num(d.count)}`}>

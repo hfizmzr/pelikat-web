@@ -2,7 +2,12 @@
 
 import { StatusTag, statusLabel } from '@/components/ui/status-tag'
 import { useState, useEffect, useCallback } from 'react'
-import { Loader2, RefreshCw } from "lucide-react"
+import { LoaderCircle, RefreshCw } from "lucide-react"
+import { AdminCard, WIDE } from '@/components/admin/admin-card'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 
 interface ServiceNode {
@@ -68,102 +73,70 @@ export default function AdminNodesPage() {
   ]
 
   return (
-    <div className="flex flex-col gap-8 text-foreground">
-      <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
-        <div>
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">System health</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">Checked every 30 seconds</p>
-        </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="System health"
+        description={lastUpdated ? `Checked every 30 seconds · last at ${lastUpdated}` : 'Checked every 30 seconds'}
+        actions={
+          <Button variant="outline" onClick={() => fetchTelemetry(true)} disabled={refreshing}>
+            <RefreshCw aria-hidden="true" className={refreshing ? 'animate-spin' : undefined} />
+            {refreshing ? 'Checking' : 'Check now'}
+          </Button>
+        }
+      />
 
-        <div className="flex items-center gap-3">
-          {lastUpdated && (
-            <span className="font-mono text-[12px] text-muted-foreground">Last checked {lastUpdated}</span>
-          )}
-          <button
-            onClick={() => fetchTelemetry(true)}
-            disabled={refreshing}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60"
-          >
-            <RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} strokeWidth={1.75} />
-            <span>{refreshing ? 'Checking' : 'Check now'}</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-3">
         {metricCards.map((m) => (
-          <div key={m.label} className="rounded-xl border border-border bg-card p-5">
-            <p className="text-[13px] text-muted-foreground">{m.label}</p>
-            <p className={`mt-2 text-[32px] leading-none font-medium tabular-nums ${m.label === 'Services with problems' && alerts > 0 ? 'text-destructive' : 'text-foreground'}`}>
-              {m.value}{m.unit && <span className="ml-1 text-[14px] font-normal text-muted-foreground">{m.unit}</span>}
-            </p>
-          </div>
+          <StatTile
+            key={m.label}
+            label={m.label}
+            value={m.label === 'Services with problems' && alerts > 0 ? <span className="text-destructive">{m.value}</span> : m.value}
+            unit={m.unit}
+          />
         ))}
       </div>
 
-      {/* ── Services Table ───────────────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border overflow-hidden">
-        <div className="px-5 py-4 border-b border-border">
-          <h2 className="font-medium text-[16px] text-foreground">Services</h2>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-border/30">
-                {['Service', 'Region', 'Latency', 'Status', 'Details'].map((h) => (
-                  <th key={h} className="py-2.5 px-5 text-[12px] font-normal text-muted-foreground">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="py-16 text-center text-muted-foreground">
-                    <Loader2 className="size-6 animate-spin mx-auto text-muted-foreground mb-2" />
-                    <span>Checking services</span>
-                  </td>
-                </tr>
-              ) : (
-                services.map((svc, i) => (
-                  <tr key={i} className="hover:bg-card/50 transition-colors">
-                    {/* Service */}
-                    <td className="py-4 px-5">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-[14px] text-foreground">{svc.name}</span>
-                      </div>
-                    </td>
-
-                    {/* Region */}
-                    <td className="py-4 px-5">
-                      <span className="text-[12px] font-mono text-muted-foreground">
-                        {svc.region}
-                      </span>
-                    </td>
-
-                    {/* Latency */}
-                    <td className="py-4 px-5">
-                      <span className="text-[13px] font-mono tabular-nums text-foreground">{svc.latency}</span>
-                    </td>
-
-                    {/* Status */}
-                    <td className="py-4 px-5">
-                      <StatusTag tone={svc.status === 'operational' ? 'success' : svc.status === 'degraded' ? 'warning' : 'destructive'}>
-                        {statusLabel(svc.status)}
-                      </StatusTag>
-                    </td>
-
-                    {/* Diagnostics */}
-                    <td className="py-4 px-5">
-                      <span className="text-[13px] text-muted-foreground">{svc.details}</span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <AdminCard title="Services">
+        {loading ? (
+          <div role="status" className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
+            <LoaderCircle aria-hidden="true" className="size-6 animate-spin" />
+            Checking services
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-6">Service</TableHead>
+                <TableHead className={WIDE}>Region</TableHead>
+                <TableHead className={WIDE}>Latency</TableHead>
+                <TableHead className="@max-3xl:pr-6 @max-3xl:text-right">Status</TableHead>
+                <TableHead className={`${WIDE} pr-6`}>Details</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {services.map((svc, i) => (
+                <TableRow key={i}>
+                  <TableCell className="pl-6 whitespace-normal">
+                    <p className="font-medium">{svc.name}</p>
+                    <p className="text-[13px] wrap-anywhere text-muted-foreground @3xl:hidden">
+                      {svc.region} · {svc.latency}
+                    </p>
+                    <p className="text-[13px] wrap-anywhere text-muted-foreground @3xl:hidden">{svc.details}</p>
+                  </TableCell>
+                  <TableCell className={`${WIDE} text-muted-foreground`}>{svc.region}</TableCell>
+                  <TableCell className={`${WIDE} tabular-nums`}>{svc.latency}</TableCell>
+                  <TableCell className="@max-3xl:pr-6 @max-3xl:text-right">
+                    <StatusTag tone={svc.status === 'operational' ? 'success' : svc.status === 'degraded' ? 'warning' : 'destructive'}>
+                      {statusLabel(svc.status)}
+                    </StatusTag>
+                  </TableCell>
+                  <TableCell className={`${WIDE} pr-6 whitespace-normal text-muted-foreground`}>{svc.details}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </AdminCard>
     </div>
   )
 }

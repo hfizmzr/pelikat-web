@@ -168,9 +168,6 @@
 
 @layer utilities {
   /* App utilities */
-  /* Legacy admin utility names now resolve to the single brand stack (Geist) —
-     ponytail: rename call sites to font-sans if these drift further. */
-  .font-inter, .font-jakarta { font-family: var(--font-sans); }
   .font-tabular { font-variant-numeric: tabular-nums; }
 
   /* Admin scrollbar hide */

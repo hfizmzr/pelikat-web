@@ -2,11 +2,14 @@
 
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Loader2, Pencil, Store } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -20,7 +23,6 @@ interface OrganizerFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: (organizer: Organizer) => void
-  trigger?: React.ReactNode
 }
 
 function generateSlug(value: string) {
@@ -44,7 +46,7 @@ function getOrganizerFormError(error: { code?: string; message: string; details?
   return { field: 'form' as const, message: error.message }
 }
 
-export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, trigger }: OrganizerFormDialogProps) {
+export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess }: OrganizerFormDialogProps) {
   const [submitting, setSubmitting] = useState(false)
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
@@ -160,32 +162,21 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
   }
 
   return (
-    <>
-      {trigger && (
-        <div onClick={() => onOpenChange(true)} style={{ cursor: 'pointer' }}>
-          {trigger}
-        </div>
-      )}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="bg-card border border-border/40 text-foreground rounded-xl">
+        <DialogContent>
         <DialogHeader>
-          <DialogTitle className="font-jakarta text-[18px] text-foreground flex items-center gap-2">
-            {isEdit ? (
-              <Pencil className="size-[20px] text-primary" />
-            ) : (
-              <Store className="size-[20px] text-primary" />
-            )}
+          <DialogTitle>
             {isEdit ? 'Edit organizer' : 'Add new organizer'}
           </DialogTitle>
-          <DialogDescription className="text-muted-foreground font-inter text-[13px]">
+          <DialogDescription>
             {isEdit
               ? 'Update organizer details. The organizer will still be able to access their dashboard if active.'
               : 'Create a new organizer account. They can then sign in to manage their events.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 mt-1">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor={isEdit ? 'edit-name' : 'name'}>Organizer name</label>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={isEdit ? 'edit-name' : 'name'}>Organizer name</Label>
             <Input
               id={isEdit ? 'edit-name' : 'name'}
               placeholder="e.g., Kuala Lumpur City Run"
@@ -193,11 +184,10 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
               onChange={(e) => setName(e.target.value)}
               onBlur={(e) => !isEdit && !slug && setSlug(generateSlug(e.target.value))}
               required
-              className="bg-background border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor={isEdit ? 'edit-slug' : 'slug'}>URL slug</label>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={isEdit ? 'edit-slug' : 'slug'}>URL slug</Label>
             <Input
               id={isEdit ? 'edit-slug' : 'slug'}
               placeholder="kuala-lumpur-city-run"
@@ -208,15 +198,14 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
               }}
               aria-invalid={Boolean(slugError)}
               required
-              className="bg-background border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
             />
             {slugError && (
-              <p role="alert" className="text-[12px] text-destructive font-inter">{slugError}</p>
+              <p role="alert" className="text-sm text-destructive">{slugError}</p>
             )}
-            <p className="text-[11px] text-muted-foreground font-inter">Used as: pelikat.com/o/{slug}</p>
+            <p className="text-[13px] text-muted-foreground">Used as: pelikat.com/o/{slug}</p>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-muted-foreground font-inter" htmlFor={isEdit ? 'edit-contactEmail' : 'contactEmail'}>Contact email</label>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={isEdit ? 'edit-contactEmail' : 'contactEmail'}>Contact email</Label>
             <Input
               id={isEdit ? 'edit-contactEmail' : 'contactEmail'}
               type="email"
@@ -227,36 +216,26 @@ export function OrganizerFormDialog({ organizer, open, onOpenChange, onSuccess, 
                 if (emailError) setEmailError('')
               }}
               aria-invalid={Boolean(emailError)}
-              className="bg-background border-border/40 text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary rounded-lg text-[13px]"
             />
             {emailError && (
-              <p role="alert" className="text-[12px] text-destructive font-inter">{emailError}</p>
+              <p role="alert" className="text-sm text-destructive">{emailError}</p>
             )}
-            <p className="text-[11px] text-muted-foreground font-inter">Used for login and notifications</p>
+            <p className="text-[13px] text-muted-foreground">Used for login and notifications</p>
           </div>
           {formError && (
-            <p role="alert" className="text-[12px] text-destructive font-inter">{formError}</p>
+            <p role="alert" className="text-sm text-destructive">{formError}</p>
           )}
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              className="px-4 py-2 rounded-lg bg-accent hover:bg-accent text-foreground text-[13px] font-medium font-inter transition-colors border border-border/30"
-              onClick={() => onOpenChange(false)}
-            >
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-[13px] font-medium transition-[color,background-color,border-color,opacity] font-inter disabled:opacity-50"
-            >
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting && <LoaderCircle aria-hidden="true" className="animate-spin" />}
               {isEdit ? 'Save changes' : 'Create organizer'}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
       </Dialog>
-    </>
   )
 }

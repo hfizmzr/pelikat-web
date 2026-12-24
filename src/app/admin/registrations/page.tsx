@@ -1,6 +1,6 @@
 'use client'
 
-import { statusLabel } from '@/components/ui/status-tag'
+import { StatusTag } from '@/components/ui/status-tag'
 import { useState, useEffect, useCallback } from 'react'
 import { Input } from '@/components/ui/input'
 import {
@@ -18,7 +18,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Banknote, Clock, Download, Loader2, Pencil, ReceiptText, RefreshCw, Search, SearchX, Tag, UserPlus, Users, X } from "lucide-react"
+import { Download, LoaderCircle, Pencil, RefreshCw, Search, SearchX, X } from "lucide-react"
+import { AdminCard, WIDE } from '@/components/admin/admin-card'
+import { EmptyState } from '@/components/app/empty-state'
+import { PageHeader } from '@/components/app/page-header'
+import { StatTile } from '@/components/app/stat-tile'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 import { rowsToCsv } from '@/lib/utils'
 
@@ -204,349 +211,262 @@ export default function AdminRegistrationsPage() {
   const checkInRate = metrics.total > 0 ? Math.round((metrics.checkedIn / metrics.total) * 100) : 0
 
   const metricCards = [
-    { label: 'Total registrations', value: metrics.total.toLocaleString(), icon: Users, color: 'text-primary', bg: 'bg-primary/20' },
-    { label: 'Confirmed athletes', value: metrics.paid.toLocaleString(), icon: Banknote, color: 'text-success', bg: 'bg-success/20' },
-    { label: 'Checked in', value: `${metrics.checkedIn.toLocaleString()} (${checkInRate}%)`, icon: UserPlus, color: 'text-primary', bg: 'bg-primary/20' },
-    { label: 'Pending payment', value: metrics.pending.toLocaleString(), icon: Clock, color: 'text-destructive', bg: 'bg-destructive/10 dark:bg-destructive/20' },
+    { label: 'Total registrations', value: metrics.total.toLocaleString() },
+    { label: 'Confirmed athletes', value: metrics.paid.toLocaleString() },
+    { label: 'Checked in', value: metrics.checkedIn.toLocaleString(), unit: `(${checkInRate}%)` },
+    { label: 'Pending payment', value: metrics.pending.toLocaleString() },
   ]
 
+  const registered = (reg: Registration) =>
+    new Date(reg.created_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })
+
+  const checkInTag = (reg: Registration, className?: string) => (
+    <StatusTag tone={reg.checked_in ? 'success' : 'neutral'} className={className}>
+      {reg.checked_in ? 'Checked in' : 'Not checked in'}
+    </StatusTag>
+  )
+
   return (
-    <div className="flex flex-col gap-8 font-inter text-foreground">
-      {/* ── Page Header ──────────────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-[28px] leading-9 font-medium text-foreground">Registrations</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">Every registration across all organizers, with bib numbers and check-in</p>
-        </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Registrations"
+        description="Every registration across all organizers, with bib numbers and check-in"
+        actions={
+          <>
+            <Button variant="outline" onClick={fetchRegistrations} disabled={loading}>
+              <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : undefined} />
+              Refresh
+            </Button>
+            <Button onClick={handleExportCSV} disabled={exporting || registrations.length === 0}>
+              <Download aria-hidden="true" />
+              Export CSV
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={fetchRegistrations}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-foreground text-[13px] font-medium hover:bg-accent hover:text-primary transition-[color,background-color,border-color,opacity] border border-border/30"
-          >
-            <RefreshCw className={`size-[16px] ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-          <button
-            onClick={handleExportCSV}
-            disabled={exporting || registrations.length === 0}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-[13px] font-medium hover:opacity-90 transition-[color,background-color,border-color,opacity] "
-          >
-            <Download className="size-[18px]" />
-            <span>Export CSV</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Metric Cards ─────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {metricCards.map((m, i) => (
-          <div key={i} className="rounded-xl bg-card border border-border p-5 flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] text-muted-foreground">{m.label}</span>
-            </div>
-            <span className="text-[28px] font-medium leading-none text-foreground tabular-nums">{m.value}</span>
-          </div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {metricCards.map((m) => (
+          <StatTile key={m.label} label={m.label} value={m.value} unit={m.unit} />
         ))}
       </div>
 
-      {/* ── Filter Bar ───────────────────────────────────────────────────── */}
-      <div className="bg-card rounded-xl p-4 border border-border/30 flex flex-wrap items-center gap-3">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-[13px] text-muted-foreground size-[18px] pointer-events-none" />
-          <Input
-            placeholder="Search BIB number or athlete..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setPage(1)
-            }}
-            className="pl-9 bg-card border-border/30 text-foreground placeholder:text-muted-foreground text-[13px] focus-visible:ring-1 focus-visible:ring-primary"
-          />
-        </div>
-
-        {/* Event Filter */}
-        <Select
-          value={selectedEvent}
-          onValueChange={(val) => {
-            setSelectedEvent(val)
-            setPage(1)
-          }}
-        >
-          <SelectTrigger className="w-[180px] bg-card border-border/30 text-foreground text-[13px]">
-            <SelectValue placeholder="All events" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border text-foreground">
-            <SelectItem value="all">All events</SelectItem>
-            {events.map((e) => (
-              <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {/* Payment Filter */}
-        <Select
-          value={selectedPayment}
-          onValueChange={(val) => {
-            setSelectedPayment(val)
-            setPage(1)
-          }}
-        >
-          <SelectTrigger className="w-[140px] bg-card border-border/30 text-foreground text-[13px]">
-            <SelectValue placeholder="Payment" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border text-foreground">
-            <SelectItem value="all">All payments</SelectItem>
-            <SelectItem value="paid">Paid</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="refunded">Refunded</SelectItem>
-          </SelectContent>
-        </Select>
-
-        {/* Check-In Filter */}
-        <Select
-          value={selectedCheckIn}
-          onValueChange={(val) => {
-            setSelectedCheckIn(val)
-            setPage(1)
-          }}
-        >
-          <SelectTrigger className="w-[140px] bg-card border-border/30 text-foreground text-[13px]">
-            <SelectValue placeholder="Check-in" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border text-foreground">
-            <SelectItem value="all">All check-ins</SelectItem>
-            <SelectItem value="true">Checked in</SelectItem>
-            <SelectItem value="false">Not checked in</SelectItem>
-          </SelectContent>
-        </Select>
-
-        {/* Reset */}
-        {(search || selectedEvent !== 'all' || selectedPayment !== 'all' || selectedCheckIn !== 'all') && (
-          <button
-            onClick={() => {
-              setSearch('')
-              setSelectedEvent('all')
-              setSelectedPayment('all')
-              setSelectedCheckIn('all')
-              setPage(1)
-            }}
-            className="flex items-center gap-1 text-[12px] text-destructive hover:underline px-2"
-          >
-            <X className="size-[14px]" />
-            Clear
-          </button>
-        )}
-      </div>
-
-      {/* ── Registrations Table ──────────────────────────────────────────── */}
-      <div className="rounded-xl bg-card border border-border/30 overflow-hidden">
-        <div className="p-5 border-b border-border/30 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ReceiptText className="text-primary size-[20px]" />
-            <h2 className="font-jakarta font-medium text-[18px] text-foreground">Live registrations ledger</h2>
-          </div>
-          <span className="text-[12px] text-muted-foreground font-mono">
+      <AdminCard
+        title="Live registrations ledger"
+        action={
+          <span className="text-sm tabular-nums text-muted-foreground">
             Showing {registrations.length} of {totalCount} total
           </span>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2 px-6 pb-2">
+          <div className="relative min-w-56 flex-1">
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label="Search registrations"
+              placeholder="Search BIB number or athlete..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
+              className="pl-11"
+            />
+          </div>
+
+          <Select
+            value={selectedEvent}
+            onValueChange={(val) => {
+              setSelectedEvent(val)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger aria-label="Event" className="w-full sm:w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All events</SelectItem>
+              {events.map((e) => (
+                <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={selectedPayment}
+            onValueChange={(val) => {
+              setSelectedPayment(val)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger aria-label="Payment" className="min-w-36 flex-1 sm:w-40 sm:flex-none">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All payments</SelectItem>
+              <SelectItem value="paid">Paid</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="refunded">Refunded</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={selectedCheckIn}
+            onValueChange={(val) => {
+              setSelectedCheckIn(val)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger aria-label="Check-in" className="min-w-36 flex-1 sm:w-40 sm:flex-none">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All check-ins</SelectItem>
+              <SelectItem value="true">Checked in</SelectItem>
+              <SelectItem value="false">Not checked in</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {(search || selectedEvent !== 'all' || selectedPayment !== 'all' || selectedCheckIn !== 'all') && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setSearch('')
+                setSelectedEvent('all')
+                setSelectedPayment('all')
+                setSelectedCheckIn('all')
+                setPage(1)
+              }}
+            >
+              <X aria-hidden="true" />
+              Clear
+            </Button>
+          )}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-border/30">
-                {['BIB', 'Athlete', 'Event & category', 'Payment', 'Check-in status', 'Date', 'Actions'].map((h) => (
-                  <th key={h} className="py-3 px-5 text-[11px] font-medium text-muted-foreground">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-accent/30 text-[13px]">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="py-16 text-center text-muted-foreground">
-                    <Loader2 className="h-7 w-7 animate-spin mx-auto text-primary mb-2" />
-                    <span>Loading participant records...</span>
-                  </td>
-                </tr>
-              ) : registrations.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-16 text-center text-muted-foreground">
-                    <SearchX className="size-[36px] text-muted-foreground block mb-2" />
-                    No registrations matching the active criteria
-                  </td>
-                </tr>
-              ) : (
-                registrations.map((reg) => (
-                  <tr key={reg.id} className="hover:bg-card/50 transition-colors">
-                    {/* BIB */}
-                    <td className="py-3.5 px-5">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`font-mono tabular-nums ${reg.bib_number ? 'text-foreground' : 'text-muted-foreground'}`}>
-                          {reg.bib_number || 'Not assigned'}
-                        </span>
-                        <button
-                          onClick={() => {
-                            setSelectedReg(reg)
-                            setNewBib(reg.bib_number || '')
-                            setEditBibOpen(true)
-                          }}
-                          title="Reassign BIB"
-                          className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                        >
-                          <Pencil className="size-[14px]" />
-                        </button>
-                      </div>
-                    </td>
-
-                    {/* Athlete */}
-                    <td className="py-3.5 px-5">
-                      <div className="flex flex-col">
-                        <span className="font-medium text-foreground font-jakarta">
-                          {reg.runner_profiles?.full_name || 'Anonymous runner'}
-                        </span>
-                        {reg.runner_profiles?.phone && (
-                          <span className="text-[11px] text-muted-foreground font-mono">
-                            {reg.runner_profiles.phone} · Size {reg.runner_profiles.t_shirt_size || 'M'}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Event & Category */}
-                    <td className="py-3.5 px-5">
-                      <div className="flex flex-col">
-                        <span className="text-foreground font-medium">{reg.events?.name || '—'}</span>
-                        <span className="text-[11px] text-muted-foreground">
-                          {reg.race_categories?.name || 'General'} · RM {(reg.race_categories?.price ?? 0).toFixed(2)}
-                        </span>
-                      </div>
-                    </td>
-
-                    {/* Payment */}
-                    <td className="py-3.5 px-5">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
-                        reg.payment_status === 'paid' || reg.payment_status === 'waived'
-                          ? 'text-success bg-success/10 border-success/20'
-                          : reg.payment_status === 'refunded'
-                            ? 'text-destructive bg-destructive/10 border-destructive/30 dark:border-destructive/20'
-                            : 'text-warning bg-warning/10 border-warning/20'
-                      }`}>
-                        {statusLabel(reg.payment_status)}
+        {loading ? (
+          <div role="status" className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
+            <LoaderCircle aria-hidden="true" className="size-6 animate-spin" />
+            Loading participant records...
+          </div>
+        ) : registrations.length === 0 ? (
+          <EmptyState icon={SearchX} title="No registrations found">
+            No registrations matching the active criteria
+          </EmptyState>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={`${WIDE} pl-6`}>BIB</TableHead>
+                <TableHead className="@max-3xl:pl-6">Athlete</TableHead>
+                <TableHead className={WIDE}>Event & category</TableHead>
+                <TableHead className={WIDE}>Payment</TableHead>
+                <TableHead className={WIDE}>Check-in status</TableHead>
+                <TableHead className={WIDE}>Date</TableHead>
+                <TableHead className={`${WIDE} pr-6 text-right`}>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {registrations.map((reg) => (
+                // On narrow cards: the athlete on top, bib and button on one line below.
+                <TableRow key={reg.id} className="@max-3xl:grid @max-3xl:grid-cols-[1fr_auto]">
+                  <TableCell className="pr-0 pl-6 @max-3xl:order-1 @max-3xl:pt-0">
+                    <div className="flex items-center">
+                      <span className="mr-1 text-muted-foreground @3xl:hidden">Bib</span>
+                      <span className={reg.bib_number ? 'font-medium tabular-nums' : 'text-muted-foreground'}>
+                        {reg.bib_number || 'Not assigned'}
                       </span>
-                    </td>
-
-                    {/* Check-In */}
-                    <td className="py-3.5 px-5">
-                      <button
-                        onClick={() => handleToggleCheckIn(reg)}
-                        disabled={updatingId === reg.id}
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border inline-flex items-center gap-1.5 transition-[color,background-color,border-color,opacity] ${
-                          reg.checked_in
-                            ? 'text-primary bg-primary/10 border-primary/20 hover:bg-primary/20'
-                            : 'text-muted-foreground bg-muted-foreground/10 border-muted-foreground/20 hover:text-foreground hover:bg-accent'
-                        }`}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Reassign BIB"
+                        aria-label="Reassign BIB"
+                        onClick={() => {
+                          setSelectedReg(reg)
+                          setNewBib(reg.bib_number || '')
+                          setEditBibOpen(true)
+                        }}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${reg.checked_in ? 'bg-primary' : 'bg-muted-foreground'}`} />
-                        {updatingId === reg.id ? (
-                          <Loader2 className="h-3 w-3 animate-spin text-primary" />
-                        ) : reg.checked_in ? (
-                          'Checked in'
-                        ) : (
-                          'Pending check-in'
-                        )}
-                      </button>
-                    </td>
-
-                    {/* Date */}
-                    <td className="py-3.5 px-5 text-muted-foreground font-mono text-[12px]">
-                      {new Date(reg.created_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </td>
-
-                    {/* Actions */}
-                    <td className="py-3.5 px-5">
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleToggleCheckIn(reg)}
-                          disabled={updatingId === reg.id}
-                          className="px-2 py-1 rounded bg-card text-muted-foreground hover:text-accent-foreground hover:bg-accent text-[11px] font-medium border border-border/30"
-                        >
-                          {reg.checked_in ? 'Undo' : 'Check-in'}
-                        </button>
+                        <Pencil aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                  <TableCell className="whitespace-normal @max-3xl:col-span-2 @max-3xl:px-6">
+                    <p className="font-medium wrap-anywhere">{reg.runner_profiles?.full_name || 'Anonymous runner'}</p>
+                    {reg.runner_profiles?.phone && (
+                      <p className="text-[13px] tabular-nums text-muted-foreground">
+                        {reg.runner_profiles.phone} · Size {reg.runner_profiles.t_shirt_size || 'M'}
+                      </p>
+                    )}
+                    <div className="text-[13px] text-muted-foreground @3xl:hidden">
+                      <p className="wrap-anywhere">
+                        {reg.events?.name || '—'} · {reg.race_categories?.name || 'General'} · RM {(reg.race_categories?.price ?? 0).toFixed(2)}
+                      </p>
+                      <p>{registered(reg)}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        <StatusTag status={reg.payment_status} />
+                        {checkInTag(reg)}
                       </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className={`${WIDE} whitespace-normal`}>
+                    <p className="wrap-anywhere">{reg.events?.name || '—'}</p>
+                    <p className="text-[13px] text-muted-foreground">
+                      {reg.race_categories?.name || 'General'} · RM {(reg.race_categories?.price ?? 0).toFixed(2)}
+                    </p>
+                  </TableCell>
+                  <TableCell className={WIDE}>
+                    <StatusTag status={reg.payment_status} />
+                  </TableCell>
+                  <TableCell className={WIDE}>{checkInTag(reg)}</TableCell>
+                  <TableCell className={`${WIDE} tabular-nums text-muted-foreground`}>{registered(reg)}</TableCell>
+                  <TableCell className="pr-6 text-right @max-3xl:order-2 @max-3xl:pt-0">
+                    <Button variant="outline" onClick={() => handleToggleCheckIn(reg)} disabled={updatingId === reg.id}>
+                      {updatingId === reg.id && <LoaderCircle aria-hidden="true" className="animate-spin" />}
+                      {reg.checked_in ? 'Undo' : 'Check in'}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
 
-        {/* Pagination controls */}
         {totalPages > 1 && (
-          <div className="p-4 border-t border-border/30 flex items-center justify-between text-[12px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-3 text-sm text-muted-foreground">
             <span>Page {page} of {totalPages}</span>
             <div className="flex items-center gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1 rounded bg-card text-foreground disabled:opacity-40 hover:bg-accent border border-border/30"
-              >
+              <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
                 Previous
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1 rounded bg-card text-foreground disabled:opacity-40 hover:bg-accent border border-border/30"
-              >
+              </Button>
+              <Button variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
                 Next
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </div>
+      </AdminCard>
 
-      {/* ── Edit BIB Dialog ──────────────────────────────────────────────── */}
       <Dialog open={editBibOpen} onOpenChange={setEditBibOpen}>
-        <DialogContent className="bg-card border-border text-foreground max-w-md">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-jakarta text-[18px] text-foreground flex items-center gap-2">
-              <Tag className="text-primary" />
-              Reassign race BIB
-            </DialogTitle>
-            <DialogDescription className="text-muted-foreground text-[13px]">
+            <DialogTitle>Reassign race BIB</DialogTitle>
+            <DialogDescription>
               Update the assigned BIB number for athlete {selectedReg?.runner_profiles?.full_name || 'Anonymous'}.
             </DialogDescription>
           </DialogHeader>
-
-          <div className="py-4 space-y-3">
-            <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-muted-foreground">New BIB number</label>
-              <Input
-                value={newBib}
-                onChange={(e) => setNewBib(e.target.value)}
-                placeholder="e.g. 1042"
-                className="bg-card border-border text-foreground font-mono text-[16px] focus-visible:ring-primary"
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="new-bib">New BIB number</Label>
+            <Input id="new-bib" value={newBib} onChange={(e) => setNewBib(e.target.value)} placeholder="e.g. 1042" />
           </div>
-
-          <DialogFooter className="gap-2">
-            <button
-              onClick={() => setEditBibOpen(false)}
-              className="px-4 py-2 rounded-lg bg-accent text-foreground text-[13px] font-medium hover:bg-accent"
-            >
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditBibOpen(false)}>
               Cancel
-            </button>
-            <button
-              onClick={handleSaveBib}
-              disabled={savingBib || !newBib.trim()}
-              className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-[13px] font-medium hover:opacity-90 transition-[color,background-color,border-color,opacity] flex items-center gap-1.5"
-            >
-              {savingBib && <Loader2 className="h-4 w-4 animate-spin" />}
+            </Button>
+            <Button onClick={handleSaveBib} disabled={savingBib || !newBib.trim()}>
+              {savingBib && <LoaderCircle aria-hidden="true" className="animate-spin" />}
               Save BIB
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -1,7 +1,10 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { HeartPulse, Loader2, RefreshCw } from "lucide-react"
+import { LoaderCircle, RefreshCw } from "lucide-react"
+import { AdminCard } from '@/components/admin/admin-card'
+import { Button } from '@/components/ui/button'
+import { StatusTag } from '@/components/ui/status-tag'
 
 interface HealthCheck {
   status: 'healthy' | 'degraded' | 'unhealthy'
@@ -12,21 +15,6 @@ interface HealthResponse {
   status: 'healthy' | 'degraded' | 'unhealthy'
   timestamp: string
   checks: Record<string, HealthCheck>
-}
-
-function StatusChip({ status }: { status: string }) {
-  const map: Record<string, { label: string; color: string; dot: string }> = {
-    healthy:   { label: 'Healthy',   color: 'text-success bg-success/10 border-success/20', dot: 'bg-success' },
-    degraded:  { label: 'Degraded',  color: 'text-destructive bg-destructive/10 border-destructive/30 dark:border-destructive/20', dot: 'bg-destructive' },
-    unhealthy: { label: 'Unhealthy', color: 'text-destructive bg-destructive/15 border-destructive/30 dark:border-destructive/20', dot: 'bg-destructive animate-pulse' },
-  }
-  const cfg = map[status] ?? { label: 'Unknown', color: 'text-muted-foreground bg-muted-foreground/10 border-muted-foreground/20', dot: 'bg-muted-foreground' }
-  return (
-    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 border ${cfg.color} font-inter`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
-    </span>
-  )
 }
 
 export function HealthMonitor() {
@@ -74,58 +62,43 @@ export function HealthMonitor() {
   }, [])
 
   return (
-    <div className="rounded-xl bg-card p-5 border border-border/30 flex flex-col gap-4 font-inter">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <HeartPulse className="text-primary size-[20px]" />
-          <h3 className="font-medium text-foreground text-[15px] font-jakarta">System health</h3>
-        </div>
-        <button
-          onClick={fetchHealth}
-          className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-card hover:bg-accent text-muted-foreground text-[12px] transition-colors border border-border/30"
-        >
-          <RefreshCw className="size-[16px]" />
+    <AdminCard
+      title="System health"
+      action={
+        <Button variant="outline" onClick={fetchHealth}>
+          <RefreshCw aria-hidden="true" />
           Refresh
-        </button>
-      </div>
-
-      {/* Overall status */}
-      {health && (
-        <div className="flex items-center justify-between py-2 border-b border-border/30">
-          <span className="text-[12px] text-muted-foreground">Overall status</span>
-          <StatusChip status={health.status} />
-        </div>
-      )}
-
-      {/* Checks list */}
+        </Button>
+      }
+    >
       {loading ? (
-        <div className="flex items-center justify-center py-6">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        </div>
+        <LoaderCircle aria-label="Checking" className="mx-auto my-6 size-6 animate-spin text-muted-foreground" />
       ) : error ? (
-        <p role="alert" className="text-[13px] text-destructive py-4 text-center">{error}</p>
+        <p role="alert" className="px-6 py-4 text-center text-sm text-destructive">{error}</p>
       ) : health && Object.entries(health.checks).length > 0 ? (
-        <div className="flex flex-col gap-2">
-          {Object.entries(health.checks).map(([service, check]) => (
-            <div
-              key={service}
-              className="flex items-center justify-between rounded-lg bg-card border border-border/20 p-3"
-            >
-              <div>
-                <p className="text-[13px] font-medium text-foreground capitalize font-inter">{service}</p>
-                <p className="text-[11px] text-muted-foreground font-inter">{check.message}</p>
-              </div>
-              <StatusChip status={check.status} />
-            </div>
-          ))}
-          <p className="text-[11px] text-muted-foreground font-mono pt-1">
+        <>
+          <ul className="divide-y px-6">
+            <li className="flex items-center justify-between gap-4 py-3">
+              <p className="text-sm font-medium">Overall status</p>
+              <StatusTag status={health.status} />
+            </li>
+            {Object.entries(health.checks).map(([service, check]) => (
+              <li key={service} className="flex items-center justify-between gap-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium first-letter:uppercase">{service}</p>
+                  <p className="text-[13px] wrap-anywhere text-muted-foreground">{check.message}</p>
+                </div>
+                <StatusTag status={check.status} />
+              </li>
+            ))}
+          </ul>
+          <p className="px-6 pb-3 text-[13px] text-muted-foreground">
             Last checked: {new Date(health.timestamp).toLocaleString()}
           </p>
-        </div>
+        </>
       ) : (
-        <p className="text-[13px] text-muted-foreground py-4 text-center">Unable to fetch health status</p>
+        <p className="px-6 py-4 text-center text-sm text-muted-foreground">Unable to fetch health status</p>
       )}
-    </div>
+    </AdminCard>
   )
 }

@@ -19,7 +19,10 @@
  * empty/platform metadata with zero service-role reads, never a throw.
  */
 import { StatusTag, statusLabel } from '@/components/ui/status-tag'
-import { MapPin, Smartphone, Trophy, UserPlus } from 'lucide-react'
+import { CalendarDays, MapPin, Smartphone, Trophy, UserPlus } from 'lucide-react'
+import { ListRow } from '@/components/app/list-row'
+import { SectionCard } from '@/components/app/section-card'
+import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/server'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -179,89 +182,59 @@ export default async function PublicEventPage({
 
   return (
     <EventThemeScope event={publicEvent} showAssets>
-      <div className="flex flex-col w-full min-h-full bg-background">
-        <div className="flex flex-col w-full max-w-xl mx-auto px-5 py-6 gap-5">
-          {/* Status + name */}
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusTag status={publicEvent.status}>{statusLabel(publicEvent.status)}</StatusTag>
-              {isVirtual && publicEvent.target_distance_km != null && (
-                <StatusTag tone="primary" icon={Smartphone}>Virtual run · {Number(publicEvent.target_distance_km)} km</StatusTag>
-              )}
-            </div>
-            <h1 className="text-[26px] leading-8 font-medium text-foreground">
-              {publicEvent.name}
-            </h1>
+      <main className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-4 bg-background px-5 py-6">
+        <div className="flex flex-col gap-3 rounded-3xl bg-card p-5 text-card-foreground">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusTag status={publicEvent.status}>{statusLabel(publicEvent.status)}</StatusTag>
+            {isVirtual && publicEvent.target_distance_km != null && (
+              <StatusTag tone="primary" icon={Smartphone}>Virtual run · {Number(publicEvent.target_distance_km)} km</StatusTag>
+            )}
           </div>
+          <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-balance wrap-break-word">
+            {publicEvent.name}
+          </h1>
+          <div className="-mx-3 -mb-2 flex flex-col">
+            <ListRow
+              icon={CalendarDays}
+              title={eventDate.toLocaleDateString('en-MY', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              description="Date"
+            />
+            {publicEvent.location && <ListRow icon={MapPin} title={publicEvent.location} description="Location" />}
+          </div>
+        </div>
 
-          {/* Date & Location */}
-          <section className="flex flex-col gap-4">
-            <div className="flex items-center gap-4 rounded-xl border border-border/60 bg-card p-4">
-              <div className="flex w-12 shrink-0 flex-col items-center rounded-lg border border-border/60 py-1.5">
-                <span className="text-[11px] text-muted-foreground">
-                  {eventDate.toLocaleDateString('en-MY', { month: 'short' })}
-                </span>
-                <span className="text-[18px] leading-6 font-medium tabular-nums text-foreground">
-                  {eventDate.getDate()}
-                </span>
-              </div>
-              <span className="text-[15px] text-foreground">
-                {eventDate.toLocaleDateString('en-MY', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-              </span>
-            </div>
-
-            {publicEvent.location && (
-              <div className="flex items-center gap-4 rounded-xl border border-border/60 bg-card p-4">
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-border/60">
-                  <MapPin className="size-5 text-muted-foreground" strokeWidth={1.75} />
-                </div>
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-[13px] text-muted-foreground">Location</span>
-                  <span className="text-[15px] text-foreground">{publicEvent.location}</span>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* About */}
-          <section className="flex flex-col gap-2">
-            <h3 className="text-[16px] font-medium text-foreground">About the race</h3>
-            <p className="text-[13px] text-muted-foreground leading-relaxed">
-              {publicEvent.description || 'No description available for this event.'}
+        <SectionCard title="About the race">
+          <p className="text-[15px] leading-relaxed wrap-break-word whitespace-pre-line text-muted-foreground">
+            {publicEvent.description || 'No description available for this event.'}
+          </p>
+          {organizerName && (
+            <p className="text-sm text-muted-foreground">
+              Organized by <span className="font-medium text-foreground">{organizerName}</span>
             </p>
-            {organizerName && (
-              <div className="flex items-center gap-2 mt-2">
-                <span className="text-[12px] text-muted-foreground">Organized by</span>
-                <span className="text-[12px] font-medium text-foreground">{organizerName}</span>
-              </div>
-            )}
-          </section>
+          )}
+        </SectionCard>
 
-          {/* Public CTAs */}
-          {(publicEvent.results_published || registrationOpen) && (
-            <section className="mt-2 pt-5 border-t border-border/60 flex flex-col gap-3">
-              {publicEvent.results_published && (
-                <Link
-                  href={`/runner/leaderboard?event_id=${publicEvent.id}`}
-                  className="w-full py-3.5 rounded-xl bg-primary text-primary-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                >
-                  <Trophy className="size-[18px]" />
+        {(publicEvent.results_published || registrationOpen) && (
+          <div className="flex flex-col gap-3">
+            {publicEvent.results_published && (
+              <Button asChild size="lg">
+                <Link href={`/runner/leaderboard?event_id=${publicEvent.id}`}>
+                  <Trophy aria-hidden="true" />
                   View leaderboard
                 </Link>
-              )}
-              {registrationOpen && (
-                <Link
-                  href={`/runner/events/${publicEvent.id}`}
-                  className="w-full py-3.5 rounded-xl bg-accent text-accent-foreground text-[14px] font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-                >
-                  <UserPlus className="size-[18px]" />
+              </Button>
+            )}
+            {registrationOpen && (
+              <Button asChild size="lg" variant={publicEvent.results_published ? 'secondary' : 'default'}>
+                <Link href={`/runner/events/${publicEvent.id}`}>
+                  <UserPlus aria-hidden="true" />
                   Register for this event
                 </Link>
-              )}
-            </section>
-          )}
-        </div>
-      </div>
+              </Button>
+            )}
+          </div>
+        )}
+      </main>
     </EventThemeScope>
   )
 }
