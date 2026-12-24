@@ -4,9 +4,6 @@ import { DashboardDemo } from '@/components/landing/dashboard-demo'
 import { CATEGORIES, GROSS, RUNNERS, STREAMS } from '@/components/landing/demo-data'
 import { EntryDemo, KitDemo, PaymentDemo, PhotoDemo } from '@/components/landing/feature-demos'
 
-// Vitest imports photos as plain URLs, without the sizes next/image needs.
-vi.mock('next/image', () => ({ default: () => null }))
-
 let reducedMotion = false
 
 beforeEach(() => {

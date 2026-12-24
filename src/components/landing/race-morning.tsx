@@ -1,5 +1,4 @@
 import Image from "next/image"
-import crowd from "../../../public/images/landing/runners-of-the-vivawest-marathon-2022-during.jpg"
 import { Container, SectionTitle } from "./parts"
 import styles from "./landing.module.css"
 
@@ -13,7 +12,14 @@ const HOURS = [
 export function RaceMorning() {
   return (
     <section id="race-day" aria-labelledby="race-day-title" className={styles.morning}>
-      <Image src={crowd} alt="" sizes="(min-width: 1280px) 100vw, 1280px" className={styles.morningPhoto} />
+      <Image
+        src="/images/landing/runners-of-the-vivawest-marathon-2022-during.jpg"
+        alt=""
+        width={1280}
+        height={720}
+        sizes="(min-width: 1280px) 100vw, 1280px"
+        className={styles.morningPhoto}
+      />
       <Container className="py-[clamp(88px,10vw,150px)]">
         <SectionTitle
           id="race-day-title"

@@ -5,8 +5,6 @@ import { useRef, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { StatusTag } from "@/components/ui/status-tag"
 import { cn } from "@/lib/utils"
-import crowd from "../../../public/images/landing/runners-of-the-vivawest-marathon-2022-during.jpg"
-import runners from "../../../public/images/landing/omagh-half-marathon-runners-2-geograph-org.jpg"
 import { CATEGORIES, priceOf, RACE, RUNNERS, rm, type CategoryName } from "./demo-data"
 import { Bar } from "./parts"
 import { useWhileVisible } from "./use-while-visible"
@@ -32,7 +30,7 @@ export function EntryDemo() {
   return (
     <>
       <Phone>
-        <Image src={crowd} alt="" sizes="268px" className="h-[120px] w-full object-cover" />
+        <Image src="/images/landing/runners-of-the-vivawest-marathon-2022-during.jpg" alt="" width={1280} height={720} sizes="268px" className="h-[120px] w-full object-cover" />
         <div className="flex flex-1 flex-col p-4">
           <p className="text-xl leading-tight font-semibold tracking-[-0.025em]">{RACE.name}</p>
           <p className="text-[13px] text-muted-foreground">{RACE.day}, {RACE.place}</p>
@@ -188,7 +186,9 @@ export function PhotoDemo() {
     <div className={styles.photo}>
       <div className={styles.photoCanvas}>
         <Image
-          src={runners}
+          src="/images/landing/omagh-half-marathon-runners-2-geograph-org.jpg"
+          width={1280}
+          height={960}
           alt="Half marathon runners on a road, two of them with race bibs that can be read"
           sizes="(min-width: 1024px) 880px, 176vw"
           className="size-full"
