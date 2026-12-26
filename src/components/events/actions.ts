@@ -216,35 +216,6 @@ export async function getPaymentStatus(
   }
 }
 
-export async function cancelRegistration(eventId: string) {
-  const supabase = await createClient()
-
-  const { data: profile } = await supabase
-    .from('runner_profiles')
-    .select('id')
-    .eq('user_id', (await supabase.auth.getUser()).data.user?.id)
-    .single()
-
-  if (!profile) throw new Error('Runner profile not found')
-
-  const { data: registration } = await supabase
-    .from('registrations')
-    .select('id')
-    .eq('event_id', eventId)
-    .eq('runner_id', profile.id)
-    .single()
-
-  if (!registration) throw new Error('Registration not found')
-
-  const { error } = await supabase.rpc('cancel_registration', {
-    p_registration_id: registration.id,
-  })
-
-  if (error) throw new Error(error.message)
-
-  revalidatePath(`/runner/events/${eventId}`)
-}
-
 export async function generateConsentCode(registrationId: string) {
   const { supabase } = await requireAuth()
 

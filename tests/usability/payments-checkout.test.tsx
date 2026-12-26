@@ -28,10 +28,6 @@ const { createHitpayCheckout, getPaymentStatus } =
     getPaymentStatus: vi.fn(),
   }))
 
-vi.mock('@/lib/payments', () => ({
-  getPaymentProvider: () => 'hitpay',
-}))
-
 vi.mock('@/components/events/actions', () => ({
   createHitpayCheckout,
   getPaymentStatus,

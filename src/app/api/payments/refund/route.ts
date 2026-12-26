@@ -10,7 +10,7 @@ import { DjangoApiError, fetchDjangoApi } from '@/lib/django'
 // - Organizers may refund only their own unsettled payments (explicit
 //   organizer_id check before anything reaches Django).
 // - Runners are rejected with 403. (Runner self-cancellation of paid
-//   registrations goes through the cancelRegistration() server action.)
+//   registrations goes through the cancelRunnerRegistration() server action.)
 
 export async function POST(request: Request) {
   const { user } = await requireAuth()

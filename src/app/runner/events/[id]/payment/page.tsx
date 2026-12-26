@@ -7,7 +7,6 @@ import { createClient } from '@/lib/supabase/client'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import Link from 'next/link'
 import { confirmFreeRegistration, createHitpayCheckout, getPaymentStatus } from '@/components/events/actions'
-import { getPaymentProvider } from '@/lib/payments'
 import { DetailRow } from '@/components/app/detail-row'
 import { EmptyState } from '@/components/app/empty-state'
 import { Notice } from '@/components/app/notice'
@@ -44,7 +43,7 @@ interface CheckoutIntent {
   providerRequestId: string
 }
 
-// Gate: getPaymentProvider() from '@/lib/payments' enforces HitPay-only.
+// All paid registrations go directly through HitPay via Django /payments/create.
 
 // Uses useParams() instead of React.use(params): the promise returned by
 // Next 16 suspends the whole tree on first render, which breaks hydration
@@ -103,7 +102,6 @@ export default function PaymentPage() {
   // "we came back from the hosted checkout", confirmation is driven
   // exclusively by Realtime/poll below.
   useEffect(() => {
-    getPaymentProvider()
     const urlParams = new URLSearchParams(window.location.search)
     if (urlParams.has('reference') || urlParams.has('status')) {
       setPhase('awaiting')

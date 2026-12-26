@@ -73,10 +73,6 @@ vi.mock('@/components/events/actions', () => ({
   getPaymentStatus: vi.fn(),
 }))
 
-vi.mock('@/lib/payments', () => ({
-  getPaymentProvider: () => 'hitpay',
-}))
-
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
     auth: { getUser: h.getUser },

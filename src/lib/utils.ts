@@ -34,3 +34,11 @@ const csvCell = (value: unknown) => {
 export function rowsToCsv(headers: readonly string[], rows: readonly (readonly unknown[])[]) {
   return [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\n')
 }
+
+/** Format a numeric amount as Malaysian Ringgit (e.g. "RM 1,250.00"). */
+export function formatMYR(amount: number): string {
+  return `RM ${Number(amount || 0).toLocaleString('en-MY', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}

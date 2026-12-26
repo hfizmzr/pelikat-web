@@ -40,7 +40,6 @@ vi.mock('@/lib/supabase/service-role', () => ({
 import { POST as refundPOST } from '@/app/api/payments/refund/route'
 import { createHitpayCheckout } from '@/components/events/actions'
 import { DjangoApiError } from '@/lib/django'
-import { getPaymentProvider, getServerPaymentProvider } from '@/lib/payments'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (...parts: string[]) =>
@@ -306,24 +305,6 @@ describe('Integration: Payments BFF (Task 3)', () => {
         ok: false,
         error: 'Your previous payment attempt is still being initialized — please retry in a few seconds.',
       })
-    })
-  })
-
-  describe('provider gate', () => {
-    it("accepts 'hitpay' and defaults to 'hitpay'", () => {
-      process.env.NEXT_PUBLIC_PAYMENT_PROVIDER = 'hitpay'
-      expect(getPaymentProvider()).toBe('hitpay')
-      delete process.env.NEXT_PUBLIC_PAYMENT_PROVIDER
-      expect(getPaymentProvider()).toBe('hitpay')
-    })
-
-    it('throws for mock or unknown providers', () => {
-      for (const bad of ['mock', 'stripe']) {
-        process.env.NEXT_PUBLIC_PAYMENT_PROVIDER = bad
-        expect(() => getPaymentProvider()).toThrow(/not supported/i)
-        process.env.PAYMENT_PROVIDER = bad
-        expect(() => getServerPaymentProvider()).toThrow(/not supported/i)
-      }
     })
   })
 

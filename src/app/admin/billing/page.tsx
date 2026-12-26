@@ -36,7 +36,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { rowsToCsv } from '@/lib/utils'
+import { formatMYR, rowsToCsv } from '@/lib/utils'
 
 interface BillingSummary {
   grossVolume: string
@@ -98,13 +98,6 @@ const SCOPE_LABELS: Record<string, string> = {
   merch_deadline: 'Merch deadline',
   photo_sales: 'Photo sales',
   combined: 'Combined',
-}
-
-function formatRM(value: number) {
-  return `RM ${Number(value || 0).toLocaleString('en-MY', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
 }
 
 function settlementTone(status: string): StatusTone {
@@ -432,16 +425,16 @@ export default function AdminBillingPage() {
                         />
                       </TableCell>
                       <TableCell className={`${WIDE} align-top`}>{statusLabel(row.orderType)}</TableCell>
-                      <TableCell className={`${WIDE} text-right align-top tabular-nums`}>{formatRM(row.grossAmount)}</TableCell>
+                      <TableCell className={`${WIDE} text-right align-top tabular-nums`}>{formatMYR(row.grossAmount)}</TableCell>
                       <TableCell className={`${WIDE} text-right align-top tabular-nums`}>
-                        <p>{formatRM(row.platformFeeAmount)}</p>
+                        <p>{formatMYR(row.platformFeeAmount)}</p>
                         <p className="text-[13px] text-muted-foreground">{Number(row.feePctApplied).toFixed(2)}%</p>
                       </TableCell>
                       <TableCell className="text-right align-top tabular-nums @max-3xl:pr-6">
-                        <p className="font-semibold">{formatRM(row.netOrganizerAmount)}</p>
-                        <p className="text-[13px] text-muted-foreground @3xl:hidden">of {formatRM(row.grossAmount)}</p>
+                        <p className="font-semibold">{formatMYR(row.netOrganizerAmount)}</p>
+                        <p className="text-[13px] text-muted-foreground @3xl:hidden">of {formatMYR(row.grossAmount)}</p>
                         <p className="text-[13px] text-muted-foreground @3xl:hidden">
-                          fee {formatRM(row.platformFeeAmount)} ({Number(row.feePctApplied).toFixed(2)}%)
+                          fee {formatMYR(row.platformFeeAmount)} ({Number(row.feePctApplied).toFixed(2)}%)
                         </p>
                       </TableCell>
                       <TableCell className={`${WIDE} align-top`}>
@@ -552,8 +545,8 @@ export default function AdminBillingPage() {
                             <p className="wrap-anywhere">{scope} · {source}</p>
                             {closed && <p>Closed {closed}</p>}
                             <p className="mt-1.5 text-sm tabular-nums">
-                              <span className="font-semibold text-foreground">{formatRM(batch.netPayout)}</span>{' '}
-                              of {formatRM(batch.grossTotal)} (fee {formatRM(batch.feeTotal)})
+                              <span className="font-semibold text-foreground">{formatMYR(batch.netPayout)}</span>{' '}
+                              of {formatMYR(batch.grossTotal)} (fee {formatMYR(batch.feeTotal)})
                             </p>
                             {batch.transferReference && <p className="wrap-anywhere">Ref {batch.transferReference}</p>}
                             {batch.notes && <p className="wrap-anywhere">{batch.notes}</p>}
@@ -566,11 +559,11 @@ export default function AdminBillingPage() {
                           {closed && <p className="text-[13px] text-muted-foreground">Closed {closed}</p>}
                         </TableCell>
                         <TableCell className={`${WIDE} text-right align-top tabular-nums`}>
-                          <p>{formatRM(batch.grossTotal)}</p>
-                          <p className="text-[13px] text-muted-foreground">fee {formatRM(batch.feeTotal)}</p>
+                          <p>{formatMYR(batch.grossTotal)}</p>
+                          <p className="text-[13px] text-muted-foreground">fee {formatMYR(batch.feeTotal)}</p>
                         </TableCell>
                         <TableCell className={`${WIDE} text-right align-top font-semibold tabular-nums`}>
-                          {formatRM(batch.netPayout)}
+                          {formatMYR(batch.netPayout)}
                         </TableCell>
                         <TableCell className={`${WIDE} align-top`}>
                           <StatusTag tone={settlementTone(batch.status)} status={batch.status} />
@@ -621,7 +614,7 @@ export default function AdminBillingPage() {
             <form onSubmit={handleConfirmDisburse} className="space-y-4">
               <dl className="flex flex-col gap-2 rounded-2xl bg-muted p-4 text-sm">
                 <DetailRow label="Net payout">
-                  <span className="font-semibold tabular-nums">{formatRM(selectedBatch.netPayout)}</span>
+                  <span className="font-semibold tabular-nums">{formatMYR(selectedBatch.netPayout)}</span>
                 </DetailRow>
                 <DetailRow label="Bank">
                   {selectedBatch.bankName

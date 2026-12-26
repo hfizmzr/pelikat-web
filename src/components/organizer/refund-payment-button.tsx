@@ -15,15 +15,9 @@ import {
 } from '@/components/ui/dialog'
 import { DetailRow } from '@/components/app/detail-row'
 import { Notice } from '@/components/app/notice'
+import { formatMYR } from '@/lib/utils'
 
 const NONREFUNDABLE_RAILS = new Set(['duitnow', 'atome', 'wechat_pay', 'atome_qr'])
-
-function formatRM(value: number) {
-  return `RM ${Number(value || 0).toLocaleString('en-MY', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
-}
 
 export function RefundPaymentButton({
   providerRequestId,
@@ -66,7 +60,7 @@ export function RefundPaymentButton({
         setError(message)
         return
       }
-      toast.success(`Full refund of ${formatRM(amount)} initiated via HitPay.`)
+      toast.success(`Full refund of ${formatMYR(amount)} initiated via HitPay.`)
       setOpen(false)
       if (onRefunded) onRefunded()
       else router.refresh()
@@ -112,7 +106,7 @@ export function RefundPaymentButton({
               <span className="font-medium wrap-anywhere">{description}</span>
             </DetailRow>
             <DetailRow label="Refund amount">
-              <span className="font-semibold tabular-nums">{formatRM(amount)}</span>
+              <span className="font-semibold tabular-nums">{formatMYR(amount)}</span>
             </DetailRow>
             <DetailRow label="Payment rail">
               <span>{paymentRail || 'Unknown'}</span>
