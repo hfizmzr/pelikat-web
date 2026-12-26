@@ -5,15 +5,21 @@ import { Button } from "@/components/ui/button"
 export function ExportCSV({
   eventId,
   gender,
+  eventType,
 }: {
   eventId?: string
   gender?: string
+  eventType?: string | null
 }) {
   const handleExport = async () => {
     const res = await fetch('/api/leaderboard/csv', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ event_id: eventId, gender }),
+      body: JSON.stringify({
+        event_id: eventId,
+        gender,
+        ...(eventType === 'physical' ? { event_type: 'physical' } : {}),
+      }),
     })
 
     if (!res.ok) return
