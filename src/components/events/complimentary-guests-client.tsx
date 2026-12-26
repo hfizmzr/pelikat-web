@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { CsvFormatInfo } from '@/components/ui/csv-format-info'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -15,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { MAX_CSV_FILE_BYTES, parseCsvText } from '@/lib/physical-leaderboard'
 import { createClient } from '@/lib/supabase/client'
 
 type Category = { id: string; name: string }
@@ -24,31 +26,6 @@ type GuestRow = { name: string; email: string; phone: string; category: string; 
 type RpcResult = {
   added: { bib_number: string | null; name: string }[]
   skipped: { name: string; email: string; reason: string }[]
-}
-
-/** Minimal RFC4180-ish CSV parser (supports quoted fields with commas). */
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
-  let field = ''
-  let inQuotes = false
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (inQuotes) {
-      if (c === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++ } else inQuotes = false
-      } else field += c
-    } else if (c === '"') inQuotes = true
-    else if (c === ',') { row.push(field); field = '' }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++
-      row.push(field); field = ''
-      if (row.length > 1 || row[0] !== '') rows.push(row)
-      row = []
-    } else field += c
-  }
-  if (field !== '' || row.length) { row.push(field); rows.push(row) }
-  return rows
 }
 
 const ROLES = ['pacer', 'vip', 'runner'] as const
@@ -118,8 +95,13 @@ export function ComplimentaryGuestsClient({
     setFileParseError(null)
     const file = e.target.files?.[0]
     if (!file) return
+    if (file.size > MAX_CSV_FILE_BYTES) {
+      setFileParseError('CSV file is too large (maximum 5 MB).')
+      if (fileRef.current) fileRef.current.value = ''
+      return
+    }
     file.text().then((text) => {
-      const rows = parseCsv(text)
+      const rows = parseCsvText(text)
       if (rows.length < 2) {
         setFileParseError('CSV must have a header row and at least one guest')
         return
@@ -278,7 +260,46 @@ export function ComplimentaryGuestsClient({
         </form>
 
         <div className="grid gap-2">
-          <Label htmlFor="guest-bulk">Bulk import (CSV: name, email, phone, category, role)</Label>
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="guest-bulk">Bulk import (CSV)</Label>
+            <CsvFormatInfo
+              title="Guest CSV format"
+              acceptedFormats="Accepted: .csv (UTF-8, comma-separated; quoted fields supported)"
+              triggerLabel="Guest CSV format information"
+              columns={[
+                {
+                  name: 'name',
+                  required: true,
+                  description: 'Guest full name.',
+                },
+                {
+                  name: 'email',
+                  description: 'Lets the guest auto-claim their e-bib when signing up.',
+                },
+                {
+                  name: 'phone',
+                  description: 'Contact phone number.',
+                },
+                {
+                  name: 'category',
+                  description: 'Exact event race category name (defaults to selected category above).',
+                },
+                {
+                  name: 'role',
+                  description: 'pacer, vip, or runner (defaults to selected role above).',
+                },
+              ]}
+              notes={[
+                'First row must be column headers (name is required).',
+                'Rows with an unrecognized category name are skipped.',
+              ]}
+              example={
+                'name,email,phone,category,role\n' +
+                'Ahmad Razak,ahmad@example.com,0123456789,10K Open,pacer\n' +
+                'Siti Aminah,siti@example.com,,5K Fun Run,vip'
+              }
+            />
+          </div>
           <Input
             id="guest-bulk"
             ref={fileRef}

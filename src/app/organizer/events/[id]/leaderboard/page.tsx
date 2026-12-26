@@ -7,10 +7,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Trophy, Medal, Crown } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import {
+  PhysicalLeaderboardManager,
+  type PhysicalLeaderboardRow,
+} from '@/components/organizer/physical-leaderboard-manager'
+import { getSafeRunnerProfiles } from '@/lib/runner-profiles-safe'
+import type {
+  PhysicalCategoryOption,
+  PhysicalRegistrationLookup,
+} from '@/lib/physical-leaderboard'
 
 export const metadata: Metadata = {
   title: 'Event leaderboard - Pelikat',
-  description: 'Virtual run leaderboard for this event',
+  description: 'Event leaderboard and race rankings',
 }
 
 function getRankIcon(rank: number) {
@@ -38,12 +47,65 @@ export default async function OrganizerEventLeaderboardPage({
 
   const { data: event } = await supabase
     .from('events')
-    .select('id, name')
+    .select('id, name, event_type, results_published')
     .eq('id', id)
     .single()
 
   if (!event) {
     notFound()
+  }
+
+  const isVirtual = event.event_type === 'virtual'
+
+  if (!isVirtual) {
+    const [{ data: physicalResults }, { data: categories }, { data: registrations }] = await Promise.all([
+      supabase
+        .from('physical_race_results')
+        .select('id, rank, bib_number, runner_name, gender, category_id, category_name, finish_time_sec, distance_km, registration_id, runner_id')
+        .eq('event_id', id)
+        .order('rank', { ascending: true })
+        .order('finish_time_sec', { ascending: true, nullsFirst: false }),
+      supabase
+        .from('race_categories')
+        .select('id, name')
+        .eq('event_id', id)
+        .order('name'),
+      supabase
+        .from('registrations')
+        .select('id, bib_number, runner_id, guest_name, category_id, race_categories(name)')
+        .eq('event_id', id),
+    ])
+
+    const profileById = await getSafeRunnerProfiles(
+      supabase,
+      (registrations ?? []).map((reg) => reg.runner_id as string | null)
+    )
+
+    const registrationLookups: PhysicalRegistrationLookup[] = (registrations ?? []).map((reg) => {
+      const profile = profileById.get((reg.runner_id as string) ?? '')
+      const cat = Array.isArray(reg.race_categories) ? reg.race_categories[0] : reg.race_categories
+      return {
+        id: reg.id as string,
+        bib_number: (reg.bib_number as string | null) ?? null,
+        runner_id: (reg.runner_id as string | null) ?? null,
+        full_name: profile?.full_name ?? (reg.guest_name as string | null) ?? null,
+        gender: profile?.gender ?? null,
+        category_id: (reg.category_id as string | null) ?? null,
+        category_name: cat?.name ?? null,
+        is_guest: !reg.runner_id && !!reg.guest_name,
+      }
+    })
+
+    return (
+      <PhysicalLeaderboardManager
+        eventId={event.id}
+        eventName={event.name}
+        resultsPublished={Boolean(event.results_published)}
+        results={(physicalResults ?? []) as PhysicalLeaderboardRow[]}
+        categories={(categories ?? []) as PhysicalCategoryOption[]}
+        registrations={registrationLookups}
+      />
+    )
   }
 
   const [{ data: leaderboard }, { data: runLogs }] = await Promise.all([

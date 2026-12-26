@@ -6,17 +6,21 @@ import { EmptyState } from "@/components/app/empty-state"
 import { HeroCard } from "@/components/app/hero-card"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/client"
+import { formatFinishTime } from "@/lib/physical-leaderboard"
 import { cn } from "@/lib/utils"
 
 export interface LeaderboardEntry {
-  runner_id: string
+  id?: string
+  runner_id: string | null
   full_name: string
   gender: string | null
   event_id: string
-  total_km: number
+  total_km: number | null
   rank: number
   category_id?: string | null
   category_name?: string | null
+  bib_number?: string | null
+  finish_time_sec?: number | null
 }
 
 export interface LeaderboardFilters {
@@ -30,11 +34,13 @@ export function LiveLeaderboard({
   currentRunnerId,
   filters,
   publishedIds,
+  eventType,
 }: {
   initialData: LeaderboardEntry[]
   currentRunnerId: string | undefined
   filters?: LeaderboardFilters
   publishedIds?: string[]
+  eventType?: string | null
 }) {
   const supabase = createClient()
   const [entries, setEntries] = useState<LeaderboardEntry[]>(() => initialData)
@@ -44,10 +50,11 @@ export function LiveLeaderboard({
   const refreshSeq = useRef(0)
   // filterKey: identity of initialData + active filters, so a data/filters
   // change always re-seeds entries (row count alone can't detect content swaps).
-  const dataKey = `${filters?.event_id ?? ''}|${filters?.gender ?? ''}|${filters?.category_id ?? ''}|${initialData.length}|${initialData[0]?.runner_id ?? ''}|${initialData[0]?.total_km ?? ''}`
+  const dataKey = `${eventType ?? ''}|${filters?.event_id ?? ''}|${filters?.gender ?? ''}|${filters?.category_id ?? ''}|${initialData.length}|${initialData[0]?.id ?? initialData[0]?.runner_id ?? ''}|${initialData[0]?.finish_time_sec ?? initialData[0]?.total_km ?? ''}`
   const prevDataKey = useRef(dataKey)
   const filtersRef = useRef(filters)
   const publishedIdsRef = useRef(publishedIds ?? [])
+  const isPhysicalEvent = eventType === "physical"
 
   useEffect(() => {
     filtersRef.current = filters
@@ -64,10 +71,10 @@ export function LiveLeaderboard({
     const seq = ++refreshSeq.current
     const f = filtersRef.current ?? {}
     let query = supabase
-      .from("leaderboard_virtual")
+      .from(isPhysicalEvent ? "leaderboard_physical" : "leaderboard_virtual")
       .select("*")
       .order("rank", { ascending: true })
-      .limit(50)
+      .limit(isPhysicalEvent ? 100 : 50)
 
     if (f.event_id) {
       query = query.eq("event_id", f.event_id)
@@ -78,9 +85,30 @@ export function LiveLeaderboard({
     if (f.gender) query = query.eq("gender", f.gender)
     if (f.category_id) query = query.eq("category_id", f.category_id)
 
-    const { data } = await query
+    let nextEntries: LeaderboardEntry[] | null = null
+    if (!f.event_id && !isPhysicalEvent && publishedIdsRef.current.length > 0) {
+      let physicalAll = supabase
+        .from("leaderboard_physical")
+        .select("*")
+        .in("event_id", publishedIdsRef.current)
+        .order("rank", { ascending: true })
+        .limit(50)
+      if (f.gender) physicalAll = physicalAll.eq("gender", f.gender)
+      if (f.category_id) physicalAll = physicalAll.eq("category_id", f.category_id)
 
-    if (data) {
+      const [virtualRes, physicalRes] = await Promise.all([query, physicalAll])
+      if (virtualRes.data || physicalRes.data) {
+        nextEntries = [
+          ...((physicalRes.data ?? []) as LeaderboardEntry[]),
+          ...((virtualRes.data ?? []) as LeaderboardEntry[]),
+        ]
+      }
+    } else {
+      const { data } = await query
+      if (data) nextEntries = data as LeaderboardEntry[]
+    }
+
+    if (nextEntries) {
       const current = filtersRef.current ?? {}
       if (
         refreshSeq.current === seq &&
@@ -88,12 +116,13 @@ export function LiveLeaderboard({
         current.gender === (f.gender ?? undefined) &&
         current.category_id === (f.category_id ?? undefined)
       ) {
-        setEntries(data as LeaderboardEntry[])
+        setEntries(nextEntries)
       }
     }
-  }, [supabase])
+  }, [isPhysicalEvent, supabase])
 
   useEffect(() => {
+    if (isPhysicalEvent) return
     channelRef.current = supabase
       .channel("leaderboard-live")
       .on(
@@ -114,7 +143,7 @@ export function LiveLeaderboard({
         supabase.removeChannel(channelRef.current)
       }
     }
-  }, [isLive, refreshData, supabase])
+  }, [isLive, isPhysicalEvent, refreshData, supabase])
 
   useEffect(() => {
     if (dataKey !== prevDataKey.current) {
@@ -123,7 +152,7 @@ export function LiveLeaderboard({
     }
   }, [dataKey, initialData])
 
-  const myStats = entries?.find((e) => e.runner_id === currentRunnerId)
+  const myStats = currentRunnerId ? entries?.find((e) => e.runner_id === currentRunnerId) : undefined
 
   return (
     <div className="flex flex-col gap-4">
@@ -135,38 +164,60 @@ export function LiveLeaderboard({
               <dd className="mt-1 text-[52px] leading-none font-bold tracking-[-0.04em] tabular-nums">#{myStats.rank}</dd>
             </div>
             <div className="min-w-0 text-right">
-              <dt className="text-[15px]">Distance</dt>
-              <dd className="mt-1 text-[28px] leading-tight font-semibold tabular-nums">
-                {myStats.total_km}<span className="ml-1 text-base">km</span>
-              </dd>
+              {myStats.finish_time_sec != null ? (
+                <>
+                  <dt className="text-[15px]">Finish time</dt>
+                  <dd className="mt-1 text-[28px] leading-tight font-semibold tabular-nums">
+                    {formatFinishTime(myStats.finish_time_sec)}
+                  </dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-[15px]">Distance</dt>
+                  <dd className="mt-1 text-[28px] leading-tight font-semibold tabular-nums">
+                    {myStats.total_km ?? 0}<span className="ml-1 text-base">km</span>
+                  </dd>
+                </>
+              )}
             </div>
           </dl>
         </HeroCard>
       )}
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          {isLive && (
-            <span aria-hidden="true" className="relative flex size-2">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-75 motion-reduce:animate-none" />
-              <span className="relative inline-flex size-2 rounded-full bg-success" />
-            </span>
-          )}
-          {isLive ? "Live updates" : "Paused"}
-        </p>
-        <Button variant="ghost" onClick={() => setIsLive(!isLive)} className="-mr-3">
-          {isLive ? <Pause /> : <Play />}
-          {isLive ? "Pause" : "Resume"}
-        </Button>
-      </div>
+      {!isPhysicalEvent && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            {isLive && (
+              <span aria-hidden="true" className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-75 motion-reduce:animate-none" />
+                <span className="relative inline-flex size-2 rounded-full bg-success" />
+              </span>
+            )}
+            {isLive ? "Live updates" : "Paused"}
+          </p>
+          <Button variant="ghost" onClick={() => setIsLive(!isLive)} className="-mr-3">
+            {isLive ? <Pause /> : <Play />}
+            {isLive ? "Pause" : "Resume"}
+          </Button>
+        </div>
+      )}
 
       {entries.length > 0 ? (
         <ol className="flex flex-col gap-0.5 rounded-3xl bg-card p-2">
           {entries.map((entry) => {
-            const isMe = entry.runner_id === currentRunnerId
+            const isMe = Boolean(currentRunnerId && entry.runner_id === currentRunnerId)
+            const hasFinishTime = entry.finish_time_sec != null
+            const subtitle = [
+              isMe && "You",
+              entry.bib_number ? `BIB ${entry.bib_number}` : null,
+              entry.category_name,
+              entry.gender === "M" ? "Male" : entry.gender === "F" ? "Female" : entry.gender,
+            ]
+              .filter(Boolean)
+              .join(" · ")
             return (
               <li
-                key={`${entry.runner_id}-${entry.event_id}`}
+                key={entry.id ?? `${entry.runner_id ?? entry.bib_number ?? entry.rank}-${entry.event_id}`}
                 className={cn("flex min-h-[60px] items-center gap-3 rounded-2xl px-2 py-1.5", isMe && "bg-secondary text-secondary-foreground")}
               >
                 <span
@@ -179,23 +230,34 @@ export function LiveLeaderboard({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold wrap-break-word">{entry.full_name}</p>
-                  {(isMe || entry.gender) && (
+                  {subtitle && (
                     <p className={cn("text-[13px]", !isMe && "text-muted-foreground")}>
-                      {[isMe && "You", entry.gender === "M" ? "Male" : entry.gender === "F" ? "Female" : entry.gender]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {subtitle}
                     </p>
                   )}
                 </div>
                 <p className="shrink-0 pr-1 font-semibold tabular-nums">
-                  {entry.total_km}<span className={cn("ml-1 text-[13px] font-normal", !isMe && "text-muted-foreground")}>km</span>
+                  {hasFinishTime ? (
+                    formatFinishTime(entry.finish_time_sec)
+                  ) : entry.total_km != null ? (
+                    <>
+                      {entry.total_km}
+                      <span className={cn("ml-1 text-[13px] font-normal", !isMe && "text-muted-foreground")}>km</span>
+                    </>
+                  ) : (
+                    "—"
+                  )}
                 </p>
               </li>
             )
           })}
         </ol>
       ) : (
-        <EmptyState icon={Trophy} title="No runners yet">Rankings appear once runners log distance</EmptyState>
+        <EmptyState icon={Trophy} title="No runners yet">
+          {isPhysicalEvent
+            ? "Official results appear once the organizer publishes them"
+            : "Rankings appear once runners log distance"}
+        </EmptyState>
       )}
     </div>
   )

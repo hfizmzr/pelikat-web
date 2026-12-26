@@ -100,4 +100,32 @@ describe('Security: /api/leaderboard/csv', () => {
     expect(queryChain.eq).not.toHaveBeenCalled()
     expect(await res.text()).toBe('"Rank","Name","Total KM","Gender"\n')
   })
+
+  it('exports physical leaderboard rows when event_type is "physical"', async () => {
+    const queryChain = makeChain({
+      data: [
+        { rank: 1, bib_number: 'A001', full_name: 'Ahmad R.', finish_time_sec: 2535, category_name: '10K Open', gender: 'M' },
+        { rank: 2, bib_number: 'A002', full_name: 'Siti N.', finish_time_sec: null, category_name: '10K Open', gender: 'F' },
+      ],
+    })
+    mockSupabase.from.mockReturnValueOnce(queryChain)
+
+    const res = await leaderboardCsvPOST(
+      new NextRequest('http://localhost/api/leaderboard/csv', {
+        method: 'POST',
+        body: JSON.stringify({ event_id: 'evt-phys', gender: 'all', event_type: 'physical' }),
+      })
+    )
+
+    expect(res.status).toBe(200)
+    expect(mockSupabase.from).toHaveBeenCalledWith('leaderboard_physical')
+    expect(await res.text()).toBe(
+      [
+        '"Rank","BIB","Name","Finish Time","Category","Gender"',
+        '"1","A001","Ahmad R.","00:42:15","10K Open","M"',
+        '"2","A002","Siti N.","","10K Open","F"',
+        '',
+      ].join('\n')
+    )
+  })
 })
