@@ -328,6 +328,7 @@ export const MERCH_CANCEL_REASON_LABEL: Record<string, string> = {
   replaced: 'Replaced by a newer checkout.',
   cancelled_by_runner: 'You cancelled this checkout.',
   cancelled_by_organizer: 'Cancelled by the organizer. Contact them about refunds.',
+  refunded: 'Refunded via HitPay.',
 }
 
 export type MerchCartLine = {

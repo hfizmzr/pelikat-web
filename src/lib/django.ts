@@ -3,11 +3,19 @@ export class DjangoApiError extends Error {
   readonly errors: unknown
   /** HTTP status Django answered with (0/unknown when absent). */
   readonly status: number
-  constructor(message: string, errors?: unknown, status?: number) {
+  /** Parsed JSON error body from Django, if any (e.g. refund_blocked_reason). */
+  readonly body?: Record<string, unknown>
+  constructor(
+    message: string,
+    errors?: unknown,
+    status?: number,
+    body?: Record<string, unknown>
+  ) {
     super(message)
     this.name = 'DjangoApiError'
     this.errors = errors
     this.status = status ?? 0
+    this.body = body
   }
 }
 
@@ -60,18 +68,20 @@ export async function fetchDjangoApi(endpoint: string, options: RequestInit = {}
     const text = await response.text()
     let message = text || response.statusText
     let errors: unknown = undefined
+    let body: Record<string, unknown> | undefined = undefined
     try {
       const parsed = JSON.parse(text)
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        body = parsed as Record<string, unknown>
         if (typeof parsed.message === 'string') message = parsed.message
-        // /ai/* views answer {error: "..."} instead
+        // /ai/* and /payments/* views answer {error: "..."} instead
         else if (typeof parsed.error === 'string') message = parsed.error
         errors = parsed.errors
       }
     } catch {
       // not JSON — keep the raw body as the message
     }
-    throw new DjangoApiError(`Django API error: ${message}`, errors, response.status)
+    throw new DjangoApiError(`Django API error: ${message}`, errors, response.status, body)
   }
 
   return response.json();

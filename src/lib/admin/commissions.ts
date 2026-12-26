@@ -14,12 +14,7 @@ export function isValidUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value.trim())
 }
 
-export function formatMYR(amount: number): string {
-  return `RM ${Number(amount || 0).toLocaleString('en-MY', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
-}
+export { formatMYR } from '@/lib/utils'
 
 /** Validate and normalize a percentage rate (0..100, rounded to 2dp). */
 export function parseFeePct(

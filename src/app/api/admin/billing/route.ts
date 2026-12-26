@@ -6,6 +6,10 @@ type PaymentRow = {
   id: string
   order_type: 'registration' | 'merch' | 'merch_checkout' | 'photo_unlock' | 'organizer_subscription'
   organizer_id: string | null
+  provider_request_id: string | null
+  payment_rail: string | null
+  refunded_amount: number | string | null
+  refund_blocked_reason: string | null
   amount: number | string
   gross_amount: number | string | null
   fee_pct_applied: number | string | null
@@ -69,6 +73,10 @@ export async function GET() {
         id,
         order_type,
         organizer_id,
+        provider_request_id,
+        payment_rail,
+        refunded_amount,
+        refund_blocked_reason,
         amount,
         gross_amount,
         fee_pct_applied,
@@ -201,6 +209,10 @@ export async function GET() {
       netOrganizerAmount: Number(netAmount.toFixed(2)),
       settlementStatus: row.settlement_status,
       paymentStatus: row.status,
+      providerRequestId: row.provider_request_id,
+      paymentRail: row.payment_rail,
+      refundedAmount: Number(row.refunded_amount ?? 0),
+      refundBlockedReason: row.refund_blocked_reason,
       createdAt: row.created_at,
     }
   })

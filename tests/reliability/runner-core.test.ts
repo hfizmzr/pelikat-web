@@ -270,9 +270,9 @@ describe('Polish: Payment-First BIB Lifecycle', () => {
   it('checkout-to-confirmation UI handles the unassigned-BIB state', () => {
     const paymentPage = read('src', 'app', 'runner', 'events', '[id]', 'payment', 'page.tsx')
     expect(paymentPage).toContain("registration.bib_number ?? 'TBA'")
-    // mock payment still routes through the stub before the DB RPC
-    expect(paymentPage).toContain('await confirmPayment(session)')
-    expect(paymentPage).toContain('await confirmDummyPayment(registration.id)')
+    // HitPay-only: mock gateway path has been removed
+    expect(paymentPage).toContain('createHitpayCheckout')
+    expect(paymentPage).not.toContain('confirmDummyPayment')
   })
 })
 

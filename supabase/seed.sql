@@ -6,15 +6,16 @@
 --   Seeds a complete, realistic demo dataset for the Pelikat running-event
 --   platform: 3 admins, 5 organizers (one per lifecycle state), 11 runners
 --   (10 completed + 1 intentionally incomplete gate-locked demo runner),
---   10 events (past / active / future × physical / virtual), 42 registrations,
---   payments, REPC kit-collection, merch store, run logs, badges, photo tags
---   and audit entries. All UUIDs are FIXED, so re-runs converge to the same
+--   11 events (past / active / future / draft × physical / virtual), 42 registrations,
+--   HitPay-only payments, payout batches, REPC kit-collection & scanner links,
+--   unified merch marketplace, GPS run logs, badges, Track 5 photos,
+--   broadcasts, notifications, and audit entries. All UUIDs are FIXED, so re-runs converge to the same
 --   idempotent state (not byte-exact: only timestamps bump — theme_presets
 --   .updated_at, auth.users email_confirmed_at/updated_at, and the
 --   audit/event UPDATE noise already covered in SEED.md §5).
 --
 -- HOW TO RUN
---   Automatic:  `supabase db reset`  (runs migrations 001–097, then this file)
+--   Automatic:  `supabase db reset`  (runs migrations 001–110, then this file)
 --   Manual:     psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
 --                 -f supabase/seed.sql
 --
@@ -35,12 +36,13 @@
 --     triggers fire) — except §9's inventory upsert, which re-writes rows and
 --     adds one noise row per re-run. Harmless.
 --   • pg_cron notes: `merch_release_expired_orders` (every minute) cancels
---     pending merch orders past `expires_at` and restocks — the seeded pending
---     orders use `expires_at = now() + 15 min` or NULL and survive.
+--     pending merch orders/checkouts past `expires_at` and restocks — seeded
+--     pending rows use `expires_at = now() + 15 min` (legacy PM-SEED005) or
+--     NULL (PM-SEED006, PC-SEED002 / PM-SEED010) and survive.
 --     `deactivate-expired-organizers` was unscheduled in migration 096.
 --
 -- KNOWN GAPS (no schema exists — NOT faked here)
---   • Promo codes / vouchers: no table anywhere in migrations 001–097.
+--   • Promo codes / vouchers: no table anywhere in migrations 001–110.
 --   • Official PHYSICAL race results: only `events.results_published` (gate)
 --     exists; no results table. Physical "results" are represented by
 --     registrations + bibs + check-ins; virtual results come from the
@@ -48,11 +50,16 @@
 --
 -- SEED ORDER (topological — every FK satisfied by insert order)
 --   storage.buckets → auth.users → auth.identities → organizers → events →
---   race_categories → runner_profiles → registrations → event_shirt_inventory
---   → merch_products → merch_variants → merch_orders → merch_order_items →
---   payments + webhook_events → payout_batches → payout_items →
---   repc_consent_codes → repc_collections → run_logs → runner_streaks fix-up
---   → runner_badges → photo_tags → audit_log → platform_settings
+--   theme_presets → race_categories → runner_profiles → registrations →
+--   event_shirt_inventory → merch_products → merch_variants → merch_checkouts
+--   → merch_orders → merch_order_items → payments + webhook_events →
+--   payout_batches → payout_items → repc_consent_codes → repc_scanner_tokens
+--   → repc_collections → run_logs → runner_streaks fix-up → runner_badges →
+--   photo_tags → photo_batches → event_photos → photo_batch_items →
+--   event_photo_pricing → event_photo_bundles → photo_purchases →
+--   photo_unlocks → photo_unlock payments → event_broadcasts → notifications
+--   → audit_log → platform_settings → event-themes storage policies →
+--   events race-day schedule times
 --
 -- UUID CONVENTION: all rows use fixed UUIDs
 --   'd0e5e000-0000-4000-8000-<12-hex>'  (12-hex ends with a 2-char per-row
@@ -84,14 +91,27 @@ on conflict (id) do nothing;
 -- allowlist). setup-storage.sql is the config authority; this upsert only
 -- makes a bare `db reset` + seed self-contained like the buckets above.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values (
-  'event-themes', 'event-themes', true,
-  10485760,
-  array['image/png','image/jpeg','image/webp','font/woff','font/woff2','font/ttf']
-)
+values
+  (
+    'event-themes', 'event-themes', true,
+    10485760,
+    array['image/png','image/jpeg','image/webp','font/woff','font/woff2','font/ttf']
+  ),
+  -- Track 5 (migration 100): watermarked race photo previews (JPEG only)
+  (
+    'race-photos-watermarked', 'race-photos-watermarked', false,
+    10485760,
+    array['image/jpeg']
+  ),
+  -- Track 4 (migration 099): encrypted REPC representative proof captures
+  (
+    'repc-proxy-proofs', 'repc-proxy-proofs', false,
+    10485760,
+    array['application/octet-stream']
+  )
 on conflict (id) do update set
-  public            = excluded.public,
-  file_size_limit   = excluded.file_size_limit,
+  public             = excluded.public,
+  file_size_limit    = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -408,7 +428,13 @@ values
    '30K Streak & Stride Virtual',
    'Log 30 km across at least 10 activities. Milestone badges planned.',
    current_date + 40, null, 'published',
-   'virtual', 30.00, now() - interval '1 day', current_date + 40, false, null, now() - interval '18 days')
+   'virtual', 30.00, now() - interval '1 day', current_date + 40, false, null, now() - interval '18 days'),
+  -- ── DRAFT ──
+  ('d0e5e000-0000-4000-8000-00000000002b', 'd0e5e000-0000-4000-8000-000000000011',
+   'Penang-KL Charity Relay (Draft)',
+   'Upcoming 4x5K charity relay awaiting final route approval. Draft only — hidden from runners.',
+   current_date + 180, 'Padang Kota Lama, Penang', 'draft',
+   'physical', null, null, null, false, null, now() - interval '2 days')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -653,7 +679,10 @@ values
   ('d0e5e000-0000-4000-8000-000000000043', 'd0e5e000-0000-4000-8000-000000000029', 'd0e5e000-0000-4000-8000-000000000011',
    '100K Virtual Challenge', null, null, null, null, 1, 300, 55.00, null),
   ('d0e5e000-0000-4000-8000-000000000044', 'd0e5e000-0000-4000-8000-00000000002a', 'd0e5e000-0000-4000-8000-000000000012',
-   '30K Virtual Streak', null, null, null, null, 1, 300, 35.00, null)
+   '30K Virtual Streak', null, null, null, null, 1, 300, 35.00, null),
+  -- E11 draft physical
+  ('d0e5e000-0000-4000-8000-000000000045', 'd0e5e000-0000-4000-8000-00000000002b', 'd0e5e000-0000-4000-8000-000000000011',
+   'Relay Team 4x5K', null, null, null, 'CR-', 1, 100, 160.00, null)
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -775,7 +804,7 @@ values
   ('d0e5e000-0000-4000-8000-000000000065', 'd0e5e000-0000-4000-8000-000000000055', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000032', 'd0e5e000-0000-4000-8000-000000000011', 'N05-002', 'paid',     'runner', true,  (current_date - 45)::timestamptz + interval '22 hours', null, null, null, now() - interval '66 days'),
   ('d0e5e000-0000-4000-8000-000000000066', 'd0e5e000-0000-4000-8000-000000000056', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000032', 'd0e5e000-0000-4000-8000-000000000011', 'N05-003', 'refunded', 'runner', false, null, null, null, null, now() - interval '65 days'),
   -- complimentary: unclaimed pacer (with email) / unclaimed email-less VIP / claimed VIP
-  ('d0e5e000-0000-4000-8000-000000000067', null, 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000032', 'd0e5e000-0000-4000-8000-000000000011', 'N05-004', 'waived', 'pacer', false, null, 'Danial Haqim (Official Pacer)', 'pacer.danial@pelikat.test', '+6011-1110001', now() - interval '60 days'),
+  ('d0e5e000-0000-4000-8000-000000000067', null, 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000032', 'd0e5e000-0000-4000-8000-000000000011', 'N05-004', 'waived', 'pacer', true,  (current_date - 45)::timestamptz + interval '19 hours', 'Danial Haqim (Official Pacer)', 'pacer.danial@pelikat.test', '+6011-1110001', now() - interval '60 days'),
   ('d0e5e000-0000-4000-8000-000000000068', null, 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000032', 'd0e5e000-0000-4000-8000-000000000011', 'N05-005', 'waived', 'vip',   false, null, 'YB Tuan Lim (VIP)', null, null, now() - interval '60 days'),
   ('d0e5e000-0000-4000-8000-000000000069', 'd0e5e000-0000-4000-8000-000000000058', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000032', 'd0e5e000-0000-4000-8000-000000000011', 'N05-006', 'waived', 'vip',   true,  (current_date - 45)::timestamptz + interval '22 hours', null, null, null, now() - interval '59 days')
 on conflict do nothing;
@@ -876,7 +905,7 @@ insert into public.event_shirt_inventory (id, event_id, organizer_id, size, init
 values
   ('d0e5e000-0000-4000-8000-000000000081', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'XS',  50,  1),
   ('d0e5e000-0000-4000-8000-000000000082', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'S',   100, 2),
-  ('d0e5e000-0000-4000-8000-000000000083', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'M',   120, 1),
+  ('d0e5e000-0000-4000-8000-000000000083', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'M',   120, 2),
   ('d0e5e000-0000-4000-8000-000000000084', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'L',   100, 1),
   ('d0e5e000-0000-4000-8000-000000000085', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'XL',  60,  1),
   ('d0e5e000-0000-4000-8000-000000000086', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'XXL', 30,  0),
@@ -914,6 +943,25 @@ values
    null, 5, null, now() + interval '14 days', now() - interval '33 days')
 on conflict do nothing;
 
+-- Track 3 Unified Merch Marketplace products (store-wide delivery + event `both`)
+insert into public.merch_products
+  (id, event_id, organizer_id, name, description, price, is_active, image_path, low_stock_threshold,
+   platform_fee_pct, order_deadline, fulfillment_mode, delivery_fee, delivery_notes, created_at)
+values
+  ('d0e5e000-0000-4000-8000-300000000001', null, 'd0e5e000-0000-4000-8000-000000000011',
+   'KL City Runners Training Singlet', 'Lightweight club training singlet shipped nationwide.', 65.00, true,
+   null, 5, null, now() + interval '60 days', 'delivery', 8.00, 'Ships via J&T Express within 3 working days.', now() - interval '20 days'),
+  ('d0e5e000-0000-4000-8000-300000000002', null, 'd0e5e000-0000-4000-8000-000000000012',
+   'Penang Pacers Hydration Flask 500ml', 'Collapsible BPA-free soft flask for long runs.', 48.00, true,
+   null, 5, null, now() + interval '60 days', 'delivery', 10.00, 'Ships nationwide via PosLaju.', now() - interval '18 days'),
+  ('d0e5e000-0000-4000-8000-300000000003', 'd0e5e000-0000-4000-8000-000000000027', 'd0e5e000-0000-4000-8000-000000000011',
+   'JB Ultra Event Windbreaker', 'Packable water-resistant shell jacket.', 89.00, true,
+   null, 4, null, now() + interval '90 days', 'both', 8.00, 'Collect at REPC booth or opt for doorstep delivery.', now() - interval '15 days'),
+  ('d0e5e000-0000-4000-8000-300000000004', 'd0e5e000-0000-4000-8000-000000000024', 'd0e5e000-0000-4000-8000-000000000012',
+   'Cyberjaya Eco Running Socks', 'Anti-blister recycled-yarn crew socks.', 28.00, true,
+   null, 5, null, now() + interval '30 days', 'both', 6.00, 'Pickup at Cyberjaya REPC or PosLaju delivery.', now() - interval '10 days')
+on conflict do nothing;
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- §11 MERCH VARIANTS  (★ (product_id, coalesce(size,''), coalesce(color,'')))
 --      stock states: healthy / LOW below threshold (S=3, L=2) / SOLD OUT (0)
@@ -930,7 +978,30 @@ values
   ('d0e5e000-0000-4000-8000-0000000000b9', 'd0e5e000-0000-4000-8000-0000000000b0', 'L',   'Grey',  2),    -- LOW
   ('d0e5e000-0000-4000-8000-0000000000ba', 'd0e5e000-0000-4000-8000-0000000000b0', 'XXL', 'Grey',  7),
   ('d0e5e000-0000-4000-8000-0000000000bb', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Black', 12),   -- one-size (size NULL)
-  ('d0e5e000-0000-4000-8000-0000000000c0', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Red',   0)     -- SOLD OUT
+  ('d0e5e000-0000-4000-8000-0000000000c0', 'd0e5e000-0000-4000-8000-0000000000b1', null,  'Red',   0),     -- SOLD OUT
+  -- Track 3 marketplace product variants
+  ('d0e5e000-0000-4000-8000-310000000001', 'd0e5e000-0000-4000-8000-300000000001', 'S',   'Teal',  14),
+  ('d0e5e000-0000-4000-8000-310000000002', 'd0e5e000-0000-4000-8000-300000000001', 'M',   'Teal',  22),
+  ('d0e5e000-0000-4000-8000-310000000003', 'd0e5e000-0000-4000-8000-300000000001', 'L',   'Teal',  3),    -- LOW
+  ('d0e5e000-0000-4000-8000-310000000004', 'd0e5e000-0000-4000-8000-300000000002', null,  'Clear', 30),
+  ('d0e5e000-0000-4000-8000-310000000005', 'd0e5e000-0000-4000-8000-300000000003', 'M',   'Slate', 12),
+  ('d0e5e000-0000-4000-8000-310000000006', 'd0e5e000-0000-4000-8000-300000000003', 'L',   'Slate', 2),    -- LOW
+  ('d0e5e000-0000-4000-8000-310000000007', 'd0e5e000-0000-4000-8000-300000000004', 'S/M', 'Forest', 18),
+  ('d0e5e000-0000-4000-8000-310000000008', 'd0e5e000-0000-4000-8000-300000000004', 'L/XL','Forest', 16),
+  ('d0e5e000-0000-4000-8000-310000000009', 'd0e5e000-0000-4000-8000-300000000004', 'L/XL','Charcoal', 4) -- LOW
+on conflict do nothing;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- §12a MERCH CHECKOUTS  (Track 3 multi-seller checkout parents)
+-- ════════════════════════════════════════════════════════════════════════════
+insert into public.merch_checkouts
+  (id, checkout_number, runner_id, total_amount, status, payment_method, payment_ref,
+   expires_at, paid_at, created_at, updated_at)
+values
+  ('d0e5e000-0000-4000-8000-320000000001', 'PC-SEED001', 'd0e5e000-0000-4000-8000-000000000051',
+   131.00, 'paid', 'card', 'seed-mchk-001', null, now() - interval '6 days', now() - interval '6 days', now() - interval '6 days'),
+  ('d0e5e000-0000-4000-8000-320000000002', 'PC-SEED002', 'd0e5e000-0000-4000-8000-000000000054',
+   34.00, 'pending', 'fpx', null, null, null, now() - interval '3 minutes', now() - interval '3 minutes')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -970,6 +1041,32 @@ values
    null, null, null, now() - interval '1 day', 'expired', now() - interval '2 days', now() - interval '1 day')
 on conflict do nothing;
 
+-- Track 3 marketplace delivery orders (shipped / delivered / pending checkout splits)
+insert into public.merch_orders
+  (id, checkout_id, runner_id, organizer_id, event_id, total_amount, delivery_fee, fulfillment_method,
+   shipping_address, courier_name, tracking_number, status, order_number,
+   payment_ref, payment_method, expires_at, paid_at, shipped_at, delivered_at, created_at, updated_at)
+values
+  ('d0e5e000-0000-4000-8000-330000000001', 'd0e5e000-0000-4000-8000-320000000001', 'd0e5e000-0000-4000-8000-000000000051', 'd0e5e000-0000-4000-8000-000000000011', null,
+   73.00, 8.00, 'delivery',
+   '{"recipient_name":"Adam Faizal bin Harun","phone":"+60122013456","line1":"No. 18, Jalan Ampang Hilir","postcode":"55000","city":"Kuala Lumpur","state":"Kuala Lumpur","country":"MY"}'::jsonb,
+   'J&T Express', 'JT6012345678MY', 'shipped', 'PM-SEED008',
+   null, 'card', null,
+   now() - interval '6 days', now() - interval '3 days', null, now() - interval '6 days', now() - interval '3 days'),
+  ('d0e5e000-0000-4000-8000-330000000002', 'd0e5e000-0000-4000-8000-320000000001', 'd0e5e000-0000-4000-8000-000000000051', 'd0e5e000-0000-4000-8000-000000000012', null,
+   58.00, 10.00, 'delivery',
+   '{"recipient_name":"Adam Faizal bin Harun","phone":"+60122013456","line1":"No. 18, Jalan Ampang Hilir","postcode":"55000","city":"Kuala Lumpur","state":"Kuala Lumpur","country":"MY"}'::jsonb,
+   'PosLaju', 'EN987654321MY', 'delivered', 'PM-SEED009',
+   null, 'card', null,
+   now() - interval '6 days', now() - interval '4 days', now() - interval '1 day', now() - interval '6 days', now() - interval '1 day'),
+  ('d0e5e000-0000-4000-8000-330000000003', 'd0e5e000-0000-4000-8000-320000000002', 'd0e5e000-0000-4000-8000-000000000054', 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000024',
+   34.00, 6.00, 'delivery',
+   '{"recipient_name":"Priya Darshini","phone":"+60172046789","line1":"22 Jalan SS15/4","postcode":"47500","city":"Subang Jaya","state":"Selangor","country":"MY"}'::jsonb,
+   null, null, 'pending', 'PM-SEED010',
+   null, 'fpx', null,
+   null, null, null, now() - interval '3 minutes', now() - interval '3 minutes')
+on conflict do nothing;
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- §13 MERCH ORDER ITEMS  (snapshot columns product_name / variant_label filled
 --      exactly as merch_checkout() writes them)
@@ -984,7 +1081,10 @@ values
   ('d0e5e000-0000-4000-8000-0000000000c8', 'd0e5e000-0000-4000-8000-0000000000bf', 'd0e5e000-0000-4000-8000-0000000000b7', 3, 15.00, 'Finisher Medal Engraving', 'One size'),
   ('d0e5e000-0000-4000-8000-0000000000c9', 'd0e5e000-0000-4000-8000-0000000000c1', 'd0e5e000-0000-4000-8000-0000000000bb', 1, 25.00, 'Run Cap', 'One size'),
   ('d0e5e000-0000-4000-8000-0000000000ca', 'd0e5e000-0000-4000-8000-0000000000c2', 'd0e5e000-0000-4000-8000-0000000000b8', 1, 40.00, 'Virtual 21K Finisher Tee', 'M / Grey'),
-  ('d0e5e000-0000-4000-8000-0000000000cb', 'd0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-0000000000b9', 2, 40.00, 'Virtual 21K Finisher Tee', 'L / Grey')
+  ('d0e5e000-0000-4000-8000-0000000000cb', 'd0e5e000-0000-4000-8000-0000000000c3', 'd0e5e000-0000-4000-8000-0000000000b9', 2, 40.00, 'Virtual 21K Finisher Tee', 'L / Grey'),
+  ('d0e5e000-0000-4000-8000-340000000001', 'd0e5e000-0000-4000-8000-330000000001', 'd0e5e000-0000-4000-8000-310000000002', 1, 65.00, 'KL City Runners Training Singlet', 'M / Teal'),
+  ('d0e5e000-0000-4000-8000-340000000002', 'd0e5e000-0000-4000-8000-330000000002', 'd0e5e000-0000-4000-8000-310000000004', 1, 48.00, 'Penang Pacers Hydration Flask 500ml', 'Clear'),
+  ('d0e5e000-0000-4000-8000-340000000003', 'd0e5e000-0000-4000-8000-330000000003', 'd0e5e000-0000-4000-8000-310000000007', 1, 28.00, 'Cyberjaya Eco Running Socks', 'S/M / Forest')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1013,8 +1113,8 @@ values
   ('d0e5e000-0000-4000-8000-00000000008e', 'registration', 'd0e5e000-0000-4000-8000-00000000006b', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-6b', 'hp-pay-6b001', 95.00, 'MYR', 'completed', 'card',  0,     95.00, 4.50, 4.28, 90.72, 'unsettled',      now() - interval '17 days', now() - interval '17 days'),
   ('d0e5e000-0000-4000-8000-00000000008f', 'registration', 'd0e5e000-0000-4000-8000-00000000006c', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-6c', 'hp-pay-6c001', 95.00, 'MYR', 'completed', 'fpx',   0,     95.00, 4.50, 4.28, 90.72, 'unsettled',      now() - interval '16 days', now() - interval '16 days'),
   ('d0e5e000-0000-4000-8000-000000000090', 'registration', 'd0e5e000-0000-4000-8000-00000000006d', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000054', 'hitpay', 'seed-reg-6d', 'hp-pay-6d001', 65.00, 'MYR', 'completed', 'fpx',   0,     65.00, 5.00, 3.25, 61.75, 'unsettled',      now() - interval '15 days', now() - interval '15 days'),
-  -- E4 (2 completed @ 5%, 1 pending, 1 free waived)
-  ('d0e5e000-0000-4000-8000-000000000091', 'registration', 'd0e5e000-0000-4000-8000-000000000071', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000056', 'hitpay', 'seed-reg-71', 'hp-pay-71001', 49.00, 'MYR', 'completed', 'fpx',   0,     49.00, 5.00, 2.45, 46.55, 'unsettled',      now() - interval '4 days', now() - interval '4 days'),
+  -- E4 (2 completed @ 5%, 1 pending, 1 free waived) — duitnow rail demos manual-refund notice
+  ('d0e5e000-0000-4000-8000-000000000091', 'registration', 'd0e5e000-0000-4000-8000-000000000071', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000056', 'hitpay', 'seed-reg-71', 'hp-pay-71001', 49.00, 'MYR', 'completed', 'duitnow', 0,  49.00, 5.00, 2.45, 46.55, 'unsettled',      now() - interval '4 days', now() - interval '4 days'),
   ('d0e5e000-0000-4000-8000-000000000092', 'registration', 'd0e5e000-0000-4000-8000-000000000072', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000058', 'hitpay', 'seed-reg-72', 'hp-pay-72001', 49.00, 'MYR', 'completed', 'card',  0,     49.00, 5.00, 2.45, 46.55, 'unsettled',      now() - interval '4 days', now() - interval '4 days'),
   ('d0e5e000-0000-4000-8000-000000000093', 'registration', 'd0e5e000-0000-4000-8000-000000000073', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000059', 'hitpay', 'seed-reg-73', null,           65.00, 'MYR', 'pending',   'fpx',   0,     null,  null, null, null,  'unsettled',      now() - interval '2 days', now() - interval '2 days'),
   -- E7 (1 completed @ 4%, 1 pending, comps waived)
@@ -1023,8 +1123,8 @@ values
   -- E8 completed (@ 5%)
   ('d0e5e000-0000-4000-8000-000000000096', 'registration', 'd0e5e000-0000-4000-8000-000000000079', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-79', 'hp-pay-79001', 149.00, 'MYR', 'completed', 'fpx',  0,     149.00, 5.00, 7.45, 141.55, 'unsettled',    now() - interval '20 hours', now() - interval '20 hours'),
   ('d0e5e000-0000-4000-8000-000000000097', 'registration', 'd0e5e000-0000-4000-8000-00000000007a', null, 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000055', 'hitpay', 'seed-reg-7a', 'hp-pay-7a001', 99.00, 'MYR', 'completed', 'card',  0,     99.00,  5.00, 4.95, 94.05,  'unsettled',    now() - interval '16 hours', now() - interval '16 hours'),
-  -- E5 virtual completed (40.00 @ 5%)
-  ('d0e5e000-0000-4000-8000-000000000098', 'registration', 'd0e5e000-0000-4000-8000-00000000007c', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-7c', 'hp-pay-7c001', 40.00, 'MYR', 'completed', 'fpx',   0,     40.00, 5.00, 2.00, 38.00, 'unsettled',      now() - interval '14 days', now() - interval '14 days'),
+  -- E5 virtual completed (40.00 @ 5%) — touch_n_go rail included for rail diversity
+  ('d0e5e000-0000-4000-8000-000000000098', 'registration', 'd0e5e000-0000-4000-8000-00000000007c', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000051', 'hitpay', 'seed-reg-7c', 'hp-pay-7c001', 40.00, 'MYR', 'completed', 'touch_n_go', 0, 40.00, 5.00, 2.00, 38.00, 'unsettled',   now() - interval '14 days', now() - interval '14 days'),
   ('d0e5e000-0000-4000-8000-000000000099', 'registration', 'd0e5e000-0000-4000-8000-00000000007d', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000052', 'hitpay', 'seed-reg-7d', 'hp-pay-7d001', 40.00, 'MYR', 'completed', 'fpx',   0,     40.00, 5.00, 2.00, 38.00, 'unsettled',      now() - interval '14 days', now() - interval '14 days'),
   ('d0e5e000-0000-4000-8000-00000000009a', 'registration', 'd0e5e000-0000-4000-8000-00000000007e', null, 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-reg-7e', 'hp-pay-7e001', 40.00, 'MYR', 'completed', 'fpx',   0,     40.00, 5.00, 2.00, 38.00, 'unsettled',      now() - interval '13 days', now() - interval '13 days'),
   -- E6 virtual completed (30.00 @ 5%)
@@ -1048,6 +1148,23 @@ values
   ('d0e5e000-0000-4000-8000-0000000000a9', 'merch', null, 'd0e5e000-0000-4000-8000-0000000000be', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000053', 'hitpay', 'seed-merch-pay-003', 'hp-pay-m0003', 15.00, 'MYR', 'completed', 'fpx',  0, 15.00, 5.00, 0.75, 14.25, 'unsettled', now() - interval '8 days', now() - interval '8 days'),
   -- Historical organizer subscription payment (org1, ~210 days ago — retained for audit history)
   ('d0e5e000-0000-4000-8000-0000000000aa', 'organizer_subscription', null, null, 'd0e5e000-0000-4000-8000-000000000011', null, 'hitpay', 'seed-org-sub-101', 'hp-pay-os001', 499.00, 'MYR', 'completed', 'fpx', 0, 499.00, 0.00, 499.00, 0.00, 'not_applicable', now() - interval '210 days', now() - interval '210 days')
+on conflict do nothing;
+
+-- Track 3 multi-seller merch_checkout parent + split child settlement rows
+-- (commission is applied to item subtotal only, never delivery fee)
+insert into public.payments
+  (id, order_type, merch_order_id, merch_checkout_id, parent_payment_id, organizer_id, runner_id,
+   provider, provider_request_id, provider_payment_id, amount, currency, status,
+   payment_rail, refunded_amount,
+   gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, settlement_status,
+   created_at, updated_at)
+values
+  ('d0e5e000-0000-4000-8000-350000000001', 'merch_checkout', null, 'd0e5e000-0000-4000-8000-320000000001', null, null, 'd0e5e000-0000-4000-8000-000000000051',
+   'hitpay', 'seed-mchk-001', 'hp-pay-mc001', 131.00, 'MYR', 'completed', 'card', 0, 131.00, 4.31, 5.65, 125.35, 'not_applicable', now() - interval '6 days', now() - interval '6 days'),
+  ('d0e5e000-0000-4000-8000-350000000002', 'merch', 'd0e5e000-0000-4000-8000-330000000001', 'd0e5e000-0000-4000-8000-320000000001', 'd0e5e000-0000-4000-8000-350000000001', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000051',
+   'split', 'seed-mchk-001:d0e5e000-0000-4000-8000-330000000001', 'hp-pay-mc001', 73.00, 'MYR', 'completed', 'card', 0, 73.00, 5.00, 3.25, 69.75, 'unsettled', now() - interval '6 days', now() - interval '6 days'),
+  ('d0e5e000-0000-4000-8000-350000000003', 'merch', 'd0e5e000-0000-4000-8000-330000000002', 'd0e5e000-0000-4000-8000-320000000001', 'd0e5e000-0000-4000-8000-350000000001', 'd0e5e000-0000-4000-8000-000000000012', 'd0e5e000-0000-4000-8000-000000000051',
+   'split', 'seed-mchk-001:d0e5e000-0000-4000-8000-330000000002', 'hp-pay-mc001', 58.00, 'MYR', 'completed', 'card', 0, 58.00, 5.00, 2.40, 55.60, 'unsettled', now() - interval '6 days', now() - interval '6 days')
 on conflict do nothing;
 
 -- Webhook log (★ payload_hash unique)
@@ -1130,6 +1247,24 @@ values
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
+-- §15b REPC SCANNER TOKENS  (migration 099 — active / revoked / expired)
+-- ════════════════════════════════════════════════════════════════════════════
+insert into public.repc_scanner_tokens
+  (id, event_id, organizer_id, token_hash, label, expires_at, revoked_at, revoked_by,
+   created_by, last_used_at, scan_count, created_at)
+values
+  ('d0e5e000-0000-4000-8000-500000000001', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000011',
+   repeat('11aa22bb', 8), 'Booth 1 - Main Counter', now() + interval '2 days', null, null,
+   'd0e5e000-0000-4000-8000-0000000000b1', now() - interval '1 hour', 2, now() - interval '1 day'),
+  ('d0e5e000-0000-4000-8000-500000000002', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000011',
+   repeat('33cc44dd', 8), 'Booth 2 - Overflow', now() + interval '2 days', now() - interval '3 hours', 'd0e5e000-0000-4000-8000-0000000000b1',
+   'd0e5e000-0000-4000-8000-0000000000b1', now() - interval '4 hours', 1, now() - interval '1 day'),
+  ('d0e5e000-0000-4000-8000-500000000003', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011',
+   repeat('55ee66ff', 8), 'Night Run Gate A', now() - interval '44 days', null, null,
+   'd0e5e000-0000-4000-8000-0000000000b1', now() - interval '45 days', 6, now() - interval '46 days')
+on conflict do nothing;
+
+-- ════════════════════════════════════════════════════════════════════════════
 -- §16 REPC COLLECTIONS  (★ UNIQUE(registration_id); denormalized cols filled
 --      to match what repc_check_in_registration writes; claimed_qty on
 --      §9 inventory rows stays consistent with these collections)
@@ -1186,6 +1321,26 @@ values
    'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000053', 'PH21-003', 'Tan Wei Ming',
    'd0e5e000-0000-4000-8000-00000000006a', 'd0e5e000-0000-4000-8000-000000000051', 'PH21-001', 'Adam Faizal bin Harun',
    'proxy_consent', now() - interval '5 hours', 99, 'klcityrunners@pelikat.test', 'Proxy collection by Adam Faizal bin Harun')
+on conflict do nothing;
+
+-- Track 4 (migration 099): proxy_qr_proof collection with PDPA 30-day purged proofs
+insert into public.repc_collections
+  (id, registration_id, organizer_id, collected_by, collected_at, is_proxy, consent_code_id,
+   shirt_size, shirt_inventory_id, collected_by_user_id,
+   event_id, runner_id, bib_number, runner_name,
+   collection_method, qr_verified_at, remaining_qty_after, staff_email, notes,
+   representative_name, representative_phone, proof_captured_at, proof_purged_at,
+   scanner_token_id, staff_label)
+values
+  ('d0e5e000-0000-4000-8000-0000000000c0', 'd0e5e000-0000-4000-8000-000000000067', 'd0e5e000-0000-4000-8000-000000000011',
+   'Volunteer Aiman', (current_date - 45)::timestamptz + interval '19 hours', true, null,
+   'M', 'd0e5e000-0000-4000-8000-000000000083', null,
+   'd0e5e000-0000-4000-8000-000000000021', null, 'N05-004', 'Danial Haqim (Official Pacer)',
+   'proxy_qr_proof', (current_date - 45)::timestamptz + interval '19 hours', 118, null,
+   'Representative pickup via scanner link (proofs purged after 30-day PDPA window)',
+   'Siti Nurhaliza binti Karim', '+6012-7788990',
+   (current_date - 45)::timestamptz + interval '19 hours', (current_date - 15)::timestamptz,
+   'd0e5e000-0000-4000-8000-500000000003', 'Volunteer Aiman')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1246,6 +1401,30 @@ values
   ('d0e5e000-0000-4000-8000-0000000000f2', 'd0e5e000-0000-4000-8000-000000000055', null,  5.0, 1850, 6.17, now()),
   ('d0e5e000-0000-4000-8000-0000000000f3', 'd0e5e000-0000-4000-8000-000000000053', null,  4.0, 1700, 7.08, now() - interval '10 days')
 on conflict do nothing;
+
+-- Attach sample GPS routes to two recent runs so the Run Share Card & map render out of the box.
+update public.run_logs
+set gps_data = jsonb_build_array(
+  jsonb_build_object('lat', 3.1516, 'lon', 101.6941, 'ts', (extract(epoch from now()) * 1000)::bigint - 2500000),
+  jsonb_build_object('lat', 3.1558, 'lon', 101.6962, 'ts', (extract(epoch from now()) * 1000)::bigint - 2000000),
+  jsonb_build_object('lat', 3.1589, 'lon', 101.7014, 'ts', (extract(epoch from now()) * 1000)::bigint - 1500000),
+  jsonb_build_object('lat', 3.1544, 'lon', 101.7068, 'ts', (extract(epoch from now()) * 1000)::bigint - 1000000),
+  jsonb_build_object('lat', 3.1492, 'lon', 101.7012, 'ts', (extract(epoch from now()) * 1000)::bigint - 500000),
+  jsonb_build_object('lat', 3.1516, 'lon', 101.6941, 'ts', (extract(epoch from now()) * 1000)::bigint)
+)
+where id = 'd0e5e000-0000-4000-8000-0000000000e8'
+  and gps_data is null;
+
+update public.run_logs
+set gps_data = jsonb_build_array(
+  jsonb_build_object('lat', 2.9213, 'lon', 101.6559, 'ts', (extract(epoch from now() - interval '1 day') * 1000)::bigint - 1800000),
+  jsonb_build_object('lat', 2.9261, 'lon', 101.6594, 'ts', (extract(epoch from now() - interval '1 day') * 1000)::bigint - 1350000),
+  jsonb_build_object('lat', 2.9310, 'lon', 101.6632, 'ts', (extract(epoch from now() - interval '1 day') * 1000)::bigint - 900000),
+  jsonb_build_object('lat', 2.9278, 'lon', 101.6685, 'ts', (extract(epoch from now() - interval '1 day') * 1000)::bigint - 450000),
+  jsonb_build_object('lat', 2.9213, 'lon', 101.6559, 'ts', (extract(epoch from now() - interval '1 day') * 1000)::bigint)
+)
+where id = 'd0e5e000-0000-4000-8000-0000000000ea'
+  and gps_data is null;
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- §18 RUNNER STREAKS FIX-UP  (PK runner_id — targeted upsert)
@@ -1313,24 +1492,180 @@ values
   ('d0e5e000-0000-4000-8000-0000000000ff', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, null, 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'N05-004', 0.3210, 'discarded','aaaaaaaa-0000-4000-8000-000000000002', now() - interval '43 days')
 on conflict do nothing;
 
--- Companion event_photos rows (migration 100) so runner_event_gallery()
--- returns runner1's confirmed photo (N10-001) on fresh local resets.
--- Placeholder paths satisfy event_photos_original_check (non-null original_path
--- for organizer photos) and event_photos_ready_check (non-null unique
--- watermarked_path when watermark_status='ready'); batch_id is null because
--- photo_batches rows are not seeded.
-insert into public.event_photos
-  (event_id, organizer_id, batch_id, storage_path, owner_type, owner_name, external_contact_url, external_contact_note, original_path, watermarked_path, watermark_status, created_at, watermarked_at)
+-- Companion Track 5 photo rows (migrations 087, 100, 104):
+-- photo_batches → event_photos (organizer + pelikat + third_party) →
+-- photo_batch_items → extra photo_tags → event_photo_pricing →
+-- event_photo_bundles → photo_purchases → photo_unlocks → photo_unlock payments.
+-- NOTE: Never use UUID d0e5e000-0000-4000-8000-000000000001 on event_photos
+-- (e2e/photo-store.spec.ts checks unauthenticated 401 against that sentinel).
+insert into public.photo_batches
+  (id, event_id, organizer_id, created_by, source, prefix, status, total, processed,
+   auto_tagged, flagged, no_bib, failed, owner_type, owner_name, created_at, started_at, finished_at)
 values
-  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-a/photo-001.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-a/photo-001.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-001.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
-  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-a/photo-002.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-a/photo-002.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-002.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
-  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-a/photo-003.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-a/photo-003.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-003.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
-  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-004.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-004.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-004.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
-  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-005.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-005.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-005.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
-  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-006.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-006.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-006.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
-  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-007.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-007.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-007.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
-  ('d0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', null, 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-008.jpg', 'ready', now() - interval '43 days', now() - interval '43 days')
+  ('aaaaaaaa-0000-4000-8000-000000000001', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-0000000000b1',
+   'upload', 'race-photos/kl-city-night-run/batch-a/', 'completed', 3, 3, 3, 0, 0, 0, 'organizer', 'KL City Runners',
+   now() - interval '44 days', now() - interval '44 days', now() - interval '44 days'),
+  ('aaaaaaaa-0000-4000-8000-000000000002', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-0000000000b1',
+   'upload', 'race-photos/kl-city-night-run/batch-b/', 'completed', 5, 5, 2, 2, 1, 0, 'organizer', 'KL City Runners',
+   now() - interval '43 days', now() - interval '43 days', now() - interval '43 days'),
+  ('aaaaaaaa-0000-4000-8000-000000000003', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-0000000000a1',
+   'upload', 'race-photos/kl-city-night-run/pelikat/', 'completed', 2, 2, 2, 0, 0, 0, 'pelikat', 'Pelikat',
+   now() - interval '42 days', now() - interval '42 days', now() - interval '42 days'),
+  ('aaaaaaaa-0000-4000-8000-000000000004', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-0000000000b1',
+   'upload', 'race-photos/kl-city-night-run/third-party/', 'completed', 2, 2, 2, 0, 0, 0, 'third_party', 'ShutterSprint MY',
+   now() - interval '41 days', now() - interval '41 days', now() - interval '41 days')
+on conflict do nothing;
+
+insert into public.event_photos
+  (id, event_id, organizer_id, batch_id, storage_path, owner_type, owner_name,
+   external_contact_url, external_contact_note, original_path, watermarked_path,
+   watermark_status, created_at, watermarked_at)
+values
+  ('d0e5e000-0000-4000-8000-400000000001', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000001', 'race-photos/kl-city-night-run/batch-a/photo-001.jpg', 'organizer', 'KL City Runners', 'https://klcityrunners.my/gallery', null, 'race-photos/kl-city-night-run/batch-a/photo-001.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-001.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-400000000002', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000001', 'race-photos/kl-city-night-run/batch-a/photo-002.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-a/photo-002.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-002.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-400000000003', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000001', 'race-photos/kl-city-night-run/batch-a/photo-003.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-a/photo-003.jpg', 'race-photos-watermarked/kl-city-night-run/batch-a/photo-003.jpg', 'ready', now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-400000000004', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000002', 'race-photos/kl-city-night-run/batch-b/photo-004.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-004.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-004.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-400000000005', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000002', 'race-photos/kl-city-night-run/batch-b/photo-005.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-005.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-005.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-400000000006', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000002', 'race-photos/kl-city-night-run/batch-b/photo-006.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-006.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-006.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-400000000007', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000002', 'race-photos/kl-city-night-run/batch-b/photo-007.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-007.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-007.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-400000000008', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000002', 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'organizer', 'KL City Runners', null, null, 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'race-photos-watermarked/kl-city-night-run/batch-b/photo-008.jpg', 'ready', now() - interval '43 days', now() - interval '43 days'),
+  -- Pelikat-owned pool (100% platform revenue)
+  ('d0e5e000-0000-4000-8000-400000000009', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000003', 'race-photos/kl-city-night-run/pelikat/pelikat-001.jpg', 'pelikat', 'Pelikat', null, null, 'race-photos/kl-city-night-run/pelikat/pelikat-001.jpg', 'race-photos-watermarked/kl-city-night-run/pelikat/pelikat-001.jpg', 'ready', now() - interval '42 days', now() - interval '42 days'),
+  ('d0e5e000-0000-4000-8000-400000000010', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000003', 'race-photos/kl-city-night-run/pelikat/pelikat-002.jpg', 'pelikat', 'Pelikat', null, null, 'race-photos/kl-city-night-run/pelikat/pelikat-002.jpg', 'race-photos-watermarked/kl-city-night-run/pelikat/pelikat-002.jpg', 'ready', now() - interval '42 days', now() - interval '42 days'),
+  -- Third-party photographer (watermarked preview + external contact, no platform HD sale)
+  ('d0e5e000-0000-4000-8000-400000000011', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000004', 'race-photos/kl-city-night-run/third-party/tp-001.jpg', 'third_party', 'ShutterSprint MY', 'https://shuttersprint.my/kl-night-run', 'DM @shuttersprint.my with your BIB number for full-res prints.', null, 'race-photos-watermarked/kl-city-night-run/third-party/tp-001.jpg', 'ready', now() - interval '41 days', now() - interval '41 days'),
+  ('d0e5e000-0000-4000-8000-400000000012', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000004', 'race-photos/kl-city-night-run/third-party/tp-002.jpg', 'third_party', 'ShutterSprint MY', 'https://shuttersprint.my/kl-night-run', 'DM @shuttersprint.my with your BIB number for full-res prints.', null, 'race-photos-watermarked/kl-city-night-run/third-party/tp-002.jpg', 'ready', now() - interval '41 days', now() - interval '41 days')
 on conflict (event_id, storage_path) do nothing;
+
+insert into public.photo_batch_items
+  (id, batch_id, event_id, storage_path, status, outcome, tag_count, attempts, created_at, finished_at)
+values
+  ('d0e5e000-0000-4000-8000-410000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/batch-a/photo-001.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-410000000002', 'aaaaaaaa-0000-4000-8000-000000000001', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/batch-a/photo-002.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-410000000003', 'aaaaaaaa-0000-4000-8000-000000000001', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/batch-a/photo-003.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '44 days', now() - interval '44 days'),
+  ('d0e5e000-0000-4000-8000-410000000004', 'aaaaaaaa-0000-4000-8000-000000000002', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/batch-b/photo-004.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-410000000005', 'aaaaaaaa-0000-4000-8000-000000000002', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/batch-b/photo-005.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-410000000006', 'aaaaaaaa-0000-4000-8000-000000000002', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/batch-b/photo-006.jpg', 'done', 'flagged',     1, 1, now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-410000000007', 'aaaaaaaa-0000-4000-8000-000000000002', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/batch-b/photo-007.jpg', 'done', 'flagged',     1, 1, now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-410000000008', 'aaaaaaaa-0000-4000-8000-000000000002', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/batch-b/photo-008.jpg', 'done', 'no_bib',      0, 1, now() - interval '43 days', now() - interval '43 days'),
+  ('d0e5e000-0000-4000-8000-410000000009', 'aaaaaaaa-0000-4000-8000-000000000003', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/pelikat/pelikat-001.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '42 days', now() - interval '42 days'),
+  ('d0e5e000-0000-4000-8000-410000000010', 'aaaaaaaa-0000-4000-8000-000000000003', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/pelikat/pelikat-002.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '42 days', now() - interval '42 days'),
+  ('d0e5e000-0000-4000-8000-410000000011', 'aaaaaaaa-0000-4000-8000-000000000004', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/third-party/tp-001.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '41 days', now() - interval '41 days'),
+  ('d0e5e000-0000-4000-8000-410000000012', 'aaaaaaaa-0000-4000-8000-000000000004', 'd0e5e000-0000-4000-8000-000000000021', 'race-photos/kl-city-night-run/third-party/tp-002.jpg', 'done', 'auto_tagged', 1, 1, now() - interval '41 days', now() - interval '41 days')
+on conflict do nothing;
+
+-- Photo tags for Pelikat & third-party photos
+insert into public.photo_tags
+  (id, event_id, organizer_id, registration_id, runner_id, storage_path, bib_number, confidence, status, batch_id, created_at)
+values
+  ('d0e5e000-0000-4000-8000-420000000001', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000061', 'd0e5e000-0000-4000-8000-000000000051', 'race-photos/kl-city-night-run/pelikat/pelikat-001.jpg', 'N10-001', 0.9610, 'confirmed', 'aaaaaaaa-0000-4000-8000-000000000003', now() - interval '42 days'),
+  ('d0e5e000-0000-4000-8000-420000000002', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000062', 'd0e5e000-0000-4000-8000-000000000052', 'race-photos/kl-city-night-run/pelikat/pelikat-002.jpg', 'N10-002', 0.9420, 'confirmed', 'aaaaaaaa-0000-4000-8000-000000000003', now() - interval '42 days'),
+  ('d0e5e000-0000-4000-8000-420000000003', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000061', 'd0e5e000-0000-4000-8000-000000000051', 'race-photos/kl-city-night-run/third-party/tp-001.jpg', 'N10-001', 0.9280, 'confirmed', 'aaaaaaaa-0000-4000-8000-000000000004', now() - interval '41 days'),
+  ('d0e5e000-0000-4000-8000-420000000004', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000063', 'd0e5e000-0000-4000-8000-000000000053', 'race-photos/kl-city-night-run/third-party/tp-002.jpg', 'N10-003', 0.9150, 'auto',      'aaaaaaaa-0000-4000-8000-000000000004', now() - interval '41 days')
+on conflict do nothing;
+
+-- Track 5 HD photo pricing & bundles
+insert into public.event_photo_pricing (event_id, seller, single_price, updated_by)
+values
+  ('d0e5e000-0000-4000-8000-000000000021', 'organizer', 12.00, 'd0e5e000-0000-4000-8000-0000000000b1'),
+  ('d0e5e000-0000-4000-8000-000000000021', 'pelikat',   15.00, 'd0e5e000-0000-4000-8000-0000000000a1'),
+  ('d0e5e000-0000-4000-8000-000000000023', 'organizer', 10.00, 'd0e5e000-0000-4000-8000-0000000000b1')
+on conflict (event_id, seller) do nothing;
+
+insert into public.event_photo_bundles
+  (id, event_id, seller, name, photo_count, price, is_active, sort_order)
+values
+  ('d0e5e000-0000-4000-8000-430000000001', 'd0e5e000-0000-4000-8000-000000000021', 'organizer', '3-Photo Pack',       3,    28.00, true, 1),
+  ('d0e5e000-0000-4000-8000-430000000002', 'd0e5e000-0000-4000-8000-000000000021', 'organizer', 'All My Photos',      null, 45.00, true, 2),
+  ('d0e5e000-0000-4000-8000-430000000003', 'd0e5e000-0000-4000-8000-000000000021', 'pelikat',   'All Pelikat Photos', null, 35.00, true, 1)
+on conflict do nothing;
+
+-- Track 5 photo purchases & unlocks (runner2 & runner3; runner1 stays locked for E2E/demo checkout)
+insert into public.photo_purchases
+  (id, purchase_number, runner_id, event_id, seller, organizer_id, kind, bundle_id, bundle_name,
+   amount, credits_total, credits_used, selected_photo_ids, status, expires_at, paid_at, created_at, updated_at)
+values
+  ('d0e5e000-0000-4000-8000-440000000001', 'PP-SEED001', 'd0e5e000-0000-4000-8000-000000000052', 'd0e5e000-0000-4000-8000-000000000021', 'organizer', 'd0e5e000-0000-4000-8000-000000000011',
+   'single', null, null, 12.00, 1, 1, array['d0e5e000-0000-4000-8000-400000000002'::uuid], 'paid', now() - interval '30 days', now() - interval '30 days', now() - interval '30 days', now() - interval '30 days'),
+  ('d0e5e000-0000-4000-8000-440000000002', 'PP-SEED002', 'd0e5e000-0000-4000-8000-000000000052', 'd0e5e000-0000-4000-8000-000000000021', 'pelikat', null,
+   'single', null, null, 15.00, 1, 1, array['d0e5e000-0000-4000-8000-400000000010'::uuid], 'paid', now() - interval '28 days', now() - interval '28 days', now() - interval '28 days', now() - interval '28 days'),
+  ('d0e5e000-0000-4000-8000-440000000003', 'PP-SEED003', 'd0e5e000-0000-4000-8000-000000000053', 'd0e5e000-0000-4000-8000-000000000021', 'organizer', 'd0e5e000-0000-4000-8000-000000000011',
+   'all', 'd0e5e000-0000-4000-8000-430000000002', 'All My Photos', 45.00, null, 0, '{}'::uuid[], 'paid', now() - interval '25 days', now() - interval '25 days', now() - interval '25 days', now() - interval '25 days')
+on conflict do nothing;
+
+insert into public.photo_unlocks (id, purchase_id, runner_id, event_id, photo_id, unlocked_at)
+values
+  ('d0e5e000-0000-4000-8000-450000000001', 'd0e5e000-0000-4000-8000-440000000001', 'd0e5e000-0000-4000-8000-000000000052', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-400000000002', now() - interval '30 days'),
+  ('d0e5e000-0000-4000-8000-450000000002', 'd0e5e000-0000-4000-8000-440000000002', 'd0e5e000-0000-4000-8000-000000000052', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-400000000010', now() - interval '28 days')
+on conflict do nothing;
+
+-- Track 5 photo_unlock payments (organizer @ E1 12% photo_fee_pct; pelikat @ 100% platform revenue)
+insert into public.payments
+  (id, order_type, photo_purchase_id, organizer_id, runner_id,
+   provider, provider_request_id, provider_payment_id, amount, currency, status,
+   payment_rail, refunded_amount,
+   gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, settlement_status,
+   created_at, updated_at)
+values
+  ('d0e5e000-0000-4000-8000-350000000004', 'photo_unlock', 'd0e5e000-0000-4000-8000-440000000001', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000052',
+   'hitpay', 'seed-photo-001', 'hp-pay-p0001', 12.00, 'MYR', 'completed', 'card', 0, 12.00, 12.00, 1.44, 10.56, 'unsettled', now() - interval '30 days', now() - interval '30 days'),
+  ('d0e5e000-0000-4000-8000-350000000005', 'photo_unlock', 'd0e5e000-0000-4000-8000-440000000002', null, 'd0e5e000-0000-4000-8000-000000000052',
+   'hitpay', 'seed-photo-002', 'hp-pay-p0002', 15.00, 'MYR', 'completed', 'fpx', 0, 15.00, 100.00, 15.00, 0.00, 'not_applicable', now() - interval '28 days', now() - interval '28 days'),
+  ('d0e5e000-0000-4000-8000-350000000006', 'photo_unlock', 'd0e5e000-0000-4000-8000-440000000003', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-000000000053',
+   'hitpay', 'seed-photo-003', 'hp-pay-p0003', 45.00, 'MYR', 'completed', 'card', 0, 45.00, 12.00, 5.40, 39.60, 'unsettled', now() - interval '25 days', now() - interval '25 days')
+on conflict do nothing;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- §20.5 EVENT BROADCASTS & NOTIFICATIONS  (migration 084)
+--    All seeded notifications are marked sent / no_device so the Edge Function
+--    dispatcher never tries to email synthetic @pelikat.test addresses.
+-- ════════════════════════════════════════════════════════════════════════════
+insert into public.event_broadcasts
+  (id, event_id, organizer_id, sent_by, subject, body, send_email, send_push, recipient_count, created_at)
+values
+  ('d0e5e000-0000-4000-8000-600000000001', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-0000000000b1',
+   'Thank you for running KL City Night Run!', 'Official results and race photos are now live. Thank you for joining us at Dataran Merdeka.', true, true, 8, now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-600000000002', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-000000000011', 'd0e5e000-0000-4000-8000-0000000000b1',
+   'REPC kit collection open tomorrow', 'Bring your digital BIB QR code to Dataran Putrajaya Presint 3 between 10 AM and 6 PM.', true, true, 6, now() - interval '1 day')
+on conflict do nothing;
+
+insert into public.notifications
+  (id, user_id, email, kind, event_id, registration_id, broadcast_id, title, body, url,
+   data, email_status, push_status, dedupe_key, read_at, created_at)
+values
+  ('d0e5e000-0000-4000-8000-610000000001', 'd0e5e000-0000-4000-8000-0000000000c1', 'runner1@pelikat.test', 'broadcast', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000061', 'd0e5e000-0000-4000-8000-600000000001',
+   'Thank you for running KL City Night Run!', 'Official results and race photos are now live.', '/runner/events/d0e5e000-0000-4000-8000-000000000021/gallery',
+   '{}'::jsonb, 'sent', 'no_device', 'seed-bc-e1-r1', now() - interval '39 days', now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-610000000002', 'd0e5e000-0000-4000-8000-0000000000c2', 'runner2@pelikat.test', 'broadcast', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000062', 'd0e5e000-0000-4000-8000-600000000001',
+   'Thank you for running KL City Night Run!', 'Official results and race photos are now live.', '/runner/events/d0e5e000-0000-4000-8000-000000000021/gallery',
+   '{}'::jsonb, 'sent', 'no_device', 'seed-bc-e1-r2', now() - interval '39 days', now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-610000000003', 'd0e5e000-0000-4000-8000-0000000000c1', 'runner1@pelikat.test', 'broadcast', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-00000000006a', 'd0e5e000-0000-4000-8000-600000000002',
+   'REPC kit collection open tomorrow', 'Bring your digital BIB QR code to Dataran Putrajaya Presint 3.', '/runner/events/d0e5e000-0000-4000-8000-000000000023/bib',
+   '{}'::jsonb, 'sent', 'no_device', 'seed-bc-e3-r1', null, now() - interval '1 day'),
+  ('d0e5e000-0000-4000-8000-610000000004', 'd0e5e000-0000-4000-8000-0000000000c2', 'runner2@pelikat.test', 'broadcast', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-00000000006b', 'd0e5e000-0000-4000-8000-600000000002',
+   'REPC kit collection open tomorrow', 'Bring your digital BIB QR code to Dataran Putrajaya Presint 3.', '/runner/events/d0e5e000-0000-4000-8000-000000000023/bib',
+   '{}'::jsonb, 'sent', 'no_device', 'seed-bc-e3-r2', null, now() - interval '1 day'),
+  ('d0e5e000-0000-4000-8000-610000000005', 'd0e5e000-0000-4000-8000-0000000000c1', 'runner1@pelikat.test', 'results_published', 'd0e5e000-0000-4000-8000-000000000022', 'd0e5e000-0000-4000-8000-000000000082', null,
+   'Results are out: Merdeka Virtual Run Challenge', 'You completed 42.5 km. See the full leaderboard.', '/runner/leaderboard?event_id=d0e5e000-0000-4000-8000-000000000022',
+   '{}'::jsonb, 'sent', 'no_device', 'seed-res-e2-r1', now() - interval '18 days', now() - interval '20 days'),
+  ('d0e5e000-0000-4000-8000-610000000006', 'd0e5e000-0000-4000-8000-0000000000c2', 'runner2@pelikat.test', 'results_published', 'd0e5e000-0000-4000-8000-000000000022', 'd0e5e000-0000-4000-8000-000000000083', null,
+   'Results are out: Merdeka Virtual Run Challenge', 'You completed 42.2 km. See the full leaderboard.', '/runner/leaderboard?event_id=d0e5e000-0000-4000-8000-000000000022',
+   '{}'::jsonb, 'sent', 'no_device', 'seed-res-e2-r2', null, now() - interval '20 days'),
+  ('d0e5e000-0000-4000-8000-610000000007', 'd0e5e000-0000-4000-8000-0000000000c3', 'runner3@pelikat.test', 'broadcast', 'd0e5e000-0000-4000-8000-000000000021', 'd0e5e000-0000-4000-8000-000000000063', 'd0e5e000-0000-4000-8000-600000000001',
+   'Thank you for running KL City Night Run!', 'Official results and race photos are now live.', '/runner/events/d0e5e000-0000-4000-8000-000000000021/gallery',
+   '{}'::jsonb, 'sent', 'no_device', 'seed-bc-e1-r3', null, now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-610000000008', 'd0e5e000-0000-4000-8000-0000000000c3', 'runner3@pelikat.test', 'broadcast', 'd0e5e000-0000-4000-8000-000000000023', 'd0e5e000-0000-4000-8000-00000000006c', 'd0e5e000-0000-4000-8000-600000000002',
+   'REPC kit collection open tomorrow', 'Bring your digital BIB QR code to Dataran Putrajaya Presint 3.', '/runner/events/d0e5e000-0000-4000-8000-000000000023/bib',
+   '{}'::jsonb, 'sent', 'no_device', 'seed-bc-e3-r3', now() - interval '12 hours', now() - interval '1 day')
+on conflict (dedupe_key) do nothing;
+
+-- Clear pending dispatch flags on trigger-generated registration_confirmed rows
+-- for synthetic @pelikat.test accounts so no dummy email jobs queue up.
+update public.notifications
+set email_status = 'sent',
+    push_status  = case when push_status = 'pending' then 'no_device' else push_status end
+where email like '%@pelikat.test'
+  and (email_status = 'pending' or push_status = 'pending');
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- §21 AUDIT LOG  (explicit business events only — NEVER logins; uuid range
@@ -1386,7 +1721,19 @@ values
    jsonb_build_object('status', 'cancelled', 'order_ids', jsonb_build_array('d0e5e000-0000-4000-8000-0000000000c3')), now() - interval '1 day'),
   ('d0e5e000-0000-4000-8000-10000000000f', 'd0e5e000-0000-4000-8000-0000000000a1', 'admin1@pelikat.test', 'Pelikat Admin Satu',
    'payout_batch_disbursed', 'd0e5e000-0000-4000-8000-200000000001',
-   jsonb_build_object('transfer_reference', 'DUITNOW-SEED-E1-001', 'net_payout', 221.60), now() - interval '40 days')
+   jsonb_build_object('transfer_reference', 'DUITNOW-SEED-E1-001', 'net_payout', 221.60), now() - interval '40 days'),
+  ('d0e5e000-0000-4000-8000-100000000010', 'd0e5e000-0000-4000-8000-0000000000c1', 'runner1@pelikat.test', 'Adam Faizal bin Harun',
+   'merch_checkout_payment_confirmed', 'd0e5e000-0000-4000-8000-320000000001',
+   jsonb_build_object('provider_request_id', 'seed-mchk-001', 'orders', 2, 'platform_fee_amount', 5.65, 'net_organizer_amount', 125.35), now() - interval '6 days'),
+  ('d0e5e000-0000-4000-8000-100000000011', 'd0e5e000-0000-4000-8000-0000000000c2', 'runner2@pelikat.test', 'Nurul Aisyah binti Zulkifli',
+   'photo_unlock_payment', 'd0e5e000-0000-4000-8000-440000000001',
+   jsonb_build_object('provider_request_id', 'seed-photo-001', 'seller', 'organizer', 'amount', 12.00, 'platform_fee_amount', 1.44), now() - interval '30 days'),
+  ('d0e5e000-0000-4000-8000-100000000012', 'd0e5e000-0000-4000-8000-0000000000b1', 'klcityrunners@pelikat.test', 'KL City Runners',
+   'repc_scanner_token_created', 'd0e5e000-0000-4000-8000-500000000001',
+   jsonb_build_object('event_id', 'd0e5e000-0000-4000-8000-000000000023', 'label', 'Booth 1 - Main Counter'), now() - interval '1 day'),
+  ('d0e5e000-0000-4000-8000-100000000013', 'd0e5e000-0000-4000-8000-0000000000b1', 'klcityrunners@pelikat.test', 'KL City Runners',
+   'event_broadcast_sent', 'd0e5e000-0000-4000-8000-600000000002',
+   jsonb_build_object('event_id', 'd0e5e000-0000-4000-8000-000000000023', 'subject', 'REPC kit collection open tomorrow', 'recipient_count', 6), now() - interval '1 day')
 on conflict do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1496,20 +1843,10 @@ exception when insufficient_privilege then
   null;
 end $$;
 
-commit;
-
 -- ════════════════════════════════════════════════════════════════════════════
--- §17 RACE-DAY SCHEDULE SEED TIMES  (migration 092 columns — FR-54)
---    Adds plausible race-day times to the 5 seeded PHYSICAL events; the 5
---    virtual events are deliberately left NULL (no flag-off concept — the
---    FR-54 UI hides the schedule section when all three columns are NULL).
---    Idempotent: guarded by the fixed event UUIDs, so re-runs converge to
---    the same state. Additive only — UPDATEs on the fixed seed rows.
---      • KL City Night Run (21)              — night 10K: late flag-off
---      • Putrajaya Heritage Half (23)        — standard dawn half
---      • Cyberjaya Green Run (24)            — family 10K + 3K kids
---      • JB Ultra Marathon (27)              — earliest start, longest cutoff
---      • Borneo Highland Trail (28)          — trail course, generous cutoff
+-- §24 RACE-DAY SCHEDULE SEED TIMES  (migration 092 columns — FR-54)
+--    Adds plausible race-day times to the 5 seeded PHYSICAL published/closed
+--    events; virtual events are deliberately left NULL.
 -- ════════════════════════════════════════════════════════════════════════════
 
 update public.events as e
@@ -1529,3 +1866,5 @@ from (values
    '05:30'::time, '06:00'::time, '15:00'::time)
 ) as v(id, start_time, flag_off_time, cutoff_time)
 where e.id = v.id;
+
+commit;

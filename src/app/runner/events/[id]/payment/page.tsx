@@ -7,8 +7,6 @@ import { createClient } from '@/lib/supabase/client'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import Link from 'next/link'
 import { confirmFreeRegistration, createHitpayCheckout, getPaymentStatus } from '@/components/events/actions'
-import { confirmDummyPayment } from '@/lib/actions/payments'
-import { createCheckout, confirmPayment, getPaymentProvider } from '@/lib/payments/mock'
 import { DetailRow } from '@/components/app/detail-row'
 import { EmptyState } from '@/components/app/empty-state'
 import { Notice } from '@/components/app/notice'
@@ -45,8 +43,7 @@ interface CheckoutIntent {
   providerRequestId: string
 }
 
-// Gate: getPaymentProvider() from '@/lib/payments/mock' — the one shared
-// client gate in the app (build-time NEXT_PUBLIC_PAYMENT_PROVIDER literal).
+// All paid registrations go directly through HitPay via Django /payments/create.
 
 // Uses useParams() instead of React.use(params): the promise returned by
 // Next 16 suspends the whole tree on first render, which breaks hydration
@@ -105,7 +102,6 @@ export default function PaymentPage() {
   // "we came back from the hosted checkout", confirmation is driven
   // exclusively by Realtime/poll below.
   useEffect(() => {
-    if (getPaymentProvider() !== 'hitpay') return
     const urlParams = new URLSearchParams(window.location.search)
     if (urlParams.has('reference') || urlParams.has('status')) {
       setPhase('awaiting')
@@ -165,7 +161,7 @@ export default function PaymentPage() {
   const watching = phase === 'qr_display' || phase === 'awaiting'
   const registrationId = registration?.id
   useEffect(() => {
-    if (!watching || !registrationId || getPaymentProvider() !== 'hitpay') return
+    if (!watching || !registrationId) return
     const applyStatus = (status?: string | null) => {
       if (cancelled) return
       if (status === 'completed' || status === 'paid') {
@@ -261,7 +257,7 @@ export default function PaymentPage() {
   const stateRegionRef = useRef<HTMLDivElement>(null)
   const prevPhaseRef = useRef(phase)
   useEffect(() => {
-    if (prevPhaseRef.current !== phase && getPaymentProvider() === 'hitpay') {
+    if (prevPhaseRef.current !== phase) {
       stateRegionRef.current?.focus()
     }
     prevPhaseRef.current = phase
@@ -282,33 +278,6 @@ export default function PaymentPage() {
       )
       setPhase('confirmed')
       router.refresh()
-    })
-  }
-
-  const handleMockPayment = () => {
-    setError(null)
-    startTransition(async () => {
-      try {
-        if (!registration) throw new Error('Registration not found')
-
-        // Mock gateway flow (PAYMENT_PROVIDER=mock) — kept for tests
-        // and local dev. confirm_dummy_payment then applies the DB
-        // state (ownership check, pending→paid, audit) unchanged.
-        const session = await createCheckout({
-          amount: registration.race_categories?.price ?? 0,
-          description: `Registration ${registration.bib_number} — ${registration.events?.name}`,
-          referenceId: registration.id,
-          metadata: { type: 'event_registration', bib_number: registration.bib_number },
-        })
-        await confirmPayment(session)
-
-        await confirmDummyPayment(registration.id)
-        setBibNumber(registration.bib_number ?? null)
-        setPhase('confirmed')
-        router.refresh()
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Payment failed')
-      }
     })
   }
 
@@ -335,7 +304,6 @@ export default function PaymentPage() {
     )
   }
 
-  const isHitpay = getPaymentProvider() === 'hitpay'
   const rawPrice = registration.race_categories?.price
   const isFreeCategory = rawPrice != null && Number(rawPrice) === 0
   const amount = rawPrice ?? 0
@@ -398,7 +366,7 @@ export default function PaymentPage() {
               </Button>
             </SectionCard>
           )
-        ) : isHitpay ? (
+        ) : (
           <div ref={stateRegionRef} tabIndex={-1} role="status" aria-live="polite" className="flex flex-col rounded-3xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
             {phase === 'idle' && <PayMethodCard amount={amount} onStart={startCheckout} />}
             {phase === 'creating' && <CreatingState />}
@@ -426,23 +394,6 @@ export default function PaymentPage() {
 
             {phase === 'pending_still' && <StillConfirmingState />}
           </div>
-        ) : (
-          <>
-            {phase === 'confirmed' ? (
-              <ConfirmedState bibNumber={bibNumber} eventId={id} eventType={registration.events?.event_type} />
-            ) : (
-              <SectionCard
-                title="Mock gateway"
-                description="This simulates a successful payment (PAYMENT_PROVIDER=mock). No real transaction occurs."
-              >
-                {error && <Notice tone="error" icon={CircleAlert} role="alert">{error}</Notice>}
-                <Button size="lg" onClick={handleMockPayment} disabled={isPending} className="w-full">
-                  {isPending && <LoaderCircle className="animate-spin motion-reduce:animate-none" />}
-                  {isPending ? 'Processing...' : 'Confirm payment'}
-                </Button>
-              </SectionCard>
-            )}
-          </>
         )}
       </div>
     </div>

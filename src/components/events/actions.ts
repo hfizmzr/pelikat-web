@@ -3,11 +3,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { DjangoApiError, fetchDjangoApi } from '@/lib/django'
 import { isConfirmedStatus } from '@/lib/registration-status'
-// Dummy confirmation writes financial rows, so it lives with the other
-// service-role-backed server actions live in lib/actions — re-exports are NOT
-// allowed here ("use server" files may only export async functions from this
-// module; a barreled re-export of another module's action throws a build
-// error), so call sites import them from their defining module directly.
 import { requireAuth } from '@/lib/auth/requireUser'
 import { getUserRole } from '@/lib/auth/requireRole'
 import { findRegistrationByBibLoose } from '@/lib/registration-lookup'
@@ -219,35 +214,6 @@ export async function getPaymentStatus(
     status: result.status,
     paymentRail: result.payment_rail ?? null,
   }
-}
-
-export async function cancelRegistration(eventId: string) {
-  const supabase = await createClient()
-
-  const { data: profile } = await supabase
-    .from('runner_profiles')
-    .select('id')
-    .eq('user_id', (await supabase.auth.getUser()).data.user?.id)
-    .single()
-
-  if (!profile) throw new Error('Runner profile not found')
-
-  const { data: registration } = await supabase
-    .from('registrations')
-    .select('id')
-    .eq('event_id', eventId)
-    .eq('runner_id', profile.id)
-    .single()
-
-  if (!registration) throw new Error('Registration not found')
-
-  const { error } = await supabase.rpc('cancel_registration', {
-    p_registration_id: registration.id,
-  })
-
-  if (error) throw new Error(error.message)
-
-  revalidatePath(`/runner/events/${eventId}`)
 }
 
 export async function generateConsentCode(registrationId: string) {
