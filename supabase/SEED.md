@@ -1,12 +1,16 @@
 # Seeding Runbook — pelikat-web
 
 `supabase/seed.sql` is a comprehensive, **idempotent** seeder for the Pelikat
-running-event platform. It seeds 3 admins, 5 organizers (one per lifecycle
-state), 11 runners (10 completed + 1 intentionally incomplete gate-locked
-demo), 10 events (past / active / future × physical / virtual),
-42 registrations, payments & webhooks, REPC kit collection, a merch store,
-run logs, streaks, badges, photo tags and audit entries — with **fixed UUIDs**
-so re-runs are **state-idempotent**: every insert/upsert converges to the same
+running-event platform (migrations 001–110). It seeds 3 admins, 5 organizers
+(one per lifecycle state), 11 runners (10 completed + 1 intentionally
+incomplete gate-locked demo), 11 events (past / active / future / draft ×
+physical / virtual), 42 registrations, HitPay-only payments & webhooks (incl.
+multi-seller `merch_checkout` splits & `photo_unlock` payments across `card`,
+`fpx`, `duitnow`, and `touch_n_go`), payout batches, REPC kit collection,
+scanner links & representative proof, the unified merch marketplace, GPS run
+logs, streaks, badges, Track 5 photo batches/pricing/bundles/purchases/unlocks,
+event broadcasts, notifications, and audit entries — with **fixed UUIDs** so
+re-runs are **state-idempotent**: every insert/upsert converges to the same
 dataset. A re-run is NOT an exact no-op — the seed.sql §9 `event_shirt_inventory`
 upsert re-writes rows and therefore adds a few audit-trigger rows on every run
 (see §5 "Known gaps & notes" → "Audit-trigger noise" for the source).
@@ -159,29 +163,39 @@ login for QA.
 
 | Table                  | Rows | Highlights                                                              |
 |------------------------|------|-------------------------------------------------------------------------|
-| storage.buckets        | 7    | race-photos, certificates, receipts, photo-gallery, avatars, ic-documents, merch-images |
+| storage.buckets        | 11   | race-photos, race-photos-watermarked, repc-proxy-proofs, certificates, receipts, photo-gallery, avatars, ic-documents, merch-images, run-cards, event-themes |
 | auth.users / identities| 19   | 3 admin + 5 organizer + 11 runner, email-confirmed; fixed non-rotating password `Pelikat-Dev-2026!` (§3 standing rule) |
-| organizers             | 5    | one per lifecycle state (active / expiring / pending / rejected / inactive) |
-| events                 | 10   | 2 past (closed; 1 physical with results published, 1 virtual) · 4 active (2 physical, 2 virtual) · 4 future published (2 physical, 2 virtual) — dates via `now()::date` arithmetic, never stale; every row auto-slugged by migration 077/080 (kebab + 8-hex md5(id), same values as cloud) |
-| theme_presets          | 6    | system presets per migrations 079+081 (Pelikat Classic, Wizard Academy, Hidden Village, Galaxy Runner, Sunset Marathon, Batik Heritage) with full tokens incl. Google-Fonts woff2 typography; sample assignments: E1 → Batik Heritage, E3 → Hidden Village (seed.sql §5.1, mirrors the cloud) |
-| race_categories        | 19   | paid HitPay tiers, early-bird vs standard (shared prefix, offset bib_start), free/RM0, VIP, pacer categories |
-| runner_profiles        | 11   | XS–XXL sizes, genders, DOB, emergency contacts, pdpa_agreed — 10 complete rows carry a demo-only fake `ic_encrypted` sentinel (never decrypted) so the profile gate passes; `ic_document_*` NULL by design (no `.enc` objects seeded); runner11 is partial (name only) and gate-locked by design |
-| registrations          | 42   | paid+completed payments+bib · pending+pending payment+bib NULL (payment-first flow) · waived (free + comps) · 1 refunded · runner/pacer/vip roles · claimed comps (runner_id set) & unclaimed comps (guest_name/email, several email-less) for CSV export & auto-claim testing |
+| organizers             | 5    | one per lifecycle state (active / expiring / pending / rejected / inactive) with T&C + bank details |
+| events                 | 11   | 2 past (closed; 1 physical with results published, 1 virtual) · 4 active (2 physical, 2 virtual) · 4 future published (2 physical, 2 virtual) · 1 draft physical — dates via `now()::date` arithmetic; published/closed rows auto-slugged by migration 077/080 |
+| theme_presets          | 6    | system presets per migrations 079+081 (Pelikat Classic, Wizard Academy, Hidden Village, Galaxy Runner, Sunset Marathon, Batik Heritage) with full tokens incl. Google-Fonts woff2 typography; sample assignments: E1 → Batik Heritage, E3 → Hidden Village (E5 stays un-themed) |
+| race_categories        | 20   | paid HitPay tiers, early-bird vs standard (shared prefix, offset bib_start), free/RM0, VIP, pacer, and draft relay category |
+| runner_profiles        | 11   | XS–XXL sizes, genders, DOB, emergency contacts, pdpa_agreed — 10 complete rows carry a demo-only fake `ic_encrypted` sentinel; runner11 is partial (name only) and gate-locked by design |
+| registrations          | 42   | paid+completed payments+bib · pending+pending payment+bib NULL · waived (free + comps) · 1 refunded · runner/pacer/vip roles · claimed & unclaimed comps |
 | event_shirt_inventory  | 12   | 6 sizes × E1 + E3, upserted on (event_id,size); claimed_qty consistent with collections |
-| payments               | 36   | 29 registration `completed`, 2 `pending` (bib still NULL), 1 `refunded`, 3 merch, 1 organizer_subscription — `provider_request_id` values `seed-*` (never the reserved `pending:` prefix) |
+| payments               | 42   | HitPay-only (zero `mock`): 29 registration `completed`, 2 `pending`, 1 `refunded`, 3 legacy merch, 1 `merch_checkout` parent + 2 `split` merch children, 3 `photo_unlock`, 1 `organizer_subscription` — covers `card`, `fpx`, `duitnow`, `touch_n_go` |
 | webhook_events         | 3    | succeeded ×2, refunded ×1, unique payload hashes                        |
+| payout_batches / items | 2 / 10 | Batch 1 disbursed (`DUITNOW-SEED-E1-001`), Batch 2 ready for manual bank transfer |
 | repc_consent_codes     | 4    | used (×2), expired-unused, **active-unused** (`PUTRAJAYA-002`, testable proxy check-in) |
-| repc_collections       | 8    | self + proxy (collector_* snapshot columns filled), denormalized event/runner/bib fields |
-| merch_products         | 5    | on a physical (E1) and a virtual (E6) event: tees, singlet, cap, medal engraving (one-SKU, size/color NULL) |
-| merch_variants         | 11   | healthy / LOW below threshold (S=3, L=2) / SOLD OUT (0)                 |
-| merch_orders           | 7    | all 5 statuses: collected, ready, confirmed, cancelled (×2: by runner, expired), pending ×2 (one reserved `expires_at = now()+15 min`, one unreserved NULL — both survive the pg_cron releaser) |
-| merch_order_items      | 8    | snapshot columns `product_name` / `variant_label` populated             |
-| run_logs               | 40   | virtual progress 25% / 60% / 100% on active events; E2 finishers at 100% + one 80% non-finisher; generic runs for streaks |
-| runner_streaks         | 6    | fixed up after the trigger collapses historical logs (consistent with run_logs) |
-| runner_badges          | 13   | `finisher_e_cert` entitlements (= physical e-cert), VIP + milestone badges |
-| photo_tags             | 8    | all 4 statuses (auto / review / discarded / confirmed), confidences, batch ids |
-| audit_log              | ~144  | on a FRESH wipe+seed: 14 business events (never logins) + ~130 automatic `INSERT <table>` trigger rows from the 11 audited tables (see below). Seed-only re-runs see far less |
-| platform_settings      | 6    | same keys migration 053 pre-seeds (upsert, never overwrites admin edits) |
+| repc_scanner_tokens    | 3    | active (E3 Booth 1), revoked (E3 Booth 2), expired (E1 Gate A)          |
+| repc_collections       | 9    | self + `proxy_consent` + `proxy_qr_proof` (PDPA 30-day purged proofs)   |
+| merch_products         | 9    | 5 legacy event products + 4 Track 3 unified marketplace products (2 store-wide `delivery`, 2 event `both`) |
+| merch_variants         | 20   | healthy / LOW below threshold / SOLD OUT (0)                            |
+| merch_checkouts        | 2    | `PC-SEED001` (paid multi-seller split), `PC-SEED002` (pending, `expires_at NULL` so `pg_cron` preserves it) |
+| merch_orders           | 10   | all 7 statuses: pending, confirmed, ready, collected, shipped, delivered, cancelled |
+| merch_order_items      | 11   | snapshot columns `product_name` / `variant_label` populated             |
+| run_logs               | 40   | virtual progress + generic runs; 2 recent runs carry `gps_data` routes for the Run Share Card & map |
+| runner_streaks         | 6    | fixed up after the trigger collapses historical logs                    |
+| runner_badges          | 13   | `finisher_e_cert` entitlements, VIP + milestone badges                  |
+| photo_batches / items  | 4 / 12 | E1 organizer (×2), Pelikat pool, third-party photographer (`ShutterSprint MY`) |
+| event_photos           | 12   | 8 organizer (incl. `external_contact_url` per migration 104), 2 `pelikat`, 2 `third_party` |
+| photo_tags             | 12   | all 4 statuses (auto / review / discarded / confirmed) across all 3 owner types |
+| event_photo_pricing    | 3    | E1 organizer (RM 12), E1 pelikat (RM 15), E3 organizer (RM 10)          |
+| event_photo_bundles    | 3    | E1 organizer (`3-Photo Pack`, `All My Photos`), E1 pelikat (`All Pelikat Photos`) |
+| photo_purchases / unlocks | 3 / 2 | runner2 & runner3 paid single/all unlocks (runner1 stays locked for E2E/demo checkout) |
+| event_broadcasts       | 2    | E1 thank-you & E3 REPC reminder                                         |
+| notifications          | 8+   | broadcasts (read/unread) + `results_published` + trigger rows marked `sent`/`no_device` |
+| audit_log              | 19+  | explicit business events (incl. `merch_checkout_payment_confirmed`, `photo_unlock_payment`, `repc_scanner_token_created`, `event_broadcast_sent`) + trigger rows |
+| platform_settings      | 9    | platform config + Track 2 default commission rates (5%)                 |
 
 ## 5. Known gaps & notes
 
