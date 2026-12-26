@@ -3,11 +3,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { DjangoApiError, fetchDjangoApi } from '@/lib/django'
 import { isConfirmedStatus } from '@/lib/registration-status'
-// Dummy confirmation writes financial rows, so it lives with the other
-// service-role-backed server actions live in lib/actions — re-exports are NOT
-// allowed here ("use server" files may only export async functions from this
-// module; a barreled re-export of another module's action throws a build
-// error), so call sites import them from their defining module directly.
 import { requireAuth } from '@/lib/auth/requireUser'
 import { getUserRole } from '@/lib/auth/requireRole'
 import { findRegistrationByBibLoose } from '@/lib/registration-lookup'

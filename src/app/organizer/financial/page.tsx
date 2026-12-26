@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { ExportCsvButton } from '@/components/organizer/export-csv-button'
+import { RefundPaymentButton } from '@/components/organizer/refund-payment-button'
 import { StatusTag, statusLabel, type StatusTone } from '@/components/ui/status-tag'
 import { PageHeader } from '@/components/app/page-header'
 import { StatTile } from '@/components/app/stat-tile'
@@ -12,6 +13,9 @@ import type { Metadata } from 'next'
 type FinancialPaymentRow = {
   id: string
   order_type: 'registration' | 'merch' | 'photo_unlock' | string
+  provider_request_id: string | null
+  payment_rail: string | null
+  refund_blocked_reason: string | null
   amount: number | string | null
   gross_amount: number | string | null
   fee_pct_applied: number | string | null
@@ -111,7 +115,7 @@ export default async function OrganizerFinancialPage() {
           let q = supabase
             .from('payments')
             .select(
-              'id, order_type, amount, gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, refunded_amount, settlement_status, status, created_at',
+              'id, order_type, provider_request_id, payment_rail, refund_blocked_reason, amount, gross_amount, fee_pct_applied, platform_fee_amount, net_organizer_amount, refunded_amount, settlement_status, status, created_at',
             )
             .eq('organizer_id', organizerId)
             .neq('order_type', 'organizer_subscription')
@@ -443,7 +447,8 @@ export default async function OrganizerFinancialPage() {
                 <TableHead className={cn(WIDE, 'text-right')}>Pelikat Commission (%)</TableHead>
                 <TableHead className="text-right @max-3xl:pr-6">Net Payout</TableHead>
                 <TableHead className={WIDE}>Settlement</TableHead>
-                <TableHead className={cn(WIDE, 'pr-6')}>Date</TableHead>
+                <TableHead className={WIDE}>Date</TableHead>
+                <TableHead className="pr-6 text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -455,6 +460,10 @@ export default async function OrganizerFinancialPage() {
                     className={className}
                   />
                 )
+                const canRefund =
+                  p.status === 'completed' &&
+                  p.settlement_status === 'unsettled' &&
+                  Boolean(p.provider_request_id)
                 return (
                   <TableRow key={p.id}>
                     <TableCell className="pl-6 align-top whitespace-normal">
@@ -471,7 +480,20 @@ export default async function OrganizerFinancialPage() {
                       <p className="text-[13px] text-muted-foreground @3xl:hidden">of {rm(p.gross)}</p>
                     </TableCell>
                     <TableCell className={WIDE}>{tag()}</TableCell>
-                    <TableCell className={cn(WIDE, 'pr-6 tabular-nums text-muted-foreground')}>{p.created_at.slice(0, 10)}</TableCell>
+                    <TableCell className={cn(WIDE, 'tabular-nums text-muted-foreground')}>{p.created_at.slice(0, 10)}</TableCell>
+                    <TableCell className="pr-6 text-right align-top">
+                      {canRefund && p.provider_request_id ? (
+                        <RefundPaymentButton
+                          providerRequestId={p.provider_request_id}
+                          description={`${STREAM_LABELS[p.order_type] ?? statusLabel(p.order_type)} (${p.created_at.slice(0, 10)})`}
+                          amount={p.gross}
+                          paymentRail={p.payment_rail}
+                          refundBlockedReason={p.refund_blocked_reason}
+                        />
+                      ) : (
+                        <span className="text-[13px] text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                   </TableRow>
                 )
               })}

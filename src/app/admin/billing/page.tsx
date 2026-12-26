@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { AdminCard, WIDE } from '@/components/admin/admin-card'
+import { RefundPaymentButton } from '@/components/organizer/refund-payment-button'
 import { DetailRow } from '@/components/app/detail-row'
 import { Notice } from '@/components/app/notice'
 import { PageHeader } from '@/components/app/page-header'
@@ -62,6 +63,10 @@ interface BillingLedgerRow {
   netOrganizerAmount: number
   settlementStatus: 'unsettled' | 'queued' | 'disbursed' | 'not_applicable'
   paymentStatus: string
+  providerRequestId: string | null
+  paymentRail: string | null
+  refundedAmount: number
+  refundBlockedReason: string | null
   createdAt: string
 }
 
@@ -401,11 +406,18 @@ export default function AdminBillingPage() {
                     <TableHead className={`${WIDE} text-right`}>Commission</TableHead>
                     <TableHead className="text-right @max-3xl:pr-6">Net payout</TableHead>
                     <TableHead className={WIDE}>Settlement</TableHead>
-                    <TableHead className={`${WIDE} pr-6`}>Date</TableHead>
+                    <TableHead className={WIDE}>Date</TableHead>
+                    <TableHead className="pr-6 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {ledger.map((row) => (
+                  {ledger.map((row) => {
+                    const canRefund =
+                      row.paymentStatus === 'completed' &&
+                      row.settlementStatus !== 'queued' &&
+                      row.settlementStatus !== 'disbursed' &&
+                      Boolean(row.providerRequestId)
+                    return (
                     <TableRow key={row.id}>
                       <TableCell className="pl-6 align-top whitespace-normal">
                         <p className="font-medium wrap-anywhere">{row.organizerName}</p>
@@ -435,11 +447,30 @@ export default function AdminBillingPage() {
                       <TableCell className={`${WIDE} align-top`}>
                         <StatusTag tone={settlementTone(row.settlementStatus)} status={row.settlementStatus} />
                       </TableCell>
-                      <TableCell className={`${WIDE} pr-6 align-top tabular-nums text-muted-foreground`}>
+                      <TableCell className={`${WIDE} align-top tabular-nums text-muted-foreground`}>
                         {row.createdAt.slice(0, 10)}
                       </TableCell>
+                      <TableCell className="pr-6 text-right align-top">
+                        {canRefund && row.providerRequestId ? (
+                          <RefundPaymentButton
+                            providerRequestId={row.providerRequestId}
+                            description={row.description}
+                            amount={row.grossAmount}
+                            paymentRail={row.paymentRail}
+                            refundBlockedReason={row.refundBlockedReason}
+                            onRefunded={() => fetchAll(payoutStatus)}
+                          />
+                        ) : row.paymentStatus === 'refunded' ? (
+                          <StatusTag tone="destructive" status="refunded" />
+                        ) : row.refundBlockedReason === 'manual_disbursement' ? (
+                          <span className="text-[13px] text-muted-foreground">Manual refund</span>
+                        ) : (
+                          <span className="text-[13px] text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
                     </TableRow>
-                  ))}
+                    )
+                  })}
                 </TableBody>
               </Table>
             )}

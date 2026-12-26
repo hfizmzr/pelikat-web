@@ -22,35 +22,19 @@ const h = vi.hoisted(() => {
   return state
 })
 
-const { createCheckout, confirmPayment, confirmDummyPayment, createHitpayCheckout, getPaymentStatus } =
+const { createHitpayCheckout, getPaymentStatus } =
   vi.hoisted(() => ({
-    createCheckout: vi.fn(),
-    confirmPayment: vi.fn(),
-    confirmDummyPayment: vi.fn(),
     createHitpayCheckout: vi.fn(),
     getPaymentStatus: vi.fn(),
   }))
 
-vi.mock('@/lib/payments/mock', () => ({
-  createCheckout,
-  confirmPayment,
-  // mirrors the shared client gate (build-time NEXT_PUBLIC literal) so the
-  // real vi.stubEnv(NEXT_PUBLIC_PAYMENT_PROVIDER, ...) controls the flow
-  getPaymentProvider: () =>
-    process.env.NEXT_PUBLIC_PAYMENT_PROVIDER === 'hitpay' ? 'hitpay' : 'mock',
+vi.mock('@/lib/payments', () => ({
+  getPaymentProvider: () => 'hitpay',
 }))
 
 vi.mock('@/components/events/actions', () => ({
-  confirmDummyPayment: vi.fn(),
   createHitpayCheckout,
   getPaymentStatus,
-}))
-
-// the runner payment page now imports the dummy-confirmation action from its
-// defining module ("use server" files may not re-export other actions), so
-// mock it at its import site to keep the server-only module out of the graph
-vi.mock('@/lib/actions/payments', () => ({
-  confirmDummyPayment,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -297,35 +281,13 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     expect(screen.queryByRole('img', { name: /duitnow qr/i })).not.toBeInTheDocument()
   })
 
-  it('mock provider path still works: Confirm Payment → dummy confirm → success', async () => {
-    createCheckout.mockResolvedValue({
-      provider: 'mock',
-      reference: 'mock_reg1_abc',
-      checkoutUrl: '/mock-checkout/x',
-      amount: 65,
-      currency: 'MYR',
-    })
-    confirmPayment.mockResolvedValue({
-      provider: 'mock',
-      reference: 'mock_reg1_abc',
-      status: 'paid',
-      paidAt: new Date().toISOString(),
-    })
-    confirmDummyPayment.mockResolvedValue(undefined)
-
+  it('always renders HitPay checkout with no mock gateway disclosure', async () => {
     renderPage()
     await screen.findByText('Complete registration')
 
-    // Mock path keeps its explicit disclosure + Confirm button
-    expect(screen.getByText(/simulates/i)).toBeInTheDocument()
-    expect(screen.getByText(/no real transaction/i)).toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: /duitnow qr/i })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: /confirm payment/i }))
-
-    await waitFor(() => expect(confirmDummyPayment).toHaveBeenCalledWith('reg-1'))
-    expect(await screen.findByText(/payment successful/i)).toBeInTheDocument()
-    expect(createHitpayCheckout).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /pay rm 65/i })).toBeInTheDocument()
+    expect(screen.queryByText(/mock gateway/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no real transaction/i)).not.toBeInTheDocument()
   })
 
   it('shows the failed state with a retry when the checkout action returns ok:false (422 rails)', async () => {

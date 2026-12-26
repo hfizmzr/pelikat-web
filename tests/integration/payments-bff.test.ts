@@ -6,9 +6,13 @@ import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
 // ── Module mocks ─────────────────────────────────────────────
-const { fetchDjangoApi, requireAuth } = vi.hoisted(() => ({
+const { fetchDjangoApi, requireAuth, mockSupabaseAdmin } = vi.hoisted(() => ({
   fetchDjangoApi: vi.fn(),
   requireAuth: vi.fn(),
+  mockSupabaseAdmin: {
+    from: vi.fn(),
+    rpc: vi.fn(),
+  },
 }))
 
 vi.mock('@/lib/django', async (importOriginal) => {
@@ -25,10 +29,8 @@ const mockSupabase = {
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => mockSupabase),
 }))
-// confirmDummyPayment (re-exported from '@/lib/actions/payments') reaches for
-// the service-role client per migration 060; stub it out for action tests.
 vi.mock('@/lib/supabase/service-role', () => ({
-  supabaseAdmin: { rpc: vi.fn() },
+  supabaseAdmin: mockSupabaseAdmin,
 }))
 
 // ── Subjects under test ─────────────────────────────────────────
@@ -50,13 +52,13 @@ const ORGANIZER_USER = {
   app_metadata: { organizer_id: 'org-1' },
 }
 
-function maybeRow(table: string, data: unknown) {
+function adminMaybeRow(table: string, data: unknown) {
   const builder = {
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn(async () => ({ data, error: null })),
   }
-  mockSupabase.from.mockImplementation((t: string) => {
+  mockSupabaseAdmin.from.mockImplementation((t: string) => {
     expect(t).toBe(table)
     return builder
   })
@@ -115,7 +117,7 @@ describe('Integration: Payments BFF (Task 3)', () => {
         supabase: mockSupabase,
         user: ORGANIZER_USER,
       })
-      maybeRow('payments', { id: 'pay-row-1' })
+      adminMaybeRow('payments', { id: 'pay-row-1', organizer_id: 'org-1', order_type: 'registration', amount: 50, refunded_amount: 0, status: 'completed', settlement_status: 'unsettled', payment_rail: 'fpx' })
       fetchDjangoApi.mockResolvedValue({ status: 'refunded' })
 
       const response = await refundPOST(
@@ -153,7 +155,7 @@ describe('Integration: Payments BFF (Task 3)', () => {
         supabase: mockSupabase,
         user: ORGANIZER_USER,
       })
-      const builder = maybeRow('payments', null)
+      adminMaybeRow('payments', { id: 'pay-row-1', organizer_id: 'org-other', order_type: 'registration', amount: 50, refunded_amount: 0, status: 'completed', settlement_status: 'unsettled', payment_rail: 'fpx' })
       const response = await refundPOST(
         new Request('http://localhost/api/payments/refund', {
           method: 'POST',
@@ -162,9 +164,6 @@ describe('Integration: Payments BFF (Task 3)', () => {
       )
       expect(response.status).toBe(403)
       expect(fetchDjangoApi).not.toHaveBeenCalled()
-      // Ownership filter is app-enforced, not just RLS.
-      const eqArgs = builder.eq?.mock?.calls ?? []
-      expect(eqArgs).toContainEqual(['organizer_id', 'org-1'])
     })
 
     it('400s a non-positive / non-finite client amount', async () => {
@@ -172,7 +171,7 @@ describe('Integration: Payments BFF (Task 3)', () => {
         supabase: mockSupabase,
         user: ORGANIZER_USER,
       })
-      maybeRow('payments', { id: 'pay-row-1' })
+      adminMaybeRow('payments', { id: 'pay-row-1', organizer_id: 'org-1', order_type: 'registration', amount: 50, refunded_amount: 0, status: 'completed', settlement_status: 'unsettled', payment_rail: 'fpx' })
       for (const bad of [0, -3.5, 'abc', 'NaN', Number.POSITIVE_INFINITY]) {
         const response = await refundPOST(
           new Request('http://localhost/api/payments/refund', {
@@ -311,38 +310,25 @@ describe('Integration: Payments BFF (Task 3)', () => {
   })
 
   describe('provider gate', () => {
-    it("accepts 'hitpay' alongside 'mock'", () => {
+    it("accepts 'hitpay' and defaults to 'hitpay'", () => {
       process.env.NEXT_PUBLIC_PAYMENT_PROVIDER = 'hitpay'
+      expect(getPaymentProvider()).toBe('hitpay')
+      delete process.env.NEXT_PUBLIC_PAYMENT_PROVIDER
       expect(getPaymentProvider()).toBe('hitpay')
     })
 
-    it('still defaults to mock and throws for unknown providers', () => {
-      delete process.env.NEXT_PUBLIC_PAYMENT_PROVIDER
-      expect(getPaymentProvider()).toBe('mock')
-      process.env.NEXT_PUBLIC_PAYMENT_PROVIDER = 'stripe'
-      expect(() => getPaymentProvider()).toThrow(/not implemented yet/)
-    })
-
-    it('server gate reads PAYMENT_PROVIDER for server-side guards', () => {
-      process.env.PAYMENT_PROVIDER = 'hitpay'
-      expect(getServerPaymentProvider()).toBe('hitpay')
-      process.env.PAYMENT_PROVIDER = 'stripe'
-      expect(() => getServerPaymentProvider()).toThrow(/not implemented yet/)
+    it('throws for mock or unknown providers', () => {
+      for (const bad of ['mock', 'stripe']) {
+        process.env.NEXT_PUBLIC_PAYMENT_PROVIDER = bad
+        expect(() => getPaymentProvider()).toThrow(/not supported/i)
+        process.env.PAYMENT_PROVIDER = bad
+        expect(() => getServerPaymentProvider()).toThrow(/not supported/i)
+      }
     })
   })
 
   describe('redirect trust (source-level)', () => {
     it('test_redirect_params_never_confirm: the actions layer never confirms payment from URL params', () => {
-      // The old BFF status route is gone; its semantics move to the
-      // actions layer: no server action parses URL/query params, and the
-      // only "paid" write is the provider-guarded dummy-confirm RPC.
-      const paymentActions = read('src', 'lib', 'actions', 'payments.ts')
-      expect(paymentActions).not.toMatch(/searchParams|request\.url|new URL\(/i)
-      expect(paymentActions).toContain('confirm_dummy_payment')
-      expect(paymentActions).toContain("getServerPaymentProvider() !== 'mock'")
-      expect(paymentActions).not.toContain("'status=completed'")
-      expect(paymentActions).not.toContain('status=completed')
-
       const eventActions = read('src', 'components', 'events', 'actions.ts')
       expect(eventActions).not.toMatch(/searchParams|request\.url/i)
       expect(eventActions).not.toContain("payment_status: 'paid'")

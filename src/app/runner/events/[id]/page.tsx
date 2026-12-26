@@ -303,8 +303,10 @@ export default async function RunnerEventDetailPage({
             </Card>
           )}
 
-          {/* Cancelling deletes the entry: never offer it for a refund or a past race, which are records to keep. */}
-          {(confirmed || unpaid) && days >= 0 && !registration.checked_in && <CancelRegistrationButton eventId={event.id} />}
+          {/* Never offer cancellation for a refunded or past race, which are records to keep. */}
+          {(confirmed || unpaid) && days >= 0 && !registration.checked_in && (
+            <CancelRegistrationButton eventId={event.id} isPaid={registration.payment_status === 'paid'} />
+          )}
         </div>
       </div>
     </EventThemeScope>

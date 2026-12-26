@@ -55,9 +55,10 @@ describe('Usability: Error Messages', () => {
     if (fs.existsSync(paymentPage)) {
       const content = fs.readFileSync(paymentPage, 'utf-8')
       
-      // Should show a message that explains it's a dummy payment
-      expect(content).toContain('simulates')
-      expect(content).toContain('No real transaction')
+      // Should use HitPay checkout with no mock gateway disclosure
+      expect(content).toContain('createHitpayCheckout')
+      expect(content).not.toContain('Mock gateway')
+      expect(content).not.toContain('No real transaction')
     }
   })
 
