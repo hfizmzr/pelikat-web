@@ -17,7 +17,7 @@ const adminUser = {
 
 function makeChain(result: unknown) {
   const chain: Record<string, unknown> = {}
-  for (const method of ['select', 'eq', 'order', 'limit']) {
+  for (const method of ['select', 'eq', 'in', 'order', 'limit', 'range']) {
     chain[method] = vi.fn(() => chain)
   }
   chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
@@ -99,5 +99,127 @@ describe('Security: /api/leaderboard/csv', () => {
     expect(res.status).toBe(200)
     expect(queryChain.eq).not.toHaveBeenCalled()
     expect(await res.text()).toBe('"Rank","Name","Total KM","Gender"\n')
+  })
+
+  it('exports physical leaderboard rows when event_type is "physical"', async () => {
+    const queryChain = makeChain({
+      data: [
+        { rank: 1, bib_number: 'A001', full_name: 'Ahmad R.', finish_time_sec: 2535, total_km: 10, category_name: '10K Open', gender: 'M' },
+        { rank: 2, bib_number: 'A002', full_name: 'Siti N.', finish_time_sec: null, total_km: 5, category_name: '10K Open', gender: 'F' },
+      ],
+    })
+    mockSupabase.from.mockReturnValueOnce(queryChain)
+
+    const res = await leaderboardCsvPOST(
+      new NextRequest('http://localhost/api/leaderboard/csv', {
+        method: 'POST',
+        body: JSON.stringify({ event_id: 'evt-phys', gender: 'male', event_type: 'physical' }),
+      })
+    )
+
+    expect(res.status).toBe(200)
+    expect(mockSupabase.from).toHaveBeenCalledWith('leaderboard_physical')
+    expect(queryChain.eq).toHaveBeenCalledWith('gender', 'M')
+    expect(await res.text()).toBe(
+      [
+        '"Rank","BIB","Name","Finish Time","Distance KM","Category","Gender"',
+        '"1","A001","Ahmad R.","00:42:15","10","10K Open","M"',
+        '"2","A002","Siti N.","","5","10K Open","F"',
+        '',
+      ].join('\n')
+    )
+  })
+
+  it('paginates physical exports beyond 1,000 rows', async () => {
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({
+      rank: i + 1,
+      bib_number: `B${i + 1}`,
+      full_name: `Runner ${i + 1}`,
+      finish_time_sec: 3000 + i,
+      total_km: 10,
+      category_name: '10K',
+      gender: 'M',
+    }))
+    const page2 = [{
+      rank: 1001,
+      bib_number: 'B1001',
+      full_name: 'Runner 1001',
+      finish_time_sec: 4000,
+      total_km: 10,
+      category_name: '10K',
+      gender: 'F',
+    }]
+    const chain1 = makeChain({ data: page1, error: null })
+    const chain2 = makeChain({ data: page2, error: null })
+    mockSupabase.from.mockReturnValueOnce(chain1).mockReturnValueOnce(chain2)
+
+    const res = await leaderboardCsvPOST(
+      new NextRequest('http://localhost/api/leaderboard/csv', {
+        method: 'POST',
+        body: JSON.stringify({ event_id: 'evt-big', event_type: 'physical' }),
+      })
+    )
+
+    expect(res.status).toBe(200)
+    expect(chain1.range).toHaveBeenCalledWith(0, 999)
+    expect(chain2.range).toHaveBeenCalledWith(1000, 1999)
+    const lines = (await res.text()).trim().split('\n')
+    expect(lines).toHaveLength(1002)
+  })
+
+  it('applies category_id filter and returns 500 on physical export query error', async () => {
+    const queryChain = makeChain({ data: null, error: { message: 'boom' } })
+    mockSupabase.from.mockReturnValueOnce(queryChain)
+
+    const res = await leaderboardCsvPOST(
+      new NextRequest('http://localhost/api/leaderboard/csv', {
+        method: 'POST',
+        body: JSON.stringify({ event_id: 'evt-phys', category_id: 'cat-10k', event_type: 'physical' }),
+      })
+    )
+
+    expect(queryChain.eq).toHaveBeenCalledWith('category_id', 'cat-10k')
+    expect(res.status).toBe(500)
+  })
+
+  it('exports both physical and virtual rows when event_type is "all" including distance-only physical results', async () => {
+    const physicalChain = makeChain({
+      data: [
+        { rank: 1, bib_number: 'A001', full_name: 'Ahmad R.', finish_time_sec: 2535, total_km: null, category_name: '10K Open', gender: 'M' },
+        { rank: 2, bib_number: 'A002', full_name: 'Alice T.', finish_time_sec: null, total_km: 10, category_name: '10K Open', gender: 'F' },
+      ],
+      error: null,
+    })
+    const eventsChain = makeChain({
+      data: [{ id: 'evt-virt' }],
+      error: null,
+    })
+    const virtualChain = makeChain({
+      data: [{ rank: 1, full_name: 'Siti N.', total_km: 42.2, category_name: 'Virtual', gender: 'F' }],
+      error: null,
+    })
+    mockSupabase.from
+      .mockReturnValueOnce(physicalChain)
+      .mockReturnValueOnce(eventsChain)
+      .mockReturnValueOnce(virtualChain)
+
+    const res = await leaderboardCsvPOST(
+      new NextRequest('http://localhost/api/leaderboard/csv', {
+        method: 'POST',
+        body: JSON.stringify({ event_id: 'all', gender: 'all', event_type: 'all' }),
+      })
+    )
+
+    expect(res.status).toBe(200)
+    expect(virtualChain.in).toHaveBeenCalledWith('event_id', ['evt-virt'])
+    expect(await res.text()).toBe(
+      [
+        '"Rank","BIB","Name","Result","Category","Gender"',
+        '"1","A001","Ahmad R.","00:42:15","10K Open","M"',
+        '"2","A002","Alice T.","10 km","10K Open","F"',
+        '"1","","Siti N.","42.2 km","Virtual","F"',
+        '',
+      ].join('\n')
+    )
   })
 })

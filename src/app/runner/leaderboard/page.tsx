@@ -54,6 +54,9 @@ export default async function RunnerLeaderboardPage({
 
   // FR-69: results are hidden until the organizer publishes them
   const publishedIds = (events ?? []).filter((e) => e.results_published).map((e) => e.id)
+  const publishedVirtualIds = (events ?? [])
+    .filter((e) => e.results_published && e.event_type === 'virtual')
+    .map((e) => e.id)
   const resultsLocked = event_id && event_id !== 'all'
     ? !(events ?? []).some((e) => e.id === event_id && e.results_published)
     : publishedIds.length === 0
@@ -78,32 +81,71 @@ export default async function RunnerLeaderboardPage({
     console.warn(`[leaderboard] themed event fetch failed for ${scopedId}`)
   }
 
-  let leaderboard: LeaderboardEntry[] | null = null
-  if (!resultsLocked) {
-    let query = supabase.from('leaderboard_virtual').select('*').limit(50)
-
-    if (event_id && event_id !== 'all') {
-      query = query.eq('event_id', event_id)
-    } else if (publishedIds.length > 0) {
-      query = query.in('event_id', publishedIds)
-    }
-    if (gender && gender !== 'all') {
-      // view stores M/F; tolerate legacy male/female params
-      const g = gender === 'male' ? 'M' : gender === 'female' ? 'F' : gender
-      query = query.eq('gender', g)
-    }
-    if (category_id && category_id !== 'all') {
-      query = query.eq('category_id', category_id)
-    }
-
-    leaderboard = (await query.order('rank', { ascending: true })).data
-  }
-
-
   const selectedEvent =
     event_id && event_id !== 'all'
       ? (events ?? []).find((e) => e.id === event_id)
       : null
+
+  let leaderboard: LeaderboardEntry[] | null = null
+  if (!resultsLocked) {
+    const normalizedGender =
+      gender && gender !== 'all'
+        ? (gender === 'male' ? 'M' : gender === 'female' ? 'F' : gender)
+        : undefined
+
+    if (selectedEvent?.event_type === 'physical') {
+      let physicalQuery = supabase
+        .from('leaderboard_physical')
+        .select('*')
+        .eq('event_id', selectedEvent.id)
+        .limit(100)
+
+      if (normalizedGender) physicalQuery = physicalQuery.eq('gender', normalizedGender)
+      if (category_id && category_id !== 'all') physicalQuery = physicalQuery.eq('category_id', category_id)
+
+      const { data: physicalRows } = await physicalQuery.order('rank', { ascending: true })
+      leaderboard = (physicalRows ?? []) as LeaderboardEntry[]
+    }
+
+    if (!leaderboard) {
+      let virtualRows: LeaderboardEntry[] = []
+      const shouldQueryVirtual =
+        (event_id && event_id !== 'all') || publishedVirtualIds.length > 0
+
+      if (shouldQueryVirtual) {
+        let query = supabase.from('leaderboard_virtual').select('*').limit(50)
+
+        if (event_id && event_id !== 'all') {
+          query = query.eq('event_id', event_id)
+        } else if (publishedVirtualIds.length > 0) {
+          query = query.in('event_id', publishedVirtualIds)
+        }
+        if (normalizedGender) {
+          query = query.eq('gender', normalizedGender)
+        }
+        if (category_id && category_id !== 'all') {
+          query = query.eq('category_id', category_id)
+        }
+
+        virtualRows = ((await query.order('rank', { ascending: true })).data ?? []) as LeaderboardEntry[]
+      }
+
+      if (!selectedEvent && publishedIds.length > 0) {
+        let physicalAll = supabase
+          .from('leaderboard_physical')
+          .select('*')
+          .in('event_id', publishedIds)
+          .limit(50)
+        if (normalizedGender) physicalAll = physicalAll.eq('gender', normalizedGender)
+        if (category_id && category_id !== 'all') physicalAll = physicalAll.eq('category_id', category_id)
+        const physicalRows = ((await physicalAll.order('rank', { ascending: true })).data ?? []) as LeaderboardEntry[]
+        leaderboard = [...physicalRows, ...virtualRows]
+      } else {
+        leaderboard = virtualRows
+      }
+    }
+  }
+
   const rankingsSubtitle =
     selectedEvent?.event_type === 'virtual'
       ? 'Virtual run rankings by total distance'
@@ -113,7 +155,18 @@ export default async function RunnerLeaderboardPage({
 
   const content = (
     <div className="flex w-full flex-col">
-      <TopBar href="/runner" title="Leaderboard" action={<ExportCSV eventId={event_id} gender={gender} />} />
+      <TopBar
+        href="/runner"
+        title="Leaderboard"
+        action={
+          <ExportCSV
+            eventId={event_id}
+            gender={gender}
+            categoryId={category_id}
+            eventType={selectedEvent ? selectedEvent.event_type : 'all'}
+          />
+        }
+      />
 
       <div className="flex w-full flex-col gap-4 px-5 pt-1 pb-6">
         <div>
@@ -143,6 +196,8 @@ export default async function RunnerLeaderboardPage({
               category_id: category_id && category_id !== 'all' ? category_id : undefined,
             }}
             publishedIds={publishedIds}
+            publishedVirtualIds={publishedVirtualIds}
+            eventType={selectedEvent?.event_type}
           />
         )}
       </div>
