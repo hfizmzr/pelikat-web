@@ -247,14 +247,10 @@ test.describe('Runner: storefront order journey (E9)', () => {
     await expect(page.getByText('Product created')).toBeVisible({ timeout: 15000 })
     await expect(page.getByText(productName).first()).toBeVisible({ timeout: 15000 })
 
-    // 2) Runner shops: event merch redirects to unified marketplace (?event=E9)
+    // 2) Runner shops: unified merch store filtered by event (?event=E9)
     // → product sheet → add to cart → checkout.
     await login(page, RUNNER)
-    await goto(page, `/runner/events/${E9_ID}/merch`)
-    await page.waitForURL(
-      (url) => url.pathname === '/runner/merch' && url.searchParams.get('event') === E9_ID,
-      { timeout: 15000 }
-    )
+    await goto(page, `/runner/merch?event=${E9_ID}`)
     await expect(page.getByRole('heading', { name: 'Merch store' })).toBeVisible({ timeout: 15000 })
     await page.getByRole('button', { name: new RegExp(productName) }).click()
     const sheet = page.getByRole('dialog')

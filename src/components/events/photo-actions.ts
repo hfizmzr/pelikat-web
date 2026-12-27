@@ -24,6 +24,7 @@ function validIds(ids: string[]): boolean {
 
 function revalidateGallery(eventId: string) {
   revalidatePath(`/runner/events/${eventId}/gallery`)
+  revalidatePath('/runner/photos')
 }
 
 // ── Pricing (organizer pool: owner or admin; Pelikat pool: admin) ────────────

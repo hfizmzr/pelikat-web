@@ -1,6 +1,6 @@
 'use client'
 
-import { Activity, House, Search, Shield, User } from "lucide-react"
+import { Activity, House, Images, Search, User } from "lucide-react"
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -14,7 +14,7 @@ const NAV_ITEMS = [
   { href: '/runner', icon: House, label: 'Home' },
   { href: '/runner/events', icon: Search, label: 'Explore' },
   { href: '/runner/run-log', icon: Activity, label: 'Activity' },
-  { href: '/runner/badges', icon: Shield, label: 'Badges' },
+  { href: '/runner/photos', icon: Images, label: 'Photos' },
   { href: '/runner/profile', icon: User, label: 'Profile' },
 ] as const
 

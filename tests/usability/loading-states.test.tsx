@@ -47,6 +47,7 @@ describe('Usability: Loading States', () => {
       'runner/events',
       'runner/leaderboard',
       'runner/merch',
+      'runner/photos',
     ]
     
     for (const route of requiredLoadingRoutes) {

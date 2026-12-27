@@ -112,10 +112,22 @@ describe('storeEncryptedIc profile preconditions (backend authority)', () => {
   it('mirrors the client save validation rules at the action layer', async () => {
     // Same rules the client applies before its own save call — keep them in
     // lockstep if either side changes.
-    expect(profileSaveErrors('  ', false)).toMatchObject({
+    expect(
+      profileSaveErrors('  ', false, {
+        emergency_contact_name: ' ',
+        emergency_contact_phone: '123',
+      })
+    ).toMatchObject({
       full_name: expect.any(String),
       pdpa: expect.any(String),
+      emergency_contact_name: expect.any(String),
+      emergency_contact_phone: expect.any(String),
     })
-    expect(profileSaveErrors('Ali Bin Abu', true)).toEqual({})
+    expect(
+      profileSaveErrors('Ali Bin Abu', true, {
+        emergency_contact_name: 'Salmah binti Idris',
+        emergency_contact_phone: '0123014567',
+      })
+    ).toEqual({})
   })
 })

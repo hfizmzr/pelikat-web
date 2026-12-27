@@ -83,6 +83,18 @@ describe('opening and closing', () => {
     push.mockRestore()
   })
 
+  it('strips a mismatched photoEvent when opening a photo in an unscoped gallery', () => {
+    h.query = 'purchase=abc&photoEvent=other-evt'
+    const push = vi.spyOn(window.history, 'pushState')
+    try {
+      render(gallery())
+      fireEvent.click(screen.getByRole('button', { name: /View photo 2 of 4/ }))
+      expect(push).toHaveBeenCalledWith(null, '', '?purchase=abc&photo=2')
+    } finally {
+      push.mockRestore()
+    }
+  })
+
   it('Close goes back when the viewer was opened here, and never leaves the page otherwise', () => {
     const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
     const { rerender } = render(gallery())
