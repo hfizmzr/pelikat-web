@@ -225,4 +225,12 @@ describe('physical-leaderboard utility', () => {
       [12, 'cat-10k', '10K Open'],
     ])
   })
+
+  it('flags auto-assigned ranks exceeding MAX_RANK', () => {
+    const csv = 'Name,Time\nFirst,00:40:00\nOverflow,00:45:00'
+    const result = parsePhysicalLeaderboardCsv(csv, { startRank: 1_000_000 })
+    expect(result.rows.map((r) => [r.rank, r.runner_name])).toEqual([[1_000_000, 'First']])
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0].message).toMatch(/exceeds maximum allowed rank/i)
+  })
 })

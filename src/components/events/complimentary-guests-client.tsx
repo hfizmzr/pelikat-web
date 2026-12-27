@@ -93,6 +93,7 @@ export function ComplimentaryGuestsClient({
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     setFileParseError(null)
+    setImportedRows(null)
     const file = e.target.files?.[0]
     if (!file) return
     if (file.size > MAX_CSV_FILE_BYTES) {

@@ -462,18 +462,27 @@ export function parsePhysicalLeaderboardCsv(
     })
 
   const needsAutoRank = unrankedRows.length > 0
+  const rankedUnrankedRows: typeof unrankedRows = []
   if (needsAutoRank) {
     const usedRanks = new Set(explicitRows.map((r) => r.rank))
     let nextRank = Math.max(1, Math.floor(options.startRank ?? 1))
     for (const row of unrankedRows) {
       while (usedRanks.has(nextRank)) nextRank += 1
+      if (nextRank > MAX_RANK) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          message: `Auto-assigned rank exceeds maximum allowed rank (${MAX_RANK.toLocaleString()}).`,
+        })
+        continue
+      }
       row.rank = nextRank
       usedRanks.add(nextRank)
+      rankedUnrankedRows.push(row)
       nextRank += 1
     }
   }
 
-  const orderedRows = [...explicitRows, ...unrankedRows].sort(
+  const orderedRows = [...explicitRows, ...rankedUnrankedRows].sort(
     (a, b) => a.rank - b.rank || a._originalIdx - b._originalIdx
   )
 

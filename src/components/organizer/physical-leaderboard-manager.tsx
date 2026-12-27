@@ -259,10 +259,22 @@ export function PhysicalLeaderboardManager({
     setImportMode(nextMode)
     const nextStart = nextMode === 'append' ? maxSavedRank + 1 : 1
     setManualRows((prev) => {
-      if (prev.length === 1 && !prev[0].touchedRank && !prev[0].bib_number && !prev[0].runner_name) {
-        return [{ ...prev[0], rank: String(nextStart) }]
+      const usedRanks = new Set<number>()
+      for (const row of prev) {
+        if (row.touchedRank) {
+          const parsed = Number(row.rank)
+          if (Number.isInteger(parsed) && parsed > 0) usedRanks.add(parsed)
+        }
       }
-      return prev
+      let nextRank = nextStart
+      return prev.map((row) => {
+        if (row.touchedRank) return row
+        while (usedRanks.has(nextRank)) nextRank += 1
+        const assigned = nextRank
+        usedRanks.add(assigned)
+        nextRank += 1
+        return { ...row, rank: String(assigned) }
+      })
     })
   }
 

@@ -120,5 +120,14 @@ describe('Physical run organizer leaderboard UI', () => {
 
     expect(await screen.findByText('1 guests ready to import')).toBeInTheDocument()
     expect(screen.getByText('Ahmad Razak')).toBeInTheDocument()
+
+    // Selecting a malformed replacement CSV clears previously staged rows.
+    const badCsv = 'name,email\n"Broken Quote'
+    const badFile = new File([badCsv], 'bad.csv', { type: 'text/csv' })
+    Object.defineProperty(badFile, 'text', { value: () => Promise.resolve(badCsv) })
+    fireEvent.change(fileInput, { target: { files: [badFile] } })
+
+    expect(await screen.findByText(/unterminated quoted field/i)).toBeInTheDocument()
+    expect(screen.queryByText('1 guests ready to import')).not.toBeInTheDocument()
   })
 })
