@@ -431,7 +431,7 @@ function useViewerInUrl(eventId: string, count: number, scopeViewerToEvent: bool
       next.delete('photoEvent')
     } else {
       next.set('photo', String(photo))
-      next.set('photoEvent', eventId)
+      if (scopeViewerToEvent) next.set('photoEvent', eventId)
     }
     const query = next.toString()
     return query ? `?${query}` : window.location.pathname
