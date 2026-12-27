@@ -150,7 +150,7 @@ export default async function RunnerLeaderboardPage({
     selectedEvent?.event_type === 'virtual'
       ? 'Virtual run rankings by total distance'
       : selectedEvent?.event_type === 'physical'
-        ? 'Race rankings by recorded distance'
+        ? 'Race rankings by finish time'
         : 'Rankings across physical and virtual events'
 
   const content = (

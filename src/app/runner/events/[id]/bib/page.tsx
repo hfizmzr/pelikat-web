@@ -1,16 +1,14 @@
 import { StatusTag } from '@/components/ui/status-tag'
-import { Users } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
 import QRCode from 'qrcode'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { fetchDjangoApi } from '@/lib/django'
 import { BibActionButtons } from '@/components/events/bib-action-buttons'
+import { BibConsentButton } from '@/components/runner/bib-consent-button'
 import { TopBar } from '@/components/app/top-bar'
 import { RaceBib } from '@/components/runner/race-bib'
 import { SaveBibOffline } from '@/components/runner/save-bib-offline'
 import { RaceDayScheduleCard } from '@/components/runner/race-day-schedule-card'
-import { Button } from '@/components/ui/button'
 import { EventThemeScope } from '@/components/theme/event-theme-scope'
 import { BIB_QR_MARK } from '@/lib/bib-cache'
 import { formatDay } from '@/lib/event-dates'
@@ -179,12 +177,7 @@ export default async function RunnerBibPage({
             bibLabel={labels.bib_label}
           />
 
-          <Button asChild variant="outline" size="lg">
-            <Link href={`/runner/events/${id}/bib/consent`}>
-              <Users aria-hidden="true" />
-              Generate proxy collection code
-            </Link>
-          </Button>
+          <BibConsentButton href={`/runner/events/${id}/bib/consent`} />
 
           <section className="rounded-3xl bg-card p-5">
             <h2 className="mb-3 text-lg leading-snug font-semibold">On race morning</h2>

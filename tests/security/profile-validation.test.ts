@@ -2,7 +2,10 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  isValidEmergencyContactName,
+  isValidEmergencyContactPhone,
   isValidFullName,
+  profileGateMissing,
   profileIcBlockReason,
   profileSaveErrors,
   PROFILE_INCOMPLETE_MESSAGE,
@@ -51,6 +54,67 @@ describe('profileSaveErrors', () => {
 
   it('passes with a valid name and consent checked', () => {
     expect(profileSaveErrors('  Ali Bin Abu  ', true)).toEqual({})
+  })
+
+  it('rejects missing or too-short emergency contact name and phone when provided', () => {
+    const errors = profileSaveErrors('Ali Bin Abu', true, {
+      emergency_contact_name: 'A',
+      emergency_contact_phone: '12345',
+    })
+    expect(errors.emergency_contact_name).toMatch(/emergency contact name/i)
+    expect(errors.emergency_contact_phone).toMatch(/emergency contact phone/i)
+  })
+
+  it('passes when emergency contact name and phone are valid', () => {
+    const errors = profileSaveErrors('Ali Bin Abu', true, {
+      emergency_contact_name: '  Salmah binti Idris  ',
+      emergency_contact_phone: '012-301 4567',
+    })
+    expect(errors).toEqual({})
+  })
+})
+
+describe('emergency contact helpers', () => {
+  it('validates emergency contact name length after trimming', () => {
+    expect(isValidEmergencyContactName('')).toBe(false)
+    expect(isValidEmergencyContactName('  ')).toBe(false)
+    expect(isValidEmergencyContactName('A')).toBe(false)
+    expect(isValidEmergencyContactName('Al')).toBe(true)
+  })
+
+  it('validates emergency contact phone digit count after trimming', () => {
+    expect(isValidEmergencyContactPhone('')).toBe(false)
+    expect(isValidEmergencyContactPhone('123456')).toBe(false)
+    expect(isValidEmergencyContactPhone('012-3456')).toBe(true)
+    expect(isValidEmergencyContactPhone('+60 12-301 4567')).toBe(true)
+  })
+})
+
+describe('profileGateMissing', () => {
+  const complete = {
+    full_name: 'Ali Bin Abu',
+    dob: '1990-01-01',
+    gender: 'M',
+    phone: '0123456789',
+    emergency_contact_name: 'Salmah binti Idris',
+    emergency_contact_phone: '0123014567',
+    pdpa_agreed: true,
+    ic_encrypted: '{v2:...}',
+    ic_document_path: null,
+  }
+
+  it('returns empty array for a complete profile', () => {
+    expect(profileGateMissing(complete)).toEqual([])
+  })
+
+  it('reports missing or whitespace-only emergency contact fields', () => {
+    expect(
+      profileGateMissing({
+        ...complete,
+        emergency_contact_name: '   ',
+        emergency_contact_phone: '',
+      })
+    ).toEqual(['emergency contact name', 'emergency contact phone'])
   })
 })
 

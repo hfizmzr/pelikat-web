@@ -45,7 +45,7 @@ describe('UAT #30 — Leaderboard wording covers both physical and virtual event
     const page = read('src', 'app', 'runner', 'leaderboard', 'page.tsx')
     expect(page).toContain('event_type')
     expect(page).toContain('Rankings across physical and virtual events')
-    expect(page).toContain('Race rankings by recorded distance')
+    expect(page).toContain('Race rankings by finish time')
     expect(page).toContain('Virtual run rankings by total distance')
     expect(page).toContain('Race and virtual run rankings across all events')
   })

@@ -65,7 +65,7 @@ export async function proxy(request: NextRequest) {
       const { data: profile } = await supabase
         .from('runner_profiles')
         .select(
-          'full_name, dob, gender, phone, pdpa_agreed, ic_encrypted, ic_document_path'
+          'full_name, dob, gender, phone, emergency_contact_name, emergency_contact_phone, pdpa_agreed, ic_encrypted, ic_document_path'
         )
         .eq('user_id', user.id)
         .maybeSingle()
@@ -87,6 +87,8 @@ export async function proxy(request: NextRequest) {
         !!profile.dob &&
         !!profile.gender &&
         !!profile.phone &&
+        !!profile.emergency_contact_name?.trim() &&
+        !!profile.emergency_contact_phone?.trim() &&
         !!profile.pdpa_agreed &&
         icEvidence
 

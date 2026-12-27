@@ -41,7 +41,12 @@ export default function RunnerProfilePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ full_name?: string; pdpa?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    full_name?: string
+    pdpa?: string
+    emergency_contact_name?: string
+    emergency_contact_phone?: string
+  }>({});
 
   const [formData, setFormData] = useState({
     full_name: "",
@@ -62,6 +67,8 @@ export default function RunnerProfilePage() {
     dob: string
     gender: string
     phone: string
+    emergency_contact_name: string
+    emergency_contact_phone: string
     pdpa_agreed: boolean | null
   } | null>(null);
   const savedIncomplete = profileIcBlockReason({
@@ -126,10 +133,20 @@ export default function RunnerProfilePage() {
           dob: data.dob || "",
           gender: data.gender || "",
           phone: data.phone || "",
+          emergency_contact_name: data.emergency_contact_name || "",
+          emergency_contact_phone: data.emergency_contact_phone || "",
           pdpa_agreed: data.pdpa_agreed ?? null,
         });
       } else {
-        setLastSavedProfile({ full_name: "", dob: "", gender: "", phone: "", pdpa_agreed: null });
+        setLastSavedProfile({
+          full_name: "",
+          dob: "",
+          gender: "",
+          phone: "",
+          emergency_contact_name: "",
+          emergency_contact_phone: "",
+          pdpa_agreed: null,
+        });
       }
       setLoading(false);
     };
@@ -146,12 +163,17 @@ export default function RunnerProfilePage() {
     setFormData((prev) => ({ ...prev, [key]: value }));
     if (saveError) setSaveError(null);
     if (key === "full_name") setFieldErrors((prev) => ({ ...prev, full_name: undefined }));
+    if (key === "emergency_contact_name") setFieldErrors((prev) => ({ ...prev, emergency_contact_name: undefined }));
+    if (key === "emergency_contact_phone") setFieldErrors((prev) => ({ ...prev, emergency_contact_phone: undefined }));
   };
 
   const pdpaChecked = profile?.pdpa_agreed === true;
 
   const validateSave = () => {
-    const errors = profileSaveErrors(formData.full_name, pdpaChecked);
+    const errors = profileSaveErrors(formData.full_name, pdpaChecked, {
+      emergency_contact_name: formData.emergency_contact_name,
+      emergency_contact_phone: formData.emergency_contact_phone,
+    });
     setFieldErrors(errors);
     return Object.values(errors).filter(Boolean).length === 0;
   };
@@ -167,6 +189,8 @@ export default function RunnerProfilePage() {
     setSaveNotice(null);
 
     try {
+      const emergencyContactName = formData.emergency_contact_name.trim();
+      const emergencyContactPhone = formData.emergency_contact_phone.trim();
       const { error } = await supabase.from("runner_profiles").upsert({
         user_id: user?.id,
         full_name: formData.full_name.trim(),
@@ -174,8 +198,8 @@ export default function RunnerProfilePage() {
         dob: formData.dob,
         gender: formData.gender,
         t_shirt_size: formData.t_shirt_size,
-        emergency_contact_name: formData.emergency_contact_name,
-        emergency_contact_phone: formData.emergency_contact_phone,
+        emergency_contact_name: emergencyContactName,
+        emergency_contact_phone: emergencyContactPhone,
         pdpa_agreed: pdpaChecked,
       }, { onConflict: "user_id" });
 
@@ -190,6 +214,8 @@ export default function RunnerProfilePage() {
         dob: formData.dob,
         gender: formData.gender,
         phone: formData.phone,
+        emergency_contact_name: emergencyContactName,
+        emergency_contact_phone: emergencyContactPhone,
         pdpa_agreed: pdpaChecked,
       };
       setLastSavedProfile(saved);
@@ -282,7 +308,14 @@ export default function RunnerProfilePage() {
     label: string,
     props?: React.ComponentProps<"input">
   ) => {
-    const error = key === "full_name" ? fieldErrors.full_name : undefined;
+    const error =
+      key === "full_name"
+        ? fieldErrors.full_name
+        : key === "emergency_contact_name"
+          ? fieldErrors.emergency_contact_name
+          : key === "emergency_contact_phone"
+            ? fieldErrors.emergency_contact_phone
+            : undefined;
     return (
       <div className="flex flex-col gap-2">
         <Label htmlFor={key}>{label}</Label>

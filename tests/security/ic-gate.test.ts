@@ -54,6 +54,8 @@ const COMPLETE_BASE = {
   dob: '1990-01-01',
   gender: 'M',
   phone: '0123456789',
+  emergency_contact_name: 'Salmah binti Idris',
+  emergency_contact_phone: '0123014567',
   pdpa_agreed: true,
 }
 
@@ -103,13 +105,32 @@ describe('runner profile gate accepts server-written IC evidence', () => {
 
   it('redirects when other profile fields are incomplete even with IC evidence', async () => {
     state.profile = {
+      ...COMPLETE_BASE,
       full_name: '',
-      dob: '1990-01-01',
-      gender: 'M',
-      phone: '0123456789',
-      pdpa_agreed: true,
       ic_encrypted: null,
       ic_document_path: 'user-1/1.enc',
+    }
+    const result = await requestRunner()
+    expect(result.redirected).toBe(true)
+  })
+
+  it('redirects when emergency_contact_name is missing or whitespace-only', async () => {
+    state.profile = {
+      ...COMPLETE_BASE,
+      emergency_contact_name: '   ',
+      ic_encrypted: '{v2:...}',
+      ic_document_path: null,
+    }
+    const result = await requestRunner()
+    expect(result.redirected).toBe(true)
+  })
+
+  it('redirects when emergency_contact_phone is missing or whitespace-only', async () => {
+    state.profile = {
+      ...COMPLETE_BASE,
+      emergency_contact_phone: '',
+      ic_encrypted: '{v2:...}',
+      ic_document_path: null,
     }
     const result = await requestRunner()
     expect(result.redirected).toBe(true)

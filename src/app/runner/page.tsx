@@ -1,4 +1,4 @@
-import { Check, ChevronRight, CreditCard, Footprints, Hash, Package, ShoppingBag, Trophy, type LucideIcon } from "lucide-react"
+import { Check, ChevronRight, CreditCard, Footprints, Hash, Package, Shield, ShoppingBag, Trophy, type LucideIcon } from "lucide-react"
 import { createClient } from '@/lib/supabase/server'
 import { HeroCard } from '@/components/app/hero-card'
 import { ListRow } from '@/components/app/list-row'
@@ -306,6 +306,12 @@ export default async function RunnerDashboard() {
           <Link href="/runner/merch">
             <ShoppingBag aria-hidden="true" className="size-5" />
             Merch store
+          </Link>
+        </Button>
+        <Button asChild variant="secondary" className="col-span-2 h-14 px-3 text-[15px]">
+          <Link href="/runner/badges">
+            <Shield aria-hidden="true" className="size-5" />
+            Badges
           </Link>
         </Button>
       </nav>

@@ -19,7 +19,7 @@ describe('Reliability: Runner Core Loop (Phase 1)', () => {
 
     expect(proxy).toContain("pathname !== '/runner/profile'")
     expect(proxy).toContain(
-      "'full_name, dob, gender, phone, pdpa_agreed, ic_encrypted, ic_document_path'"
+      "'full_name, dob, gender, phone, emergency_contact_name, emergency_contact_phone, pdpa_agreed, ic_encrypted, ic_document_path'"
     )
     expect(proxy).toContain('pdpa_agreed')
     expect(proxy).toContain('ic_encrypted')
