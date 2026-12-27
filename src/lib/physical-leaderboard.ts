@@ -119,10 +119,11 @@ function normalizeHeader(raw: string): string {
 
 /**
  * RFC 4180-compatible CSV/TSV parser (no external dependencies).
- * Strips UTF-8 BOM, supports quoted fields with doubled `""`, and
- * auto-detects tab-delimited pastes when the header row has tabs and no commas.
+ * Strips UTF-8 BOM, supports quoted fields with doubled `""`,
+ * auto-detects tab-delimited pastes when the header row has tabs and no commas,
+ * and flags unterminated quoted fields.
  */
-export function parseCsvText(text: string): string[][] {
+export function parseCsvWithMeta(text: string): { rows: string[][]; unterminatedQuote: boolean } {
   const cleaned = text.replace(/^\uFEFF/, '')
   const firstLine = cleaned.split(/\r?\n/, 1)[0] ?? ''
   const delimiter = firstLine.includes('\t') && !firstLine.includes(',') ? '\t' : ','
@@ -171,18 +172,23 @@ export function parseCsvText(text: string): string[][] {
 
   row.push(field.trim())
   if (row.some((cell) => cell.length > 0)) rows.push(row)
-  return rows
+  return { rows, unterminatedQuote: inQuotes }
+}
+
+export function parseCsvText(text: string): string[][] {
+  return parseCsvWithMeta(text).rows
 }
 
 /**
- * Parses `HH:MM:SS`, `HH:MM:SS.sss`, `MM:SS`, or positive integer seconds.
- * Returns null for empty or invalid values.
+ * Parses `HH:MM:SS`, `HH:MM:SS.sss`, `MM:SS` (elapsed minutes may exceed 59),
+ * or positive seconds. Returns null for empty, invalid, or values rounding to <= 0.
  */
 export function parseFinishTimeToSeconds(raw: string | number | null | undefined): number | null {
   if (raw == null) return null
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw) || raw <= 0) return null
-    return Math.round(raw)
+    const rounded = Math.round(raw)
+    return rounded > 0 ? rounded : null
   }
 
   const trimmed = raw.trim()
@@ -190,7 +196,9 @@ export function parseFinishTimeToSeconds(raw: string | number | null | undefined
 
   if (/^\d+(\.\d+)?$/.test(trimmed)) {
     const num = Number(trimmed)
-    return Number.isFinite(num) && num > 0 ? Math.round(num) : null
+    if (!Number.isFinite(num) || num <= 0) return null
+    const rounded = Math.round(num)
+    return rounded > 0 ? rounded : null
   }
 
   const parts = trimmed.split(':')
@@ -199,7 +207,7 @@ export function parseFinishTimeToSeconds(raw: string | number | null | undefined
     if (!/^\d+$/.test(mStr) || !/^\d+(\.\d+)?$/.test(sStr)) return null
     const minutes = Number(mStr)
     const seconds = Number(sStr)
-    if (minutes >= 60 || seconds >= 60) return null
+    if (seconds >= 60) return null
     const total = Math.round(minutes * 60 + seconds)
     return total > 0 ? total : null
   }
@@ -242,9 +250,23 @@ export function parsePhysicalLeaderboardCsv(
   options: {
     registrations?: PhysicalRegistrationLookup[]
     categories?: PhysicalCategoryOption[]
+    startRank?: number
   } = {}
 ): ParsePhysicalCsvResult {
-  const matrix = parseCsvText(text)
+  const { rows: matrix, unterminatedQuote } = parseCsvWithMeta(text)
+  if (unterminatedQuote) {
+    return {
+      rows: [],
+      errors: [
+        {
+          rowNumber: Math.max(1, matrix.length),
+          message: 'Unterminated quoted field (missing closing "). Check quotes and try again.',
+        },
+      ],
+      autoRanked: false,
+      detectedColumns: [],
+    }
+  }
   if (matrix.length < 2) {
     return {
       rows: [],
@@ -359,14 +381,15 @@ export function parsePhysicalLeaderboardCsv(
     let hasDistanceError = false
     if (rawDistance) {
       const parsedDist = Number(rawDistance)
-      if (!Number.isFinite(parsedDist) || parsedDist <= 0 || parsedDist > MAX_DISTANCE_KM) {
+      const roundedDist = Number.isFinite(parsedDist) ? Math.round(parsedDist * 100) / 100 : NaN
+      if (!Number.isFinite(roundedDist) || roundedDist <= 0 || roundedDist > MAX_DISTANCE_KM) {
         errors.push({
           rowNumber,
           message: `Invalid distance "${rawDistance}". Must be between 0.01 and ${MAX_DISTANCE_KM} km.`,
         })
         hasDistanceError = true
       } else {
-        distanceKm = Math.round(parsedDist * 100) / 100
+        distanceKm = roundedDist
       }
     }
 
@@ -395,8 +418,12 @@ export function parsePhysicalLeaderboardCsv(
     }
 
     const matchedCat = rawCategory ? catByName.get(rawCategory.toLowerCase()) : undefined
-    const categoryId = matchedCat?.id ?? matchedReg?.category_id ?? null
-    const categoryName = matchedCat?.name ?? (rawCategory || matchedReg?.category_name || null)
+    const categoryId = rawCategory
+      ? (matchedCat?.id ?? null)
+      : (matchedReg?.category_id ?? null)
+    const categoryName = rawCategory
+      ? (matchedCat?.name ?? rawCategory)
+      : (matchedReg?.category_name ?? null)
 
     const matchStatus: ParsedPhysicalResultRow['matchStatus'] = matchedReg
       ? matchedReg.is_guest || !matchedReg.runner_id
@@ -437,7 +464,7 @@ export function parsePhysicalLeaderboardCsv(
   const needsAutoRank = unrankedRows.length > 0
   if (needsAutoRank) {
     const usedRanks = new Set(explicitRows.map((r) => r.rank))
-    let nextRank = 1
+    let nextRank = Math.max(1, Math.floor(options.startRank ?? 1))
     for (const row of unrankedRows) {
       while (usedRanks.has(nextRank)) nextRank += 1
       row.rank = nextRank

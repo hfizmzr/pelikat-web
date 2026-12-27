@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -76,23 +76,31 @@ describe('Physical run organizer leaderboard UI', () => {
   })
 
   it('shows hoverable CSV format info on complimentary guests bulk import', () => {
-    render(
-      <ComplimentaryGuestsClient
-        eventId="11111111-1111-4111-8111-111111111111"
-        categories={[{ id: 'cat-1', name: '10K Open' }]}
-      />
-    )
+    vi.useFakeTimers()
+    try {
+      render(
+        <ComplimentaryGuestsClient
+          eventId="11111111-1111-4111-8111-111111111111"
+          categories={[{ id: 'cat-1', name: '10K Open' }]}
+        />
+      )
 
-    const infoBtn = screen.getByRole('button', { name: /Guest CSV format information/i })
-    fireEvent.mouseEnter(infoBtn)
-    expect(screen.getByText('Guest CSV format')).toBeInTheDocument()
-    expect(screen.getByText(/First row must be column headers/i)).toBeInTheDocument()
-    expect(screen.getByText(/name,email,phone,category,role/)).toBeInTheDocument()
+      const infoBtn = screen.getByRole('button', { name: /Guest CSV format information/i })
+      fireEvent.mouseEnter(infoBtn)
+      expect(screen.getByText('Guest CSV format')).toBeInTheDocument()
+      expect(screen.getByText(/First row must be column headers/i)).toBeInTheDocument()
+      expect(screen.getByText(/name,email,phone,category,role/)).toBeInTheDocument()
 
-    // Clicking while hovered pins the popover open even after mouseLeave.
-    fireEvent.click(infoBtn)
-    fireEvent.mouseLeave(infoBtn)
-    expect(screen.getByText('Guest CSV format')).toBeInTheDocument()
+      // Clicking while hovered pins the popover open even past the 150ms hover-close delay.
+      fireEvent.click(infoBtn)
+      fireEvent.mouseLeave(infoBtn)
+      act(() => {
+        vi.advanceTimersByTime(200)
+      })
+      expect(screen.getByText('Guest CSV format')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('parses Excel UTF-8 BOM CSV files in complimentary guests bulk import', async () => {

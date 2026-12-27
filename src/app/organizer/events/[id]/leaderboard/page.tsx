@@ -58,30 +58,54 @@ export default async function OrganizerEventLeaderboardPage({
   const isVirtual = event.event_type === 'virtual'
 
   if (!isVirtual) {
-    const [{ data: physicalResults }, { data: categories }, { data: registrations }] = await Promise.all([
-      supabase
-        .from('physical_race_results')
-        .select('id, rank, bib_number, runner_name, gender, category_id, category_name, finish_time_sec, distance_km, registration_id, runner_id')
-        .eq('event_id', id)
-        .order('rank', { ascending: true })
-        .order('finish_time_sec', { ascending: true, nullsFirst: false }),
+    const PAGE_SIZE = 1000
+    const fetchAllPages = async <T,>(
+      fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+    ): Promise<T[]> => {
+      const all: T[] = []
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1)
+        if (error) throw new Error(error.message)
+        const page = data ?? []
+        all.push(...page)
+        if (page.length < PAGE_SIZE) break
+      }
+      return all
+    }
+
+    const [physicalResults, { data: categories }, registrations] = await Promise.all([
+      fetchAllPages((from, to) =>
+        supabase
+          .from('physical_race_results')
+          .select('id, rank, bib_number, runner_name, gender, category_id, category_name, finish_time_sec, distance_km, registration_id, runner_id')
+          .eq('event_id', id)
+          .order('rank', { ascending: true })
+          .order('finish_time_sec', { ascending: true, nullsFirst: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
       supabase
         .from('race_categories')
         .select('id, name')
         .eq('event_id', id)
         .order('name'),
-      supabase
-        .from('registrations')
-        .select('id, bib_number, runner_id, guest_name, category_id, race_categories(name)')
-        .eq('event_id', id),
+      fetchAllPages((from, to) =>
+        supabase
+          .from('registrations')
+          .select('id, bib_number, runner_id, guest_name, category_id, race_categories(name)')
+          .eq('event_id', id)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
     ])
 
     const profileById = await getSafeRunnerProfiles(
       supabase,
-      (registrations ?? []).map((reg) => reg.runner_id as string | null)
+      registrations.map((reg) => reg.runner_id as string | null)
     )
 
-    const registrationLookups: PhysicalRegistrationLookup[] = (registrations ?? []).map((reg) => {
+    const registrationLookups: PhysicalRegistrationLookup[] = registrations.map((reg) => {
       const profile = profileById.get((reg.runner_id as string) ?? '')
       const cat = Array.isArray(reg.race_categories) ? reg.race_categories[0] : reg.race_categories
       return {
@@ -101,7 +125,7 @@ export default async function OrganizerEventLeaderboardPage({
         eventId={event.id}
         eventName={event.name}
         resultsPublished={Boolean(event.results_published)}
-        results={(physicalResults ?? []) as PhysicalLeaderboardRow[]}
+        results={physicalResults as PhysicalLeaderboardRow[]}
         categories={(categories ?? []) as PhysicalCategoryOption[]}
         registrations={registrationLookups}
       />

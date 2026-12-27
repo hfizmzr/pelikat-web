@@ -16,7 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { MAX_CSV_FILE_BYTES, parseCsvText } from '@/lib/physical-leaderboard'
+import { MAX_CSV_FILE_BYTES, parseCsvWithMeta } from '@/lib/physical-leaderboard'
 import { createClient } from '@/lib/supabase/client'
 
 type Category = { id: string; name: string }
@@ -101,7 +101,11 @@ export function ComplimentaryGuestsClient({
       return
     }
     file.text().then((text) => {
-      const rows = parseCsvText(text)
+      const { rows, unterminatedQuote } = parseCsvWithMeta(text)
+      if (unterminatedQuote) {
+        setFileParseError('CSV contains an unterminated quoted field (missing closing ").')
+        return
+      }
       if (rows.length < 2) {
         setFileParseError('CSV must have a header row and at least one guest')
         return

@@ -172,4 +172,57 @@ describe('physical-leaderboard utility', () => {
     expect(result.rows).toEqual([])
     expect(result.errors).toHaveLength(3)
   })
+
+  it('rejects unterminated quoted fields', () => {
+    const csv = 'Name,Time\nAlice,00:40:00\n"Bob,00:50:00\nCarol,00:55:00'
+    const result = parsePhysicalLeaderboardCsv(csv)
+    expect(result.rows).toEqual([])
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0].message).toMatch(/unterminated quoted field/i)
+  })
+
+  it('allows elapsed minutes >= 60 in MM:SS and rejects sub-unit values that round to 0', () => {
+    expect(parseFinishTimeToSeconds('75:20')).toBe(4520)
+    expect(parseFinishTimeToSeconds('0.1')).toBeNull()
+    expect(parseFinishTimeToSeconds(0.4)).toBeNull()
+
+    const csv = 'Name,Time,Distance KM\nTiny Time,0.1,10\nTiny Dist,00:40:00,0.001'
+    const result = parsePhysicalLeaderboardCsv(csv)
+    expect(result.rows).toEqual([])
+    expect(result.errors).toHaveLength(2)
+  })
+
+  it('clears category_id for explicit unmatched category and respects startRank for append mode', () => {
+    const csv = 'BIB,Category,Time\nA001,Invited Open,00:40:00\nA002,,00:50:00'
+    const result = parsePhysicalLeaderboardCsv(csv, {
+      startRank: 11,
+      categories: [{ id: 'cat-10k', name: '10K Open' }],
+      registrations: [
+        {
+          id: 'reg-1',
+          bib_number: 'A001',
+          runner_id: 'run-1',
+          full_name: 'Ahmad Razak',
+          gender: 'M',
+          category_id: 'cat-10k',
+          category_name: '10K Open',
+        },
+        {
+          id: 'reg-2',
+          bib_number: 'A002',
+          runner_id: 'run-2',
+          full_name: 'Siti Aminah',
+          gender: 'F',
+          category_id: 'cat-10k',
+          category_name: '10K Open',
+        },
+      ],
+    })
+
+    expect(result.errors).toEqual([])
+    expect(result.rows.map((r) => [r.rank, r.category_id, r.category_name])).toEqual([
+      [11, null, 'Invited Open'],
+      [12, 'cat-10k', '10K Open'],
+    ])
+  })
 })

@@ -103,6 +103,10 @@ interface ManualDraftRow {
   gender: string
   registration_id: string | null
   runner_id: string | null
+  touchedRank?: boolean
+  touchedName?: boolean
+  touchedCategory?: boolean
+  touchedGender?: boolean
 }
 
 function getRankIcon(rank: number) {
@@ -175,10 +179,20 @@ export function PhysicalLeaderboardManager({
     return map
   }, [categories])
 
+  const maxSavedRank = useMemo(
+    () => results.reduce((max, r) => (r.rank > max ? r.rank : max), 0),
+    [results]
+  )
+  const autoRankStart = importMode === 'append' ? maxSavedRank + 1 : 1
+
   const parsedCsv = useMemo(() => {
     if (!csvText.trim()) return null
-    return parsePhysicalLeaderboardCsv(csvText, { registrations, categories })
-  }, [csvText, registrations, categories])
+    return parsePhysicalLeaderboardCsv(csvText, {
+      registrations,
+      categories,
+      startRank: autoRankStart,
+    })
+  }, [csvText, registrations, categories, autoRankStart])
 
   const fastestTimeSec = useMemo(() => {
     let fastest: number | null = null
@@ -241,6 +255,17 @@ export function PhysicalLeaderboardManager({
     setSubmitError(null)
   }
 
+  const handleImportModeChange = (nextMode: ImportMode) => {
+    setImportMode(nextMode)
+    const nextStart = nextMode === 'append' ? maxSavedRank + 1 : 1
+    setManualRows((prev) => {
+      if (prev.length === 1 && !prev[0].touchedRank && !prev[0].bib_number && !prev[0].runner_name) {
+        return [{ ...prev[0], rank: String(nextStart) }]
+      }
+      return prev
+    })
+  }
+
   const handleManualBibChange = (key: string, bibValue: string) => {
     const matched = regByBib.get(bibValue.trim().toLowerCase())
     setManualRows((prev) =>
@@ -250,9 +275,9 @@ export function PhysicalLeaderboardManager({
           return {
             ...row,
             bib_number: bibValue,
-            runner_name: matched.full_name?.trim() || row.runner_name,
-            category_id: matched.category_id || row.category_id,
-            gender: normalizeGender(matched.gender) ?? row.gender,
+            runner_name: row.touchedName ? row.runner_name : (matched.full_name?.trim() || row.runner_name),
+            category_id: row.touchedCategory ? row.category_id : (matched.category_id || row.category_id),
+            gender: row.touchedGender ? row.gender : (normalizeGender(matched.gender) ?? row.gender),
             registration_id: matched.id,
             runner_id: matched.runner_id,
           }
@@ -270,7 +295,8 @@ export function PhysicalLeaderboardManager({
 
   const handleAddManualRow = () => {
     setManualRows((prev) => {
-      const nextRank = Math.max(0, ...prev.map((r) => Number(r.rank) || 0)) + 1
+      const floor = importMode === 'append' ? maxSavedRank : 0
+      const nextRank = Math.max(floor, ...prev.map((r) => Number(r.rank) || 0)) + 1
       return [...prev, createEmptyManualRow(nextRank)]
     })
   }
@@ -356,7 +382,7 @@ export function PhysicalLeaderboardManager({
     toast.success(`Saved ${res.count} leaderboard ${res.count === 1 ? 'result' : 'results'}`)
     setDialogOpen(false)
     setCsvText('')
-    setManualRows([createEmptyManualRow(1)])
+    setManualRows([createEmptyManualRow(importMode === 'append' ? maxSavedRank + res.count + 1 : 1)])
     router.refresh()
   }
 
@@ -560,7 +586,7 @@ export function PhysicalLeaderboardManager({
                       : 'Adds these rows alongside existing rankings.'}
                   </p>
                 </div>
-                <Select value={importMode} onValueChange={(v) => setImportMode(v as ImportMode)}>
+                <Select value={importMode} onValueChange={(v) => handleImportModeChange(v as ImportMode)}>
                   <SelectTrigger id="import-mode" className="w-[220px] bg-background">
                     <SelectValue />
                   </SelectTrigger>
@@ -738,7 +764,7 @@ export function PhysicalLeaderboardManager({
                           type="number"
                           min={1}
                           value={row.rank}
-                          onChange={(e) => updateManualRow(row.key, { rank: e.target.value })}
+                          onChange={(e) => updateManualRow(row.key, { rank: e.target.value, touchedRank: true })}
                           placeholder="1"
                         />
                       </div>
@@ -756,7 +782,7 @@ export function PhysicalLeaderboardManager({
                         <Input
                           id={`name-${row.key}`}
                           value={row.runner_name}
-                          onChange={(e) => updateManualRow(row.key, { runner_name: e.target.value })}
+                          onChange={(e) => updateManualRow(row.key, { runner_name: e.target.value, touchedName: true })}
                           placeholder="Full name"
                         />
                       </div>
@@ -785,7 +811,12 @@ export function PhysicalLeaderboardManager({
                         <Label className="text-xs">Category</Label>
                         <Select
                           value={row.category_id || 'none'}
-                          onValueChange={(v) => updateManualRow(row.key, { category_id: v === 'none' ? '' : v })}
+                          onValueChange={(v) =>
+                            updateManualRow(row.key, {
+                              category_id: v === 'none' ? '' : v,
+                              touchedCategory: true,
+                            })
+                          }
                         >
                           <SelectTrigger className="w-full">
                             <SelectValue placeholder="Optional category" />
@@ -802,7 +833,12 @@ export function PhysicalLeaderboardManager({
                         <Label className="text-xs">Gender</Label>
                         <Select
                           value={row.gender || 'none'}
-                          onValueChange={(v) => updateManualRow(row.key, { gender: v === 'none' ? '' : v })}
+                          onValueChange={(v) =>
+                            updateManualRow(row.key, {
+                              gender: v === 'none' ? '' : v,
+                              touchedGender: true,
+                            })
+                          }
                         >
                           <SelectTrigger className="w-full">
                             <SelectValue placeholder="Optional" />

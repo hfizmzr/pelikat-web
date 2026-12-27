@@ -17,7 +17,7 @@ const adminUser = {
 
 function makeChain(result: unknown) {
   const chain: Record<string, unknown> = {}
-  for (const method of ['select', 'eq', 'order', 'limit']) {
+  for (const method of ['select', 'eq', 'in', 'order', 'limit']) {
     chain[method] = vi.fn(() => chain)
   }
   chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
@@ -124,6 +124,58 @@ describe('Security: /api/leaderboard/csv', () => {
         '"Rank","BIB","Name","Finish Time","Category","Gender"',
         '"1","A001","Ahmad R.","00:42:15","10K Open","M"',
         '"2","A002","Siti N.","","10K Open","F"',
+        '',
+      ].join('\n')
+    )
+  })
+
+  it('applies category_id filter and returns 500 on physical export query error', async () => {
+    const queryChain = makeChain({ data: null, error: { message: 'boom' } })
+    mockSupabase.from.mockReturnValueOnce(queryChain)
+
+    const res = await leaderboardCsvPOST(
+      new NextRequest('http://localhost/api/leaderboard/csv', {
+        method: 'POST',
+        body: JSON.stringify({ event_id: 'evt-phys', category_id: 'cat-10k', event_type: 'physical' }),
+      })
+    )
+
+    expect(queryChain.eq).toHaveBeenCalledWith('category_id', 'cat-10k')
+    expect(res.status).toBe(500)
+  })
+
+  it('exports both physical and virtual rows when event_type is "all"', async () => {
+    const physicalChain = makeChain({
+      data: [{ rank: 1, bib_number: 'A001', full_name: 'Ahmad R.', finish_time_sec: 2535, category_name: '10K Open', gender: 'M' }],
+      error: null,
+    })
+    const eventsChain = makeChain({
+      data: [{ id: 'evt-virt' }],
+      error: null,
+    })
+    const virtualChain = makeChain({
+      data: [{ rank: 1, full_name: 'Siti N.', total_km: 42.2, category_name: 'Virtual', gender: 'F' }],
+      error: null,
+    })
+    mockSupabase.from
+      .mockReturnValueOnce(physicalChain)
+      .mockReturnValueOnce(eventsChain)
+      .mockReturnValueOnce(virtualChain)
+
+    const res = await leaderboardCsvPOST(
+      new NextRequest('http://localhost/api/leaderboard/csv', {
+        method: 'POST',
+        body: JSON.stringify({ event_id: 'all', gender: 'all', event_type: 'all' }),
+      })
+    )
+
+    expect(res.status).toBe(200)
+    expect(virtualChain.in).toHaveBeenCalledWith('event_id', ['evt-virt'])
+    expect(await res.text()).toBe(
+      [
+        '"Rank","BIB","Name","Result","Category","Gender"',
+        '"1","A001","Ahmad R.","00:42:15","10K Open","M"',
+        '"1","","Siti N.","42.2 km","Virtual","F"',
         '',
       ].join('\n')
     )

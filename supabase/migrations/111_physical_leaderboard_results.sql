@@ -84,12 +84,59 @@ create trigger trg_enforce_physical_race_result
 alter table public.physical_race_results enable row level security;
 
 drop policy if exists "Organizers manage own physical race results" on public.physical_race_results;
-create policy "Organizers manage own physical race results"
+drop policy if exists "Organizers read own physical race results" on public.physical_race_results;
+drop policy if exists "Organizers insert own physical race results" on public.physical_race_results;
+drop policy if exists "Organizers update own physical race results" on public.physical_race_results;
+drop policy if exists "Organizers delete own physical race results" on public.physical_race_results;
+
+create policy "Organizers read own physical race results"
   on public.physical_race_results
-  for all
+  for select
   to authenticated
-  using (organizer_id = (select public.get_my_organizer_id()))
-  with check (organizer_id = (select public.get_my_organizer_id()));
+  using (organizer_id = (select public.get_my_organizer_id()));
+
+create policy "Organizers insert own physical race results"
+  on public.physical_race_results
+  for insert
+  to authenticated
+  with check (
+    organizer_id = (select public.get_my_organizer_id())
+    and exists (
+      select 1 from public.organizers o
+       where o.id = organizer_id and o.is_active
+    )
+  );
+
+create policy "Organizers update own physical race results"
+  on public.physical_race_results
+  for update
+  to authenticated
+  using (
+    organizer_id = (select public.get_my_organizer_id())
+    and exists (
+      select 1 from public.organizers o
+       where o.id = organizer_id and o.is_active
+    )
+  )
+  with check (
+    organizer_id = (select public.get_my_organizer_id())
+    and exists (
+      select 1 from public.organizers o
+       where o.id = organizer_id and o.is_active
+    )
+  );
+
+create policy "Organizers delete own physical race results"
+  on public.physical_race_results
+  for delete
+  to authenticated
+  using (
+    organizer_id = (select public.get_my_organizer_id())
+    and exists (
+      select 1 from public.organizers o
+       where o.id = organizer_id and o.is_active
+    )
+  );
 
 drop policy if exists "Admins manage all physical race results" on public.physical_race_results;
 create policy "Admins manage all physical race results"
@@ -156,6 +203,12 @@ begin
     raise exception 'Not authorized to manage leaderboard results for this event';
   end if;
 
+  if not v_is_admin and not exists (
+    select 1 from public.organizers o where o.id = v_org_id and o.is_active
+  ) then
+    raise exception 'Organizer account is not active';
+  end if;
+
   -- Single set-based validation pass before modifying any rows.
   select case
     when (elem ->> 'rank') is null
@@ -216,6 +269,9 @@ begin
   if v_invalid is not null then
     raise exception '%', v_invalid;
   end if;
+
+  -- Serialize concurrent replace/append/clear calls per event.
+  perform pg_advisory_xact_lock(hashtextextended(p_event_id::text, 0));
 
   if p_mode = 'replace' then
     delete from public.physical_race_results

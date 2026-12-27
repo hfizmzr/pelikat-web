@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button"
 export function ExportCSV({
   eventId,
   gender,
+  categoryId,
   eventType,
 }: {
   eventId?: string
   gender?: string
+  categoryId?: string
   eventType?: string | null
 }) {
   const handleExport = async () => {
@@ -18,7 +20,8 @@ export function ExportCSV({
       body: JSON.stringify({
         event_id: eventId,
         gender,
-        ...(eventType === 'physical' ? { event_type: 'physical' } : {}),
+        ...(categoryId && categoryId !== 'all' ? { category_id: categoryId } : {}),
+        ...(eventType === 'physical' || eventType === 'all' ? { event_type: eventType } : {}),
       }),
     })
 

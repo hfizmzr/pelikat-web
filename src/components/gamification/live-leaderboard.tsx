@@ -34,12 +34,14 @@ export function LiveLeaderboard({
   currentRunnerId,
   filters,
   publishedIds,
+  publishedVirtualIds,
   eventType,
 }: {
   initialData: LeaderboardEntry[]
   currentRunnerId: string | undefined
   filters?: LeaderboardFilters
   publishedIds?: string[]
+  publishedVirtualIds?: string[]
   eventType?: string | null
 }) {
   const supabase = createClient()
@@ -48,12 +50,16 @@ export function LiveLeaderboard({
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
   // pendingRef: request sequence — only the latest refresh may commit its data.
   const refreshSeq = useRef(0)
-  // filterKey: identity of initialData + active filters, so a data/filters
-  // change always re-seeds entries (row count alone can't detect content swaps).
-  const dataKey = `${eventType ?? ''}|${filters?.event_id ?? ''}|${filters?.gender ?? ''}|${filters?.category_id ?? ''}|${initialData.length}|${initialData[0]?.id ?? initialData[0]?.runner_id ?? ''}|${initialData[0]?.finish_time_sec ?? initialData[0]?.total_km ?? ''}`
+  // filterKey: identity of initialData content + active filters, so any
+  // edit/delete always re-seeds entries without clobbering realtime refreshes.
+  const contentSignature = initialData
+    .map((e) => `${e.id ?? e.runner_id ?? ''}:${e.rank}:${e.finish_time_sec ?? ''}:${e.total_km ?? ''}:${e.bib_number ?? ''}`)
+    .join(';')
+  const dataKey = `${eventType ?? ''}|${filters?.event_id ?? ''}|${filters?.gender ?? ''}|${filters?.category_id ?? ''}|${contentSignature}`
   const prevDataKey = useRef(dataKey)
   const filtersRef = useRef(filters)
   const publishedIdsRef = useRef(publishedIds ?? [])
+  const publishedVirtualIdsRef = useRef(publishedVirtualIds ?? publishedIds ?? [])
   const isPhysicalEvent = eventType === "physical"
 
   useEffect(() => {
@@ -64,26 +70,16 @@ export function LiveLeaderboard({
     publishedIdsRef.current = publishedIds ?? []
   }, [publishedIds])
 
+  useEffect(() => {
+    publishedVirtualIdsRef.current = publishedVirtualIds ?? publishedIds ?? []
+  }, [publishedVirtualIds, publishedIds])
+
   const refreshData = useCallback(async () => {
     // Re-apply the active filters so realtime refreshes don't reset them,
     // and discard the response if filters changed or a newer refresh
     // superseded it (stale results must not overwrite the leaderboard).
     const seq = ++refreshSeq.current
     const f = filtersRef.current ?? {}
-    let query = supabase
-      .from(isPhysicalEvent ? "leaderboard_physical" : "leaderboard_virtual")
-      .select("*")
-      .order("rank", { ascending: true })
-      .limit(isPhysicalEvent ? 100 : 50)
-
-    if (f.event_id) {
-      query = query.eq("event_id", f.event_id)
-    } else if (publishedIdsRef.current.length > 0) {
-      // All-events view stays limited to published events (FR-69)
-      query = query.in("event_id", publishedIdsRef.current)
-    }
-    if (f.gender) query = query.eq("gender", f.gender)
-    if (f.category_id) query = query.eq("category_id", f.category_id)
 
     let nextEntries: LeaderboardEntry[] | null = null
     if (!f.event_id && !isPhysicalEvent && publishedIdsRef.current.length > 0) {
@@ -96,16 +92,47 @@ export function LiveLeaderboard({
       if (f.gender) physicalAll = physicalAll.eq("gender", f.gender)
       if (f.category_id) physicalAll = physicalAll.eq("category_id", f.category_id)
 
-      const [virtualRes, physicalRes] = await Promise.all([query, physicalAll])
-      if (virtualRes.data || physicalRes.data) {
+      const virtualIds = publishedVirtualIdsRef.current
+      const virtualPromise = virtualIds.length > 0
+        ? (() => {
+            let vq = supabase
+              .from("leaderboard_virtual")
+              .select("*")
+              .in("event_id", virtualIds)
+              .order("rank", { ascending: true })
+              .limit(50)
+            if (f.gender) vq = vq.eq("gender", f.gender)
+            if (f.category_id) vq = vq.eq("category_id", f.category_id)
+            return vq
+          })()
+        : Promise.resolve({ data: [], error: null })
+
+      const [virtualRes, physicalRes] = await Promise.all([virtualPromise, physicalAll])
+      // Do not replace complete rankings with a partial failed refresh.
+      if (!virtualRes.error && !physicalRes.error) {
         nextEntries = [
           ...((physicalRes.data ?? []) as LeaderboardEntry[]),
           ...((virtualRes.data ?? []) as LeaderboardEntry[]),
         ]
       }
     } else {
-      const { data } = await query
-      if (data) nextEntries = data as LeaderboardEntry[]
+      let query = supabase
+        .from(isPhysicalEvent ? "leaderboard_physical" : "leaderboard_virtual")
+        .select("*")
+        .order("rank", { ascending: true })
+        .limit(isPhysicalEvent ? 100 : 50)
+
+      if (f.event_id) {
+        query = query.eq("event_id", f.event_id)
+      } else if (publishedIdsRef.current.length > 0) {
+        // All-events view stays limited to published events (FR-69)
+        query = query.in("event_id", publishedIdsRef.current)
+      }
+      if (f.gender) query = query.eq("gender", f.gender)
+      if (f.category_id) query = query.eq("category_id", f.category_id)
+
+      const { data, error } = await query
+      if (!error && data) nextEntries = data as LeaderboardEntry[]
     }
 
     if (nextEntries) {
@@ -171,12 +198,17 @@ export function LiveLeaderboard({
                     {formatFinishTime(myStats.finish_time_sec)}
                   </dd>
                 </>
-              ) : (
+              ) : myStats.total_km != null ? (
                 <>
                   <dt className="text-[15px]">Distance</dt>
                   <dd className="mt-1 text-[28px] leading-tight font-semibold tabular-nums">
-                    {myStats.total_km ?? 0}<span className="ml-1 text-base">km</span>
+                    {myStats.total_km}<span className="ml-1 text-base">km</span>
                   </dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-[15px]">Finish time</dt>
+                  <dd className="mt-1 text-[28px] leading-tight font-semibold tabular-nums">—</dd>
                 </>
               )}
             </div>
