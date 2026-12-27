@@ -57,6 +57,9 @@ test.describe('Runner Photos Hub & spec polish', () => {
     const phoneInput = page.getByLabel('Contact phone')
     await expect(nameInput).toBeVisible({ timeout: 15000 })
     await expect(phoneInput).toBeVisible()
+    // Wait for fetchProfile() to populate controlled inputs before clearing them.
+    await expect(nameInput).not.toHaveValue('', { timeout: 15000 })
+    await expect(phoneInput).not.toHaveValue('', { timeout: 15000 })
 
     await nameInput.fill('')
     await phoneInput.fill('')
