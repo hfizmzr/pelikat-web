@@ -74,6 +74,18 @@ function NoPhysicalEventsState() {
   )
 }
 
+function PhotosLoadErrorState() {
+  return (
+    <div className="flex w-full flex-col gap-5 px-5 pt-4 pb-6">
+      <PageHeader title="Find My Photos" description="Race photos from your events" />
+      <p role="alert" className="flex items-center gap-2.5 rounded-xl bg-destructive/10 p-4 text-sm text-destructive">
+        <CircleAlert aria-hidden="true" className="size-5 shrink-0" />
+        Could not load your photos. Please try again.
+      </p>
+    </div>
+  )
+}
+
 export default async function RunnerPhotosPage({
   searchParams,
 }: {
@@ -88,20 +100,28 @@ export default async function RunnerPhotosPage({
     return <NoPhysicalEventsState />
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('runner_profiles')
     .select('id')
     .eq('user_id', user.id)
     .maybeSingle()
 
+  if (profileError) {
+    return <PhotosLoadErrorState />
+  }
+
   if (!profile?.id) {
     return <NoPhysicalEventsState />
   }
 
-  const { data: registrations } = await supabase
+  const { data: registrations, error: registrationsError } = await supabase
     .from('registrations')
     .select('bib_number, payment_status, events(id, name, event_date, event_type)')
     .eq('runner_id', profile.id)
+
+  if (registrationsError) {
+    return <PhotosLoadErrorState />
+  }
 
   const seenEventIds = new Set<string>()
   const physicalEvents: RegisteredEvent[] = ((registrations ?? []) as unknown as RawRegistration[])

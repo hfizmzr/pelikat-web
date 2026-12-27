@@ -7,6 +7,8 @@ const h = vi.hoisted(() => ({
   rpcs: {} as Record<string, { data: unknown; error: unknown }>,
   pathname: '/runner/photos',
   profile: { id: 'rp-1', full_name: 'Wani Aziz' } as { id: string; full_name: string } | null,
+  profileError: null as { message: string } | null,
+  registrationsError: null as { message: string } | null,
   registrationsQueried: 0,
 }))
 
@@ -40,12 +42,12 @@ vi.mock('@/lib/supabase/server', () => ({
             : { data: null, error: null },
         maybeSingle: async () =>
           table === 'runner_profiles'
-            ? { data: h.profile, error: null }
+            ? { data: h.profile, error: h.profileError }
             : { data: null, error: null },
         then: (resolve: (v: unknown) => unknown) => {
           if (table === 'registrations') {
             h.registrationsQueried += 1
-            return Promise.resolve({ data: h.registrations, error: null }).then(resolve)
+            return Promise.resolve({ data: h.registrations, error: h.registrationsError }).then(resolve)
           }
           if (table === 'run_logs') {
             return Promise.resolve({ data: [], error: null }).then(resolve)
@@ -137,6 +139,8 @@ describe('Runner Photos Hub & Navigation (FR-56 / UC13)', () => {
     h.rpcs = {}
     h.pathname = '/runner/photos'
     h.profile = { id: 'rp-1', full_name: 'Wani Aziz' }
+    h.profileError = null
+    h.registrationsError = null
     h.registrationsQueried = 0
   })
 
@@ -249,6 +253,23 @@ describe('Runner Photos Hub & Navigation (FR-56 / UC13)', () => {
     render(await RunnerPhotosPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByText('No physical events yet')).toBeInTheDocument()
     expect(h.registrationsQueried).toBe(0)
+  })
+
+  it('shows a load error instead of empty state when the profile query fails', async () => {
+    h.profile = null
+    h.profileError = { message: 'db down' }
+    render(await RunnerPhotosPage({ searchParams: Promise.resolve({}) }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load your photos. Please try again.')
+    expect(screen.queryByText('No physical events yet')).not.toBeInTheDocument()
+    expect(h.registrationsQueried).toBe(0)
+  })
+
+  it('shows a load error instead of empty state when the registrations query fails', async () => {
+    h.registrations = []
+    h.registrationsError = { message: 'timeout' }
+    render(await RunnerPhotosPage({ searchParams: Promise.resolve({}) }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load your photos. Please try again.')
+    expect(screen.queryByText('No physical events yet')).not.toBeInTheDocument()
   })
 
   it('renders single-event gallery when ?event=<uuid> is selected', async () => {
