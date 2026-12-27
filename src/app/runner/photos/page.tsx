@@ -9,9 +9,8 @@ import { PhotosEventFilter } from '@/components/runner/photos-event-filter'
 import {
   RunnerPhotoGallery,
   type GalleryData,
-  type GalleryPhoto,
 } from '@/components/events/runner-photo-gallery'
-import { createSignedPhotoUrlMap, WATERMARKED_PHOTOS_BUCKET } from '@/lib/photo-signed-urls'
+import { loadEventGallery } from '@/lib/runner-gallery'
 import { isConfirmedStatus } from '@/lib/registration-status'
 import { formatDay } from '@/lib/event-dates'
 
@@ -21,10 +20,6 @@ export const metadata: Metadata = {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-type GalleryRpc = Omit<GalleryData, 'photos'> & {
-  photos: (Omit<GalleryPhoto, 'url'> & { watermarked_path: string | null })[]
-}
 
 type RegisteredEvent = {
   id: string
@@ -60,36 +55,23 @@ function matchesPurchase(data: GalleryData, purchaseId: string | null): boolean 
   return (data.pending_purchases ?? []).some((p) => p.id === purchaseId)
 }
 
-async function loadEventGallery(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  eventId: string,
-): Promise<{ data: GalleryData; error: unknown }> {
-  const { data: galleryData, error } = await supabase.rpc('runner_event_gallery', {
-    p_event_id: eventId,
-  })
-  const gallery = (galleryData ?? null) as GalleryRpc | null
-  const rows = gallery?.photos ?? []
-  const urlMap = await createSignedPhotoUrlMap(
-    supabase,
-    rows.map((photo) => photo.watermarked_path),
-    3600,
-    WATERMARKED_PHOTOS_BUCKET,
+function NoPhysicalEventsState() {
+  return (
+    <div className="flex w-full flex-col gap-5 px-5 pt-4 pb-6">
+      <PageHeader title="Find My Photos" description="Race photos from your events" />
+      <EmptyState
+        icon={Camera}
+        title="No physical events yet"
+        action={
+          <Button asChild>
+            <Link href="/runner/events">Explore events</Link>
+          </Button>
+        }
+      >
+        Register for a physical race to find your event photos here.
+      </EmptyState>
+    </div>
   )
-
-  const data: GalleryData = {
-    photos: rows.map(({ watermarked_path, ...photo }) => ({
-      ...photo,
-      url: watermarked_path ? urlMap.get(watermarked_path) ?? null : null,
-    })),
-    pricing: gallery?.pricing ?? {},
-    bundles: gallery?.bundles ?? [],
-    credits: gallery?.credits ?? [],
-    all_packs: gallery?.all_packs ?? [],
-    pending_purchase: gallery?.pending_purchase ?? null,
-    pending_purchases: gallery?.pending_purchases ?? [],
-  }
-
-  return { data, error }
 }
 
 export default async function RunnerPhotosPage({
@@ -102,16 +84,24 @@ export default async function RunnerPhotosPage({
     data: { user },
   } = await supabase.auth.getUser()
 
+  if (!user) {
+    return <NoPhysicalEventsState />
+  }
+
   const { data: profile } = await supabase
     .from('runner_profiles')
     .select('id')
-    .eq('user_id', user?.id)
-    .single()
+    .eq('user_id', user.id)
+    .maybeSingle()
+
+  if (!profile?.id) {
+    return <NoPhysicalEventsState />
+  }
 
   const { data: registrations } = await supabase
     .from('registrations')
     .select('bib_number, payment_status, events(id, name, event_date, event_type)')
-    .eq('runner_id', profile?.id)
+    .eq('runner_id', profile.id)
 
   const seenEventIds = new Set<string>()
   const physicalEvents: RegisteredEvent[] = ((registrations ?? []) as unknown as RawRegistration[])
@@ -139,22 +129,7 @@ export default async function RunnerPhotosPage({
   const selectedEventId = selectedEvent ? selectedEvent.id : 'all'
 
   if (physicalEvents.length === 0) {
-    return (
-      <div className="flex w-full flex-col gap-5 px-5 pt-4 pb-6">
-        <PageHeader title="Find My Photos" description="Race photos from your events" />
-        <EmptyState
-          icon={Camera}
-          title="No physical events yet"
-          action={
-            <Button asChild>
-              <Link href="/runner/events">Explore events</Link>
-            </Button>
-          }
-        >
-          Register for a physical race to find your event photos here.
-        </EmptyState>
-      </div>
-    )
+    return <NoPhysicalEventsState />
   }
 
   if (selectedEvent) {
@@ -240,6 +215,7 @@ export default async function RunnerPhotosPage({
                   bibNumber={event.bib_number}
                   data={data}
                   returnedPurchaseId={matchedPurchase}
+                  scopeViewerToEvent
                 />
               </section>
             )

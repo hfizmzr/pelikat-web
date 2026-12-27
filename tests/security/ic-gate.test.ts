@@ -135,4 +135,22 @@ describe('runner profile gate accepts server-written IC evidence', () => {
     const result = await requestRunner()
     expect(result.redirected).toBe(true)
   })
+
+  it('redirects when emergency_contact_name or phone fails validation length rules', async () => {
+    state.profile = {
+      ...COMPLETE_BASE,
+      emergency_contact_name: 'A',
+      ic_encrypted: '{v2:...}',
+      ic_document_path: null,
+    }
+    expect((await requestRunner()).redirected).toBe(true)
+
+    state.profile = {
+      ...COMPLETE_BASE,
+      emergency_contact_phone: '12345',
+      ic_encrypted: '{v2:...}',
+      ic_document_path: null,
+    }
+    expect((await requestRunner()).redirected).toBe(true)
+  })
 })

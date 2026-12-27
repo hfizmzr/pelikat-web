@@ -99,8 +99,8 @@ export function profileGateMissing(profile: {
   if (!profile?.dob) missing.push("date of birth")
   if (!profile?.gender) missing.push("gender")
   if (!profile?.phone) missing.push("phone number")
-  if (!profile?.emergency_contact_name?.trim()) missing.push("emergency contact name")
-  if (!profile?.emergency_contact_phone?.trim()) missing.push("emergency contact phone")
+  if (!isValidEmergencyContactName(profile?.emergency_contact_name)) missing.push("emergency contact name")
+  if (!isValidEmergencyContactPhone(profile?.emergency_contact_phone)) missing.push("emergency contact phone")
   if (!isPdpaAgreed(profile?.pdpa_agreed)) missing.push("PDPA consent")
   if (!profile?.ic_encrypted && !profile?.ic_document_path) {
     missing.push("IC/passport (upload or enter manually)")

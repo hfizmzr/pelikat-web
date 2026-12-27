@@ -107,12 +107,19 @@ describe('profileGateMissing', () => {
     expect(profileGateMissing(complete)).toEqual([])
   })
 
-  it('reports missing or whitespace-only emergency contact fields', () => {
+  it('reports missing or too-short emergency contact fields', () => {
     expect(
       profileGateMissing({
         ...complete,
         emergency_contact_name: '   ',
         emergency_contact_phone: '',
+      })
+    ).toEqual(['emergency contact name', 'emergency contact phone'])
+    expect(
+      profileGateMissing({
+        ...complete,
+        emergency_contact_name: 'A',
+        emergency_contact_phone: '12345',
       })
     ).toEqual(['emergency contact name', 'emergency contact phone'])
   })

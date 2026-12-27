@@ -406,19 +406,33 @@ function UnlockSheet({
 }
 
 /**
- * The viewer lives in the URL (?photo=3), so the phone's back button closes it
- * instead of leaving the gallery. pushState keeps this client-side: no refetch.
+ * The viewer lives in the URL (?photo=3&photoEvent=<id>), so the phone's back
+ * button closes it instead of leaving the gallery. pushState keeps this
+ * client-side: no refetch. Scoping by photoEvent prevents multiple galleries
+ * in the All events hub from opening together.
  */
-function useViewerInUrl(count: number) {
+function useViewerInUrl(eventId: string, count: number, scopeViewerToEvent: boolean) {
   const params = useSearchParams()
   const pushed = useRef(false)
+  const photoEvent = params.get('photoEvent')
   const number = Number(params.get('photo'))
-  const openIndex = Number.isInteger(number) && number >= 1 && count > 0 ? Math.min(number, count) - 1 : null
+  const matchesEvent = scopeViewerToEvent
+    ? photoEvent === eventId
+    : photoEvent === null || photoEvent === eventId
+  const openIndex =
+    matchesEvent && Number.isInteger(number) && number >= 1 && count > 0
+      ? Math.min(number, count) - 1
+      : null
 
   const url = (photo: number | null) => {
     const next = new URLSearchParams(params)
-    if (photo == null) next.delete('photo')
-    else next.set('photo', String(photo))
+    if (photo == null) {
+      next.delete('photo')
+      next.delete('photoEvent')
+    } else {
+      next.set('photo', String(photo))
+      next.set('photoEvent', eventId)
+    }
     const query = next.toString()
     return query ? `?${query}` : window.location.pathname
   }
@@ -520,18 +534,24 @@ export function RunnerPhotoGallery({
   bibNumber,
   data,
   returnedPurchaseId,
+  scopeViewerToEvent = false,
 }: {
   eventId: string
   bibNumber: string | null
   data: GalleryData
   returnedPurchaseId: string | null
+  scopeViewerToEvent?: boolean
 }) {
   const router = useRouter()
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [sheetOpen, setSheetOpen] = useState(false)
   const [contactPhoto, setContactPhoto] = useState<GalleryPhoto | null>(null)
-  const { openIndex, open: openViewer, close: closeViewer } = useViewerInUrl(data.photos.length)
+  const { openIndex, open: openViewer, close: closeViewer } = useViewerInUrl(
+    eventId,
+    data.photos.length,
+    scopeViewerToEvent
+  )
 
   const canBuy = (photo: GalleryPhoto) => {
     const seller = sellerForOwner(photo.owner_type)
@@ -638,7 +658,7 @@ export function RunnerPhotoGallery({
             <li key={photo.photo_id}>
               <button
                 type="button"
-                id={`photo-tile-${index}`}
+                id={`photo-tile-${eventId}-${index}`}
                 aria-label={selecting ? `Select photo ${position}` : `View photo ${position}`}
                 aria-pressed={selecting ? isSelected : undefined}
                 disabled={selecting && !selectable}
@@ -687,7 +707,7 @@ export function RunnerPhotoGallery({
           initialIndex={openIndex}
           alt={`Race photo for BIB ${bibNumber ?? ''}`}
           onClose={closeViewer}
-          onClosed={(index) => document.getElementById(`photo-tile-${index}`)?.focus()}
+          onClosed={(index) => document.getElementById(`photo-tile-${eventId}-${index}`)?.focus()}
         >
           {(photo) => (
             <ViewerActions

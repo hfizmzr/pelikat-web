@@ -6,6 +6,8 @@ const h = vi.hoisted(() => ({
   registrations: [] as unknown[],
   rpcs: {} as Record<string, { data: unknown; error: unknown }>,
   pathname: '/runner/photos',
+  profile: { id: 'rp-1', full_name: 'Wani Aziz' } as { id: string; full_name: string } | null,
+  registrationsQueried: 0,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -34,11 +36,15 @@ vi.mock('@/lib/supabase/server', () => ({
         is: () => b,
         single: async () =>
           table === 'runner_profiles'
-            ? { data: { id: 'rp-1', full_name: 'Wani Aziz' }, error: null }
+            ? { data: h.profile, error: null }
             : { data: null, error: null },
-        maybeSingle: async () => ({ data: null, error: null }),
+        maybeSingle: async () =>
+          table === 'runner_profiles'
+            ? { data: h.profile, error: null }
+            : { data: null, error: null },
         then: (resolve: (v: unknown) => unknown) => {
           if (table === 'registrations') {
+            h.registrationsQueried += 1
             return Promise.resolve({ data: h.registrations, error: null }).then(resolve)
           }
           if (table === 'run_logs') {
@@ -70,12 +76,18 @@ vi.mock('@/components/events/runner-photo-gallery', () => ({
     eventId,
     bibNumber,
     data,
+    scopeViewerToEvent,
   }: {
     eventId: string
     bibNumber: string | null
     data: { photos: { photo_id: string; url: string | null }[] }
+    scopeViewerToEvent?: boolean
   }) => (
-    <div data-testid={`gallery-${eventId}`} data-bib={bibNumber ?? ''}>
+    <div
+      data-testid={`gallery-${eventId}`}
+      data-bib={bibNumber ?? ''}
+      data-scoped={scopeViewerToEvent ? 'true' : 'false'}
+    >
       {data.photos.length} photo(s)
     </div>
   ),
@@ -124,6 +136,8 @@ describe('Runner Photos Hub & Navigation (FR-56 / UC13)', () => {
     h.registrations = []
     h.rpcs = {}
     h.pathname = '/runner/photos'
+    h.profile = { id: 'rp-1', full_name: 'Wani Aziz' }
+    h.registrationsQueried = 0
   })
 
   afterEach(() => {
@@ -223,9 +237,18 @@ describe('Runner Photos Hub & Navigation (FR-56 / UC13)', () => {
 
     render(await RunnerPhotosPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByRole('heading', { name: 'KL City Run' })).toBeInTheDocument()
-    expect(screen.getByTestId(`gallery-${EVT_1}`)).toHaveTextContent('2 photo(s)')
+    const gallery = screen.getByTestId(`gallery-${EVT_1}`)
+    expect(gallery).toHaveTextContent('2 photo(s)')
+    expect(gallery).toHaveAttribute('data-scoped', 'true')
     expect(screen.queryByRole('heading', { name: 'Penang Bridge Run' })).not.toBeInTheDocument()
     expect(screen.queryByTestId(`gallery-${EVT_2}`)).not.toBeInTheDocument()
+  })
+
+  it('returns empty state without querying registrations when profile row is missing', async () => {
+    h.profile = null
+    render(await RunnerPhotosPage({ searchParams: Promise.resolve({}) }))
+    expect(screen.getByText('No physical events yet')).toBeInTheDocument()
+    expect(h.registrationsQueried).toBe(0)
   })
 
   it('renders single-event gallery when ?event=<uuid> is selected', async () => {

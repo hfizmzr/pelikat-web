@@ -3,12 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { TopBar } from '@/components/app/top-bar'
-import { createSignedPhotoUrlMap, WATERMARKED_PHOTOS_BUCKET } from '@/lib/photo-signed-urls'
-import {
-  RunnerPhotoGallery,
-  type GalleryData,
-  type GalleryPhoto,
-} from '@/components/events/runner-photo-gallery'
+import { RunnerPhotoGallery } from '@/components/events/runner-photo-gallery'
+import { loadEventGallery } from '@/lib/runner-gallery'
 
 export const metadata: Metadata = {
   title: 'My photos - Pelikat',
@@ -16,10 +12,6 @@ export const metadata: Metadata = {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-type GalleryRpc = Omit<GalleryData, 'photos'> & {
-  photos: (Omit<GalleryPhoto, 'url'> & { watermarked_path: string | null })[]
-}
 
 export default async function RunnerGalleryPage({
   params,
@@ -66,30 +58,7 @@ export default async function RunnerGalleryPage({
 
   // Track 5 (100): only watermarked copies reach runners. The RPC returns
   // the runner's tagged photos with owner, HD state, prices and credits.
-  const { data: galleryData, error: galleryError } = await supabase.rpc('runner_event_gallery', {
-    p_event_id: id,
-  })
-  const gallery = (galleryData ?? null) as GalleryRpc | null
-  const rows = gallery?.photos ?? []
-  const urlMap = await createSignedPhotoUrlMap(
-    supabase,
-    rows.map((photo) => photo.watermarked_path),
-    3600,
-    WATERMARKED_PHOTOS_BUCKET
-  )
-
-  const data: GalleryData = {
-    photos: rows.map(({ watermarked_path, ...photo }) => ({
-      ...photo,
-      url: watermarked_path ? urlMap.get(watermarked_path) ?? null : null,
-    })),
-    pricing: gallery?.pricing ?? {},
-    bundles: gallery?.bundles ?? [],
-    credits: gallery?.credits ?? [],
-    all_packs: gallery?.all_packs ?? [],
-    pending_purchase: gallery?.pending_purchase ?? null,
-    pending_purchases: gallery?.pending_purchases ?? [],
-  }
+  const { data, error: galleryError } = await loadEventGallery(supabase, id)
 
   const rawPurchase = Array.isArray(query.purchase) ? query.purchase[0] : query.purchase
   const returnedPurchaseId = rawPurchase && UUID_RE.test(rawPurchase) ? rawPurchase : null
@@ -100,7 +69,7 @@ export default async function RunnerGalleryPage({
 
       <div className="flex flex-col gap-4 px-5 pt-1 pb-6">
         <p className="text-[15px] text-muted-foreground">{event.name}</p>
-        {galleryError && (
+        {Boolean(galleryError) && (
           <p role="alert" className="flex items-center gap-2.5 rounded-xl bg-destructive/10 p-4 text-sm text-destructive">
             <CircleAlert aria-hidden="true" className="size-5 shrink-0" />
             Could not load your photos. Please try again.

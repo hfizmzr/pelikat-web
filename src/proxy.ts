@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import type { NextRequest } from 'next/server'
+import { isValidEmergencyContactName, isValidEmergencyContactPhone } from '@/lib/profile-validation'
 
 export async function proxy(request: NextRequest) {
   const response = NextResponse.next()
@@ -87,8 +88,8 @@ export async function proxy(request: NextRequest) {
         !!profile.dob &&
         !!profile.gender &&
         !!profile.phone &&
-        !!profile.emergency_contact_name?.trim() &&
-        !!profile.emergency_contact_phone?.trim() &&
+        isValidEmergencyContactName(profile.emergency_contact_name) &&
+        isValidEmergencyContactPhone(profile.emergency_contact_phone) &&
         !!profile.pdpa_agreed &&
         icEvidence
 

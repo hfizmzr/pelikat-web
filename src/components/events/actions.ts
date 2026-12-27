@@ -952,6 +952,7 @@ export async function requestRunnerPhotoReview(
     }
 
     revalidatePath(`/runner/events/${eventId}/gallery`)
+    revalidatePath('/runner/photos')
     revalidatePath(`/organizer/events/${eventId}/photos`)
     return { status: 'success', message: result.message ?? 'Photo sent back to organizer review.' }
   } catch (error) {
