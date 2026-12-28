@@ -1,6 +1,7 @@
 'use client'
 import { Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { malaysiaToday } from "@/lib/event-dates"
 
 export function ExportCSV({
   eventId,
@@ -31,7 +32,7 @@ export function ExportCSV({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `leaderboard-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `leaderboard-${malaysiaToday()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }

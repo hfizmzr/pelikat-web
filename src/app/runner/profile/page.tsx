@@ -93,7 +93,8 @@ export default function RunnerProfilePage() {
       ic_document_path: profile?.ic_document_path,
     }
   );
-  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  // Set after a save that leaves something out; the notice then follows gateMissing.
+  const [justSavedIncomplete, setJustSavedIncomplete] = useState(false);
 
   const [icInput, setIcInput] = useState("");
   const [icSaving, setIcSaving] = useState(false);
@@ -186,7 +187,7 @@ export default function RunnerProfilePage() {
     }
     setSaving(true);
     setSaveError(null);
-    setSaveNotice(null);
+    setJustSavedIncomplete(false);
 
     try {
       const emergencyContactName = formData.emergency_contact_name.trim();
@@ -226,7 +227,7 @@ export default function RunnerProfilePage() {
         ic_document_path: profile?.ic_document_path,
       });
       if (stillMissing.length > 0) {
-        setSaveNotice(`Saved. To unlock the app, still add: ${stillMissing.join(", ")}.`);
+        setJustSavedIncomplete(true);
         return;
       }
       // Navigate so the proxy profile gate re-evaluates — router.refresh()
@@ -523,7 +524,11 @@ export default function RunnerProfilePage() {
             {saving ? "Saving..." : "Save profile"}
           </Button>
           {saveError && <Notice tone="error" icon={CircleAlert} role="alert">{saveError}</Notice>}
-          {saveNotice && !saveError && <Notice tone="warn" icon={CircleAlert} role="alert">{saveNotice}</Notice>}
+          {justSavedIncomplete && gateMissing.length > 0 && !saveError && (
+            <Notice tone="warn" icon={CircleAlert} role="alert">
+              Saved. To unlock the app, still add: {gateMissing.join(", ")}.
+            </Notice>
+          )}
         </div>
 
         <SectionCard title="Appearance" description="Saved on this device">

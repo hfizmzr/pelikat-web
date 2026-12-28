@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/app/page-header'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AuditLogFilters, type AuditLogFilters as Filters } from '@/components/admin/audit-log-filters'
+import { malaysiaToday } from '@/lib/event-dates'
 
 const ITEMS_PER_PAGE = 20
 
@@ -49,7 +50,7 @@ function exportToCSV(logs: AuditLog[]) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `audit-logs-${malaysiaToday()}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }

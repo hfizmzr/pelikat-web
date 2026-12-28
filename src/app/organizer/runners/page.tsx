@@ -125,7 +125,7 @@ export default async function OrganizerRunnersPage({
         title="Runners"
         description="Registrations and bib numbers across your events"
         actions={
-          <ExportCsvButton filename={`runners-${new Date().toISOString().slice(0, 10)}.csv`} headers={EXPORT_HEADERS} rows={exportRows}>
+          <ExportCsvButton filename={`runners-${malaysiaToday()}.csv`} headers={EXPORT_HEADERS} rows={exportRows}>
             Export CSV
           </ExportCsvButton>
         }

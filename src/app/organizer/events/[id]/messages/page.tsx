@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/app/page-header'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { StatusTag } from '@/components/ui/status-tag'
 import { BroadcastComposer } from '@/components/notifications/broadcast-composer'
+import { formatMoment } from '@/lib/event-dates'
 
 export const metadata: Metadata = {
   title: 'Messages - Pelikat',
@@ -86,7 +87,7 @@ export default async function OrganizerEventMessagesPage({ params }: { params: P
                           <div className="min-w-0">
                             <p className="font-medium wrap-break-word">{b.subject}</p>
                             <p className="text-[13px] wrap-anywhere text-muted-foreground">
-                              {new Date(b.created_at).toLocaleString('en-MY', { dateStyle: 'medium', timeStyle: 'short' })}
+                              {formatMoment(b.created_at)}
                               {b.sent_by_email ? ` · ${b.sent_by_email}` : ''} · {b.recipient_count} recipients
                             </p>
                           </div>

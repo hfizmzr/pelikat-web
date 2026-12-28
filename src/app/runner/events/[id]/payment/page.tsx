@@ -236,17 +236,28 @@ export default function PaymentPage() {
     }
   }, [watching, registrationId, supabase])
 
-  // ── Confirmed: pull the assigned BIB from the registration row ─
+  // ── Confirmed: pull the assigned BIB and status from the registration row ─
   useEffect(() => {
     if (phase !== 'confirmed' || !registrationId) return
     let cancelled = false
     ;(async () => {
       const { data } = await supabase
         .from('registrations')
-        .select('bib_number')
+        .select('bib_number, payment_status')
         .eq('id', registrationId)
         .single()
-      if (!cancelled && data?.bib_number) setBibNumber(data.bib_number)
+      if (cancelled || !data) return
+      if (data.bib_number) setBibNumber(data.bib_number)
+      // The order summary above reads the registration, so it must not stay on "Pending".
+      setRegistration((prev) =>
+        prev
+          ? {
+              ...prev,
+              bib_number: data.bib_number ?? prev.bib_number,
+              payment_status: data.payment_status ?? prev.payment_status,
+            }
+          : prev
+      )
     })()
     return () => {
       cancelled = true
@@ -330,7 +341,7 @@ export default function PaymentPage() {
               <StatusTag status={registration.payment_status} />
             </DetailRow>
             <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-border pt-4">
-              <dt className="font-semibold">Total to pay</dt>
+              <dt className="font-semibold">{registration.payment_status === 'paid' && !isFreeCategory ? 'Total paid' : 'Total to pay'}</dt>
               <dd className="text-2xl font-semibold tabular-nums">{isFreeCategory ? 'Free (RM 0)' : `RM ${amount}`}</dd>
             </div>
           </dl>

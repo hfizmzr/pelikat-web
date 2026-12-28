@@ -13,7 +13,12 @@ import { PhotoReviewActions } from '@/components/events/photo-review-actions'
 import { REVIEW_PAGE_SIZE, type PhotoGroup, type PhotoManagerPosition, type PhotoWithUrl } from '@/lib/photo-manager'
 import { ownerBadgeLabel } from '@/lib/photos'
 
+/** A read bib that a person put back in the queue: a runner's "Not me", or the organizer. */
+const wasSentBack = (tag: PhotoWithUrl) =>
+  tag.status === 'review' && Boolean(tag.bib_number) && !tag.registration_id && Boolean(tag.reviewed_at)
+
 function matchText(tag: PhotoWithUrl) {
+  if (wasSentBack(tag)) return 'Sent back for review'
   if (tag.runner?.full_name) return tag.runner.full_name
   return tag.registration_id ? 'Matched registration' : 'No registration match found'
 }
@@ -29,7 +34,11 @@ function BibTag({ eventId, tag }: { eventId: string; tag: PhotoWithUrl }) {
           <p className="text-sm wrap-break-word">{matchText(tag)}</p>
           {waiting && (
             <p className="text-[13px] text-muted-foreground">
-              {tag.registration_id ? 'Ready for confirmation' : 'Waiting for manual match or bib correction'}
+              {tag.registration_id
+                ? 'Ready for confirmation'
+                : wasSentBack(tag)
+                ? 'A runner or your team sent this back. Check the photo, then confirm, correct or reject the bib.'
+                : 'Waiting for manual match or bib correction'}
             </p>
           )}
         </div>

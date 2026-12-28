@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import { Trophy } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
-import { BADGE_DEFINITIONS } from '@/lib/badges-registry'
+import { badgeText } from '@/lib/badges-registry'
 import { EmptyState } from '@/components/app/empty-state'
 import { PageHeader } from '@/components/app/page-header'
 import { BadgeCertificateButton } from '@/components/gamification/certificate-download'
+import { formatMoment } from '@/lib/event-dates'
 
 // Registry lives in lib/badges-registry.ts, mirrored from pelikat-api// BADGE_RULES; unknown keys fall back to the raw badge_key rendering.
 
@@ -45,10 +46,7 @@ export default async function RunnerBadgesPage() {
         {badges && badges.length > 0 ? (
           <ul className="flex flex-col gap-3">
             {badges.map((badge) => {
-              const reg = BADGE_DEFINITIONS[badge.badge_key]
-              const def = reg
-                ? { name: reg.name, description: reg.description, icon: reg.lucideIcon }
-                : { name: badge.badge_key.replace('_', ' '), description: 'Achievement badge', icon: Trophy }
+              const def = badgeText(badge.badge_key)
 
               return (
                 <li key={badge.id} className="flex flex-col gap-4 rounded-3xl bg-card p-5">
@@ -62,7 +60,7 @@ export default async function RunnerBadgesPage() {
                       <p className="mt-2 flex flex-wrap gap-x-1.5 text-[13px] text-muted-foreground">
                         {badge.events?.name && <span className="min-w-0 wrap-break-word text-foreground">{badge.events.name}</span>}
                         <span>
-                          {new Date(badge.awarded_at).toLocaleDateString('en-MY', { month: 'short', day: 'numeric', year: 'numeric' })}
+                          {formatMoment(badge.awarded_at, { day: 'numeric', month: 'short', year: 'numeric' })}
                         </span>
                       </p>
                     </div>

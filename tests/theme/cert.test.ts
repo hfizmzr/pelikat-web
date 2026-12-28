@@ -1,6 +1,7 @@
 // Covers: FR-62 (UC14 e-certificate generation/download) — cert actions
 
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest'
+import { malaysiaToday } from '@/lib/event-dates'
 
 // ── Module mocks (same pattern as tests/reliability/payments-action-ownership.test.ts) ──
 const { fetchDjangoApi, requireAuth } = vi.hoisted(() => ({
@@ -113,7 +114,7 @@ describe('cert actions: additive theme payload (P4 Task 4)', () => {
       expect(body.runner_name).toBe('Abu Bin Ali')
       expect(body.event_name).toBe('Mega Run 2026')
       expect(body.bib_number).toBe('—') // neutral filler survives with theme
-      expect(body.event_date).toBe(new Date().toISOString().slice(0, 10))
+      expect(body.event_date).toBe(malaysiaToday())
       // registration_id format unchanged: virtual_{event slice 8}_{profile slice 8}
       expect(body.registration_id).toBe('virtual_00000000_runner-1')
       expect(Object.keys(body).sort()).toEqual(

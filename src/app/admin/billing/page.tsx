@@ -37,6 +37,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { formatMYR, rowsToCsv } from '@/lib/utils'
+import { malaysiaDate, malaysiaToday } from '@/lib/event-dates'
 
 interface BillingSummary {
   grossVolume: string
@@ -142,12 +143,12 @@ function exportLedgerToCSV(ledger: BillingLedgerRow[]) {
     Number(row.netOrganizerAmount.toFixed(2)),
     row.settlementStatus,
     row.paymentStatus,
-    row.createdAt.slice(0, 10),
+    malaysiaDate(row.createdAt),
   ])
   const csv = rowsToCsv(headers, rows)
   downloadBlob(
     new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
-    `billing-ledger-${new Date().toISOString().slice(0, 10)}.csv`,
+    `billing-ledger-${malaysiaToday()}.csv`,
   )
 }
 
@@ -249,7 +250,7 @@ export default function AdminBillingPage() {
         return
       }
       const blob = await res.blob()
-      downloadBlob(blob, `pelikat-payouts-${new Date().toISOString().slice(0, 10)}.csv`)
+      downloadBlob(blob, `pelikat-payouts-${malaysiaToday()}.csv`)
       toast.success('Bank settlement CSV exported')
     } catch {
       toast.error('Network error exporting bank CSV')
@@ -416,7 +417,7 @@ export default function AdminBillingPage() {
                         <p className="font-medium wrap-anywhere">{row.organizerName}</p>
                         <p className="text-[13px] wrap-anywhere text-muted-foreground">{row.description}</p>
                         <p className="text-[13px] text-muted-foreground @3xl:hidden">
-                          {statusLabel(row.orderType)} · <span className="whitespace-nowrap">{row.createdAt.slice(0, 10)}</span>
+                          {statusLabel(row.orderType)} · <span className="whitespace-nowrap">{malaysiaDate(row.createdAt)}</span>
                         </p>
                         <StatusTag
                           tone={settlementTone(row.settlementStatus)}
@@ -441,7 +442,7 @@ export default function AdminBillingPage() {
                         <StatusTag tone={settlementTone(row.settlementStatus)} status={row.settlementStatus} />
                       </TableCell>
                       <TableCell className={`${WIDE} align-top tabular-nums text-muted-foreground`}>
-                        {row.createdAt.slice(0, 10)}
+                        {malaysiaDate(row.createdAt)}
                       </TableCell>
                       <TableCell className="pr-6 text-right align-top">
                         {canRefund && row.providerRequestId ? (
@@ -530,7 +531,7 @@ export default function AdminBillingPage() {
                   {batches.map((batch) => {
                     const scope = SCOPE_LABELS[batch.scopeType] ?? statusLabel(batch.scopeType)
                     const source = `${batch.eventName ? `${batch.eventName} · ` : ''}${batch.itemCount} payment${batch.itemCount === 1 ? '' : 's'}`
-                    const closed = batch.periodClosedAt?.slice(0, 10)
+                    const closed = batch.periodClosedAt ? malaysiaDate(batch.periodClosedAt) : undefined
                     return (
                       // On narrow cards the cells stack, so the button sits under the batch.
                       <TableRow key={batch.id} className="@max-3xl:flex @max-3xl:flex-col">
@@ -579,7 +580,7 @@ export default function AdminBillingPage() {
                             <Button onClick={() => openBlastModal(batch)}>Blast Payout</Button>
                           ) : (
                             <span className="text-[13px] tabular-nums text-muted-foreground">
-                              {batch.disbursedAt ? `Paid ${batch.disbursedAt.slice(0, 10)}` : '—'}
+                              {batch.disbursedAt ? `Paid ${malaysiaDate(batch.disbursedAt)}` : '—'}
                             </span>
                           )}
                         </TableCell>

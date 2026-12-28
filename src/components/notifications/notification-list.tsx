@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/app/empty-state'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
+import { formatMoment } from '@/lib/event-dates'
 
 export interface InboxItem {
   id: string
@@ -34,7 +35,7 @@ function timeAgo(iso: string): string {
   if (s < 3600) return `${Math.floor(s / 60)}m ago`
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`
   if (s < 7 * 86400) return `${Math.floor(s / 86400)}d ago`
-  return new Date(iso).toLocaleDateString('en-MY', { day: 'numeric', month: 'short' })
+  return formatMoment(iso, { day: 'numeric', month: 'short' })
 }
 
 const RUNNER_EMPTY_TEXT = 'Registration confirmations, results and messages from organizers will show up here.'

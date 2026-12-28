@@ -156,7 +156,11 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     })
 
     expect(await screen.findByText(/payment successful/i)).toBeInTheDocument()
-    expect(screen.getByText('0042')).toBeInTheDocument()
+    // Both the success card and the order summary show the bib, and the summary is no longer pending.
+    expect(screen.getAllByText('0042')).toHaveLength(2)
+    expect(screen.queryByText('TBA')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pending')).not.toBeInTheDocument()
+    expect(screen.getByText('Total paid')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /view digital bib/i })).toBeInTheDocument()
   })
 
@@ -275,6 +279,13 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     expect(await screen.findByText(/payment successful/i)).toBeInTheDocument()
     expect(screen.getAllByText('0042').length).toBeGreaterThan(0)
     expect(screen.queryByRole('img', { name: /duitnow qr/i })).not.toBeInTheDocument()
+  })
+
+  it('a waived guest is never told they paid the category price', async () => {
+    h.registration = { ...h.registration, bib_number: '0042', payment_status: 'waived' }
+    renderPage()
+    await screen.findByText('Complete registration')
+    expect(screen.queryByText('Total paid')).not.toBeInTheDocument()
   })
 
   it('always renders HitPay checkout with no mock gateway disclosure', async () => {

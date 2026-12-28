@@ -5,6 +5,7 @@ import { rowsToCsv } from '@/lib/utils'
 import { isValidUuid, requireAdmin } from '@/lib/admin/commissions'
 import { fetchDjangoApi } from '@/lib/django'
 import { logAudit } from '@/lib/audit'
+import { malaysiaToday } from '@/lib/event-dates'
 
 const VALID_STATUSES = new Set(['ready', 'processing', 'disbursed', 'failed'])
 
@@ -226,7 +227,7 @@ async function buildPayoutCsvResponse(
     ]
   })
   const csv = rowsToCsv(headers, dataRows)
-  const dateTag = new Date().toISOString().slice(0, 10)
+  const dateTag = malaysiaToday()
   return new Response(csv, {
     status: 200,
     headers: {

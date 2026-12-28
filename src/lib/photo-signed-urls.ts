@@ -4,6 +4,8 @@ export const SIGNED_URL_BATCH_SIZE = 50
 export const RACE_PHOTOS_BUCKET = 'race-photos'
 
 export type EventPhotoStats = {
+  /** Uploaded photos. One photo can carry several bib tags; the counts below are tags. */
+  photos: number
   total: number
   auto: number
   review: number
@@ -115,6 +117,7 @@ export async function getEventPhotoSummary(
 
   if (!rpcError && rpcData && typeof rpcData === 'object') {
     const payload = rpcData as {
+      photos?: unknown
       total?: unknown
       auto?: unknown
       review?: unknown
@@ -123,6 +126,8 @@ export async function getEventPhotoSummary(
       batches?: Array<{ id?: unknown; count?: unknown; created_at?: unknown }> | null
     }
     const stats: EventPhotoStats = {
+      // Before migration 112 the RPC has no photo count, only tags.
+      photos: toInt(payload.photos ?? payload.total),
       total: toInt(payload.total),
       auto: toInt(payload.auto),
       review: toInt(payload.review),
@@ -150,7 +155,7 @@ export async function getEventPhotoSummary(
 
   if (rpcError && !isMissingSummaryRpcError(rpcError)) {
     return {
-      stats: { total: 0, auto: 0, review: 0, confirmed: 0, discarded: 0 },
+      stats: { photos: 0, total: 0, auto: 0, review: 0, confirmed: 0, discarded: 0 },
       galleryCount: 0,
       rejectedCount: 0,
       batches: [],
@@ -211,6 +216,7 @@ export async function getEventPhotoSummary(
   }
 
   const stats: EventPhotoStats = {
+    photos: totalCountResult.count ?? 0,
     total: totalCountResult.count ?? 0,
     auto: autoCountResult.count ?? 0,
     review: reviewCountResult.count ?? 0,

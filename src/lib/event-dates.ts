@@ -6,15 +6,34 @@
 
 const MALAYSIA_TZ = 'Asia/Kuala_Lumpur'
 
+// Built once: making a formatter is slow, and long payment lists format every row.
+// en-CA formats as YYYY-MM-DD.
+const MALAYSIA_DATE = new Intl.DateTimeFormat('en-CA', {
+  timeZone: MALAYSIA_TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/**
+ * The Malaysian calendar date (YYYY-MM-DD) of a saved moment. Timestamps are
+ * stored in UTC, so `created_at.slice(0, 10)` is yesterday until 08:00 here.
+ */
+export function malaysiaDate(iso: string): string {
+  return malaysiaToday(new Date(iso))
+}
+
+/** A saved moment as Malaysian date and time, whatever zone the server runs in. */
+export function formatMoment(
+  iso: string,
+  options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' },
+): string {
+  return new Date(iso).toLocaleString('en-MY', { ...options, timeZone: MALAYSIA_TZ })
+}
+
 /** Today's date in Malaysia as YYYY-MM-DD, comparable to events.event_date. */
 export function malaysiaToday(now: Date = new Date()): string {
-  // en-CA formats as YYYY-MM-DD.
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: MALAYSIA_TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now)
+  return MALAYSIA_DATE.format(now)
 }
 
 /**

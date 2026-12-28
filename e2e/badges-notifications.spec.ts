@@ -32,9 +32,9 @@ test.describe('UC14 runner badges & e-certificates', () => {
     await expect(page.getByRole('heading', { name: 'Badges', exact: true })).toBeVisible({ timeout: 15000 })
     await expect(page.getByText(/\d+ badges? earned · each comes with a certificate/)).toBeVisible()
 
-    // Seeded finisher_e_cert rows (not in BADGE_DEFINITIONS) fall back to
-    // badge_key.replace('_', ' ') → "finisher e_cert".
-    await expect(page.getByText('finisher e_cert').first()).toBeVisible()
+    // Seeded finisher_e_cert rows are not in BADGE_DEFINITIONS;
+    // badgeText() names them "Finisher".
+    await expect(page.getByText('Finisher').first()).toBeVisible()
     await expect(page.getByText('KL City Night Run 2026')).toBeVisible()
 
     await expect(page.getByRole('button', { name: 'Download certificate' }).first()).toBeVisible()

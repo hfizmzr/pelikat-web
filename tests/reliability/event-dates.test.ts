@@ -1,7 +1,7 @@
 // Covers: race console / mobile home event selection (Malaysian calendar date)
 
 import { describe, it, expect } from 'vitest'
-import { isRaceDay, isUpcomingRace, malaysiaToday } from '@/lib/event-dates'
+import { formatMoment, isRaceDay, isUpcomingRace, malaysiaDate, malaysiaToday } from '@/lib/event-dates'
 
 describe('malaysiaToday', () => {
   it('uses the Malaysian date, not UTC', () => {
@@ -10,6 +10,21 @@ describe('malaysiaToday', () => {
     // 2027-01-03 15:59 UTC is still 23:59 on the 3rd in Malaysia.
     expect(malaysiaToday(new Date('2027-01-03T15:59:00Z'))).toBe('2027-01-03')
     expect(malaysiaToday(new Date('2027-01-03T16:00:00Z'))).toBe('2027-01-04')
+  })
+})
+
+describe('saved moments', () => {
+  // 21:15 UTC on the 28th is 05:15 on the 29th in Malaysia.
+  const earlyMorning = '2026-12-28T21:15:00.123456+00:00'
+
+  it('malaysiaDate gives the Malaysian day, not the UTC one', () => {
+    expect(malaysiaDate(earlyMorning)).toBe('2026-12-29')
+    expect(malaysiaDate('2026-12-31T16:00:00Z')).toBe('2027-01-01')
+  })
+
+  it('formatMoment shows Malaysian time in any zone', () => {
+    expect(formatMoment(earlyMorning)).toMatch(/^29 Dec 2026, 5:15\sam$/)
+    expect(formatMoment(earlyMorning, { day: 'numeric', month: 'short' })).toBe('29 Dec')
   })
 })
 

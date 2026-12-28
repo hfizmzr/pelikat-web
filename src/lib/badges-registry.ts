@@ -130,3 +130,20 @@ export const BADGE_DEFINITIONS: Record<string, BadgeDefinition> = {
     color: '#eab308',
   },
 }
+
+/** Badges given outside the rules engine (seeded or awarded by staff), so not in the registry. */
+const OTHER_BADGES: Record<string, { name: string; description: string }> = {
+  finisher_e_cert: { name: 'Finisher', description: 'Finished the race' },
+}
+
+/** Name, description and icon to show for any badge, including ones the registry does not know. */
+export function badgeText(badgeKey: string): { name: string; description: string; icon: LucideIcon } {
+  const known = BADGE_DEFINITIONS[badgeKey]
+  if (known) return { name: known.name, description: known.description, icon: known.lucideIcon }
+  const other = OTHER_BADGES[badgeKey]
+  return {
+    name: other?.name ?? badgeKey.replaceAll('_', ' '),
+    description: other?.description ?? 'Achievement badge',
+    icon: Trophy,
+  }
+}

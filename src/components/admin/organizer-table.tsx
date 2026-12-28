@@ -24,6 +24,7 @@ import { rowsToCsv } from '@/lib/utils'
 import { WIDE } from './admin-card'
 import { Initials, ITEMS_PER_PAGE, TableSortHeader, TablePagination } from './table-shared'
 import type { Organizer } from './types'
+import { formatMoment, malaysiaToday } from '@/lib/event-dates'
 
 // ─── CSV export helper ────────────────────────────────────────────────────────
 function exportOrganizersCSV(organizers: Organizer[]) {
@@ -33,7 +34,7 @@ function exportOrganizersCSV(organizers: Organizer[]) {
     o.slug,
     o.contact_email || '',
     o.is_active ? 'Yes' : 'No',
-    new Date(o.created_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }),
+    formatMoment(o.created_at, { day: 'numeric', month: 'short', year: 'numeric' }),
   ])
 
   const csv = rowsToCsv(headers, rows)
@@ -41,7 +42,7 @@ function exportOrganizersCSV(organizers: Organizer[]) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `organizers-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `organizers-${malaysiaToday()}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -129,7 +130,7 @@ export function OrganizerTable({
 
   const sorted = (key: SortKey) => (sortKey === key ? sortDirection : undefined)
   const created = (organizer: Organizer) =>
-    new Date(organizer.created_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })
+    formatMoment(organizer.created_at, { day: 'numeric', month: 'short', year: 'numeric' })
 
   return (
     <>

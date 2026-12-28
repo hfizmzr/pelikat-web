@@ -28,6 +28,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 import { rowsToCsv } from '@/lib/utils'
+import { formatMoment, malaysiaToday } from '@/lib/event-dates'
 
 interface Registration {
   id: string
@@ -74,7 +75,7 @@ function exportRegistrationsToCSV(regs: Registration[]) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `registrations-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `registrations-${malaysiaToday()}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -218,7 +219,7 @@ export default function AdminRegistrationsPage() {
   ]
 
   const registered = (reg: Registration) =>
-    new Date(reg.created_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })
+    formatMoment(reg.created_at, { day: 'numeric', month: 'short', year: 'numeric' })
 
   const checkInTag = (reg: Registration, className?: string) => (
     <StatusTag tone={reg.checked_in ? 'success' : 'neutral'} className={className}>
