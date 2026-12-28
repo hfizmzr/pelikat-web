@@ -17,6 +17,8 @@ const h = vi.hoisted(() => {
       events: { name: 'Pelikat Night Run 2026', event_date: '2026-12-01', location: 'Dataran Bandaraya' },
       race_categories: { name: '10K', price: 65 },
     },
+    payment: null as { amount: number } | null,
+    skipped: [] as string[],
     realtimeCallbacks: [] as Array<(payload: { new: { status?: string } }) => void>,
   }
   return state
@@ -55,6 +57,14 @@ vi.mock('@/lib/supabase/client', () => ({
         const builder = {
           select: () => builder,
           eq: () => builder,
+          in: () => builder,
+          neq: (column: string, value: string) => {
+            h.skipped.push(`${table}.${column}=${value}`)
+            return builder
+          },
+          order: () => builder,
+          limit: () => builder,
+          maybeSingle: async () => ({ data: table === 'payments' ? h.payment : null, error: null }),
           single: async () => {
             if (table === 'runner_profiles') return { data: { id: 'rp-1', full_name: 'Abu Runner' } }
             if (table === 'registrations') return { data: h.registration, error: null }
@@ -89,6 +99,8 @@ const HITPAY_RESULT = {
 beforeEach(() => {
   vi.clearAllMocks()
   h.realtimeCallbacks.length = 0
+  h.payment = null
+  h.skipped.length = 0
   h.registration = { ...h.registration, bib_number: null, payment_status: 'pending' }
   vi.unstubAllEnvs()
 })
@@ -150,6 +162,7 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
 
     // Django webhook flips the payments row; realtime UPDATE arrives
     h.registration = { ...h.registration, bib_number: '0042', payment_status: 'paid' }
+    h.payment = { amount: 65 }
     expect(h.realtimeCallbacks.length).toBeGreaterThan(0)
     await act(async () => {
       h.realtimeCallbacks.forEach((cb) => cb({ new: { status: 'completed' } }))
@@ -160,7 +173,7 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     expect(screen.getAllByText('0042')).toHaveLength(2)
     expect(screen.queryByText('TBA')).not.toBeInTheDocument()
     expect(screen.queryByText('Pending')).not.toBeInTheDocument()
-    expect(screen.getByText('Total paid')).toBeInTheDocument()
+    expect(await screen.findByText('Total paid')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /view digital bib/i })).toBeInTheDocument()
   })
 
@@ -286,6 +299,17 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     renderPage()
     await screen.findByText('Complete registration')
     expect(screen.queryByText('Total paid')).not.toBeInTheDocument()
+    expect(screen.getByText('Price')).toBeInTheDocument()
+  })
+
+  it('shows what was charged, even after the organizer changes the category price', async () => {
+    h.registration = { ...h.registration, bib_number: '0042', payment_status: 'paid' }
+    h.payment = { amount: 50 } // the category now costs RM 65
+    renderPage()
+    expect(await screen.findByText('Total paid')).toBeInTheDocument()
+    expect(screen.getByText('RM 50')).toBeInTheDocument()
+    // A duplicate charge is never the amount shown.
+    expect(h.skipped).toContain('payments.settlement_status=not_applicable')
   })
 
   it('always renders HitPay checkout with no mock gateway disclosure', async () => {
