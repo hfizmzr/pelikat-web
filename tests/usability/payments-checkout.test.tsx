@@ -277,6 +277,27 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     expect(screen.queryByRole('img', { name: /duitnow qr/i })).not.toBeInTheDocument()
   })
 
+  it('checks payment status on plain re-entry when registration is pending and confirms automatically', async () => {
+    h.registration = { ...h.registration, bib_number: '0099', payment_status: 'pending' }
+    getPaymentStatus.mockResolvedValue({ status: 'completed', paymentRail: 'fpx' })
+
+    renderPage('/runner/events/evt-1/payment')
+    expect(await screen.findByText(/payment successful/i)).toBeInTheDocument()
+    expect(getPaymentStatus).toHaveBeenCalledTimes(1)
+    expect(getPaymentStatus).toHaveBeenCalledWith('reg-1')
+    expect(screen.getAllByText('0099').length).toBeGreaterThan(0)
+  })
+
+  it('stays cleanly in idle with no error banner when initial status check fails (e.g. 404 before checkout)', async () => {
+    getPaymentStatus.mockRejectedValue(new Error('Django API error: Payment not found'))
+
+    renderPage('/runner/events/evt-1/payment')
+    expect(await screen.findByRole('button', { name: /pay rm 65/i })).toBeInTheDocument()
+    await waitFor(() => expect(getPaymentStatus).toHaveBeenCalledWith('reg-1'))
+    expect(screen.queryByText(/payment didn'?t go through/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/payment not found/i)).not.toBeInTheDocument()
+  })
+
   it('always renders HitPay checkout with no mock gateway disclosure', async () => {
     renderPage()
     await screen.findByText('Complete registration')

@@ -108,6 +108,36 @@ export default function PaymentPage() {
     }
   }, [])
 
+  // ── HitPay: silent check on plain re-entry ────────────────────
+  // If a runner closed the tab before HitPay redirected back (no ?reference=
+  // or ?status=), reopening /payment while registration is still pending
+  // checks Django once so a completed payment immediately flips to confirmed.
+  const checkedInitialStatusRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (loading || !registration || phase !== 'idle') return
+    if (registration.payment_status !== 'pending') return
+    const raw = registration.race_categories?.price
+    if (raw != null && Number(raw) === 0) return
+    if (checkedInitialStatusRef.current === registration.id) return
+    checkedInitialStatusRef.current = registration.id
+
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await getPaymentStatus(registration.id)
+        if (!cancelled && (res?.status === 'completed' || res?.status === 'paid')) {
+          setPhase('confirmed')
+        }
+      } catch {
+        // 404 (no payment intent yet) or transient error: stay cleanly in idle.
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [loading, registration, phase])
+
   // ── HitPay: hosted-checkout handoff ───────────────────────────
   const redirectedRef = useRef(false)
 
