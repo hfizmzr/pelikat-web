@@ -1,7 +1,7 @@
 # Seeding Runbook — pelikat-web
 
 `supabase/seed.sql` is a comprehensive, **idempotent** seeder for the Pelikat
-running-event platform (migrations 001–110). It seeds 3 admins, 5 organizers
+running-event platform (migrations 001–111). It seeds 3 admins, 5 organizers
 (one per lifecycle state), 11 runners (10 completed + 1 intentionally
 incomplete gate-locked demo), 11 events (past / active / future / draft ×
 physical / virtual), 42 registrations, HitPay-only payments & webhooks (incl.
@@ -192,6 +192,7 @@ login for QA.
 | event_photo_pricing    | 3    | E1 organizer (RM 12), E1 pelikat (RM 15), E3 organizer (RM 10)          |
 | event_photo_bundles    | 3    | E1 organizer (`3-Photo Pack`, `All My Photos`), E1 pelikat (`All Pelikat Photos`) |
 | photo_purchases / unlocks | 3 / 2 | runner2 & runner3 paid single/all unlocks (runner1 stays locked for E2E/demo checkout) |
+| physical_race_results  | 7    | published KL City Night Run 2026 rankings (10K Competitive & 5K Fun Run) per migration 111 |
 | event_broadcasts       | 2    | E1 thank-you & E3 REPC reminder                                         |
 | notifications          | 8+   | broadcasts (read/unread) + `results_published` + trigger rows marked `sent`/`no_device` |
 | audit_log              | 19+  | explicit business events (incl. `merch_checkout_payment_confirmed`, `photo_unlock_payment`, `repc_scanner_token_created`, `event_broadcast_sent`) + trigger rows |
@@ -199,12 +200,8 @@ login for QA.
 
 ## 5. Known gaps & notes
 
-- **Promo codes / vouchers have NO schema** anywhere in migrations 001–083 —
+- **Promo codes / vouchers have NO schema** anywhere in migrations 001–111 —
   nothing is faked; needs a schema decision first.
-- **Official physical race results have NO table** — only the
-  `events.results_published` gate exists. Physical "results" are represented by
-  registrations + bibs + check-ins; virtual results come from the
-  run_logs-driven `leaderboard_virtual` view.
 - **Audit-trigger noise**: migration 032 attaches `audit.log_change()` to 11
   tables, so every seeded row auto-writes an `INSERT <table>` audit row. This
   is accepted noise. Re-runs do **not** duplicate it (conflicting inserts are
