@@ -163,6 +163,9 @@ export function PhysicalLeaderboardManager({
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [clearing, setClearing] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<PhysicalLeaderboardRow | null>(null)
+  // Rows waiting for the organizer to confirm that saved results get replaced.
+  const [pendingReplace, setPendingReplace] = useState<PhysicalResultInput[] | null>(null)
 
   const regByBib = useMemo(() => {
     const map = new Map<string, PhysicalRegistrationLookup>()
@@ -278,6 +281,14 @@ export function PhysicalLeaderboardManager({
     })
   }
 
+  // Saved results are only replaced when the organizer picks it, so every
+  // opening starts on Append once there is something to lose.
+  const openImportDialog = () => {
+    handleImportModeChange(results.length > 0 ? 'append' : 'replace')
+    setSubmitError(null)
+    setDialogOpen(true)
+  }
+
   const handleManualBibChange = (key: string, bibValue: string) => {
     const matched = regByBib.get(bibValue.trim().toLowerCase())
     setManualRows((prev) =>
@@ -379,10 +390,33 @@ export function PhysicalLeaderboardManager({
       }
     }
 
+    if (importMode === 'append') {
+      const savedBibs = new Set(results.map((r) => r.bib_number?.trim().toLowerCase()).filter(Boolean))
+      const duplicates = payload.flatMap((r) => {
+        const bib = r.bib_number?.trim()
+        return bib && savedBibs.has(bib.toLowerCase()) ? [bib] : []
+      })
+      if (duplicates.length > 0) {
+        const shown = duplicates.slice(0, 5).join(', ')
+        const more = duplicates.length > 5 ? ` and ${duplicates.length - 5} more` : ''
+        setSubmitError(
+          `Already on the leaderboard: ${shown}${more}. Leave these out, or choose "Replace existing leaderboard" to save a full new list.`
+        )
+        return
+      }
+    } else if (results.length > 0) {
+      setPendingReplace(payload)
+      return
+    }
+
+    await saveRows(payload)
+  }
+
+  const saveRows = async (rows: PhysicalResultInput[]) => {
     setSaving(true)
     const res = await importPhysicalLeaderboardResults(eventId, {
       mode: importMode,
-      rows: payload,
+      rows,
     })
     setSaving(false)
 
@@ -430,7 +464,7 @@ export function PhysicalLeaderboardManager({
         description={`Physical run leaderboard for ${eventName}`}
         actions={
           <>
-            <Button onClick={() => setDialogOpen(true)}>
+            <Button onClick={openImportDialog}>
               <Upload />
               Import / Input Results
             </Button>
@@ -533,7 +567,7 @@ export function PhysicalLeaderboardManager({
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => handleDeleteEntry(entry.id)}
+                      onClick={() => setPendingDelete(entry)}
                       disabled={deletingId === entry.id}
                       aria-label={`Remove ${entry.runner_name}`}
                     >
@@ -557,7 +591,7 @@ export function PhysicalLeaderboardManager({
             <p className="mt-1 text-sm text-muted-foreground">
               Upload a CSV timing file or enter finishers manually to populate the physical run leaderboard.
             </p>
-            <Button className="mt-4" onClick={() => setDialogOpen(true)}>
+            <Button className="mt-4" onClick={openImportDialog}>
               <Upload />
               Import / Input Results
             </Button>
@@ -594,7 +628,9 @@ export function PhysicalLeaderboardManager({
                   </Label>
                   <p className="text-xs text-muted-foreground">
                     {importMode === 'replace'
-                      ? 'Replaces any existing rankings for this event.'
+                      ? results.length > 0
+                        ? `Deletes the ${results.length} saved ${results.length === 1 ? 'result' : 'results'} and keeps only these rows.`
+                        : 'Replaces any existing rankings for this event.'
                       : 'Adds these rows alongside existing rankings.'}
                   </p>
                 </div>
@@ -895,6 +931,62 @@ export function PhysicalLeaderboardManager({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {pendingDelete?.runner_name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes their saved result from the leaderboard. The other ranks stay the same.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingDelete) void handleDeleteEntry(pendingDelete.id)
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Remove result
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={pendingReplace !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingReplace(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace all saved results?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes the {results.length} saved {results.length === 1 ? 'result' : 'results'} for {eventName} and
+              saves only the {pendingReplace?.length ?? 0} {pendingReplace?.length === 1 ? 'row' : 'rows'} you entered.
+              To keep the saved results, cancel and choose Append to existing.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingReplace) void saveRows(pendingReplace)
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Replace results
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

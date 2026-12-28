@@ -346,6 +346,43 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
     ],
   }
 
+  it('the top Save changes button also saves edited rates, and stops on a bad one', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PATCH') return new Response(JSON.stringify({ success: true }), { status: 200 })
+      const body = String(input) === '/api/admin/settings' ? settingsFixture : commissionsFixture
+      return new Response(JSON.stringify(body), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const patches = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
+
+    render(<AdminSettingsPage />)
+    const merch = await screen.findByLabelText(/Merch default \(%\)/i)
+
+    fireEvent.change(merch, { target: { value: '150' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(h.toastError).toHaveBeenCalledWith('Merch commission must be between 0% and 100%')
+    expect(patches()).toHaveLength(0)
+
+    const override = await screen.findByLabelText(/Commission % for category 21K Half/i)
+    fireEvent.change(override, { target: { value: '7' } })
+    const loads = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/admin/commissions').length
+    const loadsBefore = loads()
+
+    fireEvent.change(merch, { target: { value: '8' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(JSON.parse(String(patches()[0][1]?.body)).settings).toMatchObject({
+      default_merch_fee_pct: 8,
+      maintenance_mode: false,
+    })
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument())
+
+    // The overrides card reloads, but a typed override that is not saved yet stays.
+    await waitFor(() => expect(loads()).toBeGreaterThan(loadsBefore))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByLabelText(/Commission % for category 21K Half/i)).toHaveValue(7)
+  })
+
   it('validates 0..100 commission defaults, hides Events tab, shows Photo % only for physical runs, and updates overrides', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)

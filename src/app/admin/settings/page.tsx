@@ -79,7 +79,8 @@ export default function AdminSettingsPage() {
     fetchSettings()
   }, [])
 
-  const handleSaveCommissions = async () => {
+  /** The three default rates as numbers, or null after showing what is wrong. */
+  const parseCommissions = () => {
     const entries = [
       ['Registration', commissions.registration],
       ['Merch', commissions.merch],
@@ -91,24 +92,28 @@ export default function AdminSettingsPage() {
       const val = trimmed === '' ? Number.NaN : Number(trimmed)
       if (!Number.isFinite(val) || val < 0 || val > 100) {
         toast.error(`${label} commission must be between 0% and 100%`)
-        return
+        return null
       }
       parsed.push(val)
     }
     const [reg, merch, photo] = parsed
+    return {
+      [DEFAULT_FEE_KEYS.registration]: Number(reg.toFixed(2)),
+      [DEFAULT_FEE_KEYS.merch]: Number(merch.toFixed(2)),
+      [DEFAULT_FEE_KEYS.photo]: Number(photo.toFixed(2)),
+    }
+  }
+
+  const handleSaveCommissions = async () => {
+    const rates = parseCommissions()
+    if (!rates) return
 
     setSavingCommissions(true)
     try {
       const res = await fetch('/api/admin/settings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          settings: {
-            [DEFAULT_FEE_KEYS.registration]: Number(reg.toFixed(2)),
-            [DEFAULT_FEE_KEYS.merch]: Number(merch.toFixed(2)),
-            [DEFAULT_FEE_KEYS.photo]: Number(photo.toFixed(2)),
-          },
-        }),
+        body: JSON.stringify({ settings: rates }),
       })
       const json = await res.json()
       if (json.success) {
@@ -126,19 +131,32 @@ export default function AdminSettingsPage() {
   }
 
   const handleSave = async () => {
+    // This button sits above the whole page, so it saves edited rates too.
+    const rates = commissionsDirty ? parseCommissions() : {}
+    if (!rates) return
+
     setSaving(true)
-    const res = await fetch('/api/admin/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ settings }),
-    })
-    const json = await res.json()
-    if (json.success) {
-      toast.success('Settings saved successfully')
-    } else {
-      toast.error(json.error || 'Failed to save settings')
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: { ...settings, ...rates } }),
+      })
+      const json = await res.json()
+      if (json.success) {
+        if (commissionsDirty) {
+          setCommissionsDirty(false)
+          setCommissionRefreshKey((k) => k + 1)
+        }
+        toast.success('Settings saved successfully')
+      } else {
+        toast.error(json.error || 'Failed to save settings')
+      }
+    } catch {
+      toast.error('Network error saving settings')
+    } finally {
+      setSaving(false)
     }
-    setSaving(false)
   }
 
   const updateSetting = <K extends keyof PlatformSettings>(key: K, value: PlatformSettings[K]) => {

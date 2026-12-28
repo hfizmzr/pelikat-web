@@ -222,4 +222,23 @@ describe('Security: /api/leaderboard/csv', () => {
       ].join('\n')
     )
   })
+
+  it('numbers a category export from 1, like the screen', async () => {
+    mockSupabase.from.mockReturnValueOnce(
+      makeChain({
+        data: [
+          { event_id: 'evt-1', rank: 4, full_name: 'A', finish_time_sec: 1485 },
+          { event_id: 'evt-1', rank: 5, full_name: 'B', finish_time_sec: 1612 },
+        ],
+      })
+    )
+    const res = await leaderboardCsvPOST(
+      new NextRequest('http://localhost/api/leaderboard/csv', {
+        method: 'POST',
+        body: JSON.stringify({ event_id: 'evt-1', category_id: 'cat-1', event_type: 'physical' }),
+      })
+    )
+    const rows = (await res.text()).trim().split('\n').slice(1)
+    expect(rows.map((r) => r.split(',')[0])).toEqual(['"1"', '"2"'])
+  })
 })

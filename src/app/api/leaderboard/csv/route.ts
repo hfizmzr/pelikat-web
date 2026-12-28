@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { rankWithinFilter } from '@/lib/leaderboard-rank'
 import { formatFinishTime, normalizeGender } from '@/lib/physical-leaderboard'
 import { rowsToCsv } from '@/lib/utils'
 import { NextRequest, NextResponse } from 'next/server'
@@ -47,6 +48,12 @@ export async function POST(request: NextRequest) {
   const normalizedGender = hasGender ? (normalizeGender(gender) ?? gender) : undefined
   const hasCategory = Boolean(category_id && category_id !== 'all')
 
+  // Same rank numbers as on screen: a narrowed list counts from 1.
+  const withShownRanks = (rows: Record<string, unknown>[]) =>
+    normalizedGender || hasCategory
+      ? rankWithinFilter(rows as (Record<string, unknown> & { event_id: string; rank: number })[])
+      : rows
+
   const csvHeaders = {
     'Content-Type': 'text/csv',
     'Content-Disposition': `attachment; filename="leaderboard-${new Date().toISOString().slice(0, 10)}.csv"`,
@@ -64,7 +71,7 @@ export async function POST(request: NextRequest) {
 
     const csv = rowsToCsv(
       ['Rank', 'BIB', 'Name', 'Finish Time', 'Distance KM', 'Category', 'Gender'],
-      data.map((row) => {
+      withShownRanks(data).map((row) => {
         const formatted = formatFinishTime(row.finish_time_sec as number | null | undefined)
         return [
           row.rank,
@@ -123,7 +130,7 @@ export async function POST(request: NextRequest) {
     }
 
     const mergedRows = [
-      ...physicalRes.data.map((row) => {
+      ...withShownRanks(physicalRes.data).map((row) => {
         const formatted = formatFinishTime(row.finish_time_sec as number | null | undefined)
         const result = formatted !== '—'
           ? formatted
@@ -137,7 +144,7 @@ export async function POST(request: NextRequest) {
           row.gender || '',
         ]
       }),
-      ...(virtualRes.data || []).map((row: Record<string, unknown>) => [
+      ...withShownRanks(virtualRes.data || []).map((row: Record<string, unknown>) => [
         row.rank,
         '',
         row.full_name,
@@ -169,7 +176,7 @@ export async function POST(request: NextRequest) {
 
   const csv = rowsToCsv(
     ['Rank', 'Name', 'Total KM', 'Gender'],
-    (data || []).map((row: Record<string, unknown>) => [row.rank, row.full_name, row.total_km, row.gender || ''])
+    withShownRanks(data || []).map((row: Record<string, unknown>) => [row.rank, row.full_name, row.total_km, row.gender || ''])
   )
 
   return new NextResponse(csv + '\n', { headers: csvHeaders })

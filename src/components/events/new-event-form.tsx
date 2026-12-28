@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { logAudit } from '@/lib/audit'
-import { MERCH_SIZE_PRESETS } from '@/lib/merch'
+import { fromMalaysiaDateTimeLocal, MERCH_SIZE_PRESETS } from '@/lib/merch'
 import { PageHeader } from '@/components/app/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -39,6 +39,8 @@ interface FormData {
 interface FormErrors {
   name?: string
   event_date?: string
+  reg_open?: string
+  reg_close?: string
   target_km?: string
   submit?: string
 }
@@ -74,6 +76,12 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
     if (formData.event_type === 'virtual' && (!formData.target_km || Number(formData.target_km) <= 0)) {
       newErrors.target_km = 'Target distance is required for virtual runs (km, min 0.1)'
     }
+    // An unreadable date would be saved as "no limit".
+    for (const key of ['reg_open', 'reg_close'] as const) {
+      if (formData[key] && !fromMalaysiaDateTimeLocal(formData[key])) {
+        newErrors[key] = 'Check this date. The year must have 4 digits.'
+      }
+    }
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
   }
@@ -99,8 +107,8 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
           target_distance_km: formData.event_type === 'virtual' ? Number(formData.target_km) : null,
           location: formData.event_type === 'virtual' ? null : (formData.location.trim() || null),
           status: formData.status,
-          reg_open: formData.reg_open || null,
-          reg_close: formData.reg_close || null,
+          reg_open: fromMalaysiaDateTimeLocal(formData.reg_open),
+          reg_close: fromMalaysiaDateTimeLocal(formData.reg_close),
         })
         .select('id')
         .single()
@@ -249,7 +257,10 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
                 type="datetime-local"
                 value={formData.reg_open}
                 onChange={(e) => setFormData(prev => ({ ...prev, reg_open: e.target.value }))}
+                aria-invalid={!!errors.reg_open}
+                aria-describedby={errors.reg_open ? 'event-reg-open-error' : undefined}
               />
+              {errors.reg_open && <p id="event-reg-open-error" className="text-[13px] text-destructive">{errors.reg_open}</p>}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="event-reg-close">Registration closes</Label>
@@ -258,7 +269,10 @@ export function NewEventForm({ redirectVirtual = false }: { redirectVirtual?: bo
                 type="datetime-local"
                 value={formData.reg_close}
                 onChange={(e) => setFormData(prev => ({ ...prev, reg_close: e.target.value }))}
+                aria-invalid={!!errors.reg_close}
+                aria-describedby={errors.reg_close ? 'event-reg-close-error' : undefined}
               />
+              {errors.reg_close && <p id="event-reg-close-error" className="text-[13px] text-destructive">{errors.reg_close}</p>}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="event-status">Status</Label>

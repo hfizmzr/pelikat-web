@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/app/empty-state"
 import { HeroCard } from "@/components/app/hero-card"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/client"
+import { rankWithinFilter } from "@/lib/leaderboard-rank"
 import { formatFinishTime } from "@/lib/physical-leaderboard"
 import { cn } from "@/lib/utils"
 
@@ -179,7 +180,9 @@ export function LiveLeaderboard({
     }
   }, [dataKey, initialData])
 
-  const myStats = currentRunnerId ? entries?.find((e) => e.runner_id === currentRunnerId) : undefined
+  const isNarrowed = Boolean(filters?.gender || filters?.category_id)
+  const rankedEntries = isNarrowed ? rankWithinFilter(entries) : entries
+  const myStats = currentRunnerId ? rankedEntries.find((e) => e.runner_id === currentRunnerId) : undefined
 
   return (
     <div className="flex flex-col gap-4">
@@ -234,9 +237,9 @@ export function LiveLeaderboard({
         </div>
       )}
 
-      {entries.length > 0 ? (
+      {rankedEntries.length > 0 ? (
         <ol className="flex flex-col gap-0.5 rounded-3xl bg-card p-2">
-          {entries.map((entry) => {
+          {rankedEntries.map((entry) => {
             const isMe = Boolean(currentRunnerId && entry.runner_id === currentRunnerId)
             const hasFinishTime = entry.finish_time_sec != null
             const subtitle = [

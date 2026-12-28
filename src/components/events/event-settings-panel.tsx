@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Settings, Trash2, Globe, EyeOff, XCircle, Loader2, Clock, Save, Trophy } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
+import { fromMalaysiaDateTimeLocal, toMalaysiaDateTimeLocal } from '@/lib/merch'
 import { deleteEvent, updateEventStatus, updateEventDates, setResultsPublished } from '@/components/events/actions'
 
 type EventStatus = 'draft' | 'published' | 'closed'
@@ -65,12 +66,13 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
   const [isPending, startTransition] = useTransition()
   const [isDeleting, startDeleting] = useTransition()
   const [open, setOpen] = useState(false)
-  const [regOpenValue, setRegOpenValue] = useState(regOpen ?? '')
-  const [regCloseValue, setRegCloseValue] = useState(regClose ?? '')
+  const [regOpenValue, setRegOpenValue] = useState(regOpen ? toMalaysiaDateTimeLocal(regOpen) : '')
+  const [regCloseValue, setRegCloseValue] = useState(regClose ? toMalaysiaDateTimeLocal(regClose) : '')
   const [resultsPublishedValue, setResultsPublishedValue] = useState(resultsPublished)
   const [savingResults, setSavingResults] = useState(false)
   const [resultsError, setResultsError] = useState<string | null>(null)
   const [savingDates, setSavingDates] = useState(false)
+  const [datesError, setDatesError] = useState<string | null>(null)
 
   const handleStatusChange = (newStatus: EventStatus) => {
     if (newStatus === currentStatus) return
@@ -86,11 +88,16 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
   }
 
   const handleSaveDates = async () => {
+    const reg_open = fromMalaysiaDateTimeLocal(regOpenValue)
+    const reg_close = fromMalaysiaDateTimeLocal(regCloseValue)
+    // null means "no limit", so a date that can't be read must not be saved.
+    if ((regOpenValue && !reg_open) || (regCloseValue && !reg_close)) {
+      setDatesError('Check the registration dates. The year must have 4 digits.')
+      return
+    }
+    setDatesError(null)
     setSavingDates(true)
-    await updateEventDates(eventId, {
-      reg_open: regOpenValue || null,
-      reg_close: regCloseValue || null,
-    })
+    await updateEventDates(eventId, { reg_open, reg_close })
     setSavingDates(false)
   }
 
@@ -217,6 +224,9 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
                   If set, runners cannot register after this date
                 </p>
               </div>
+              {datesError && (
+                <p role="alert" className="text-[13px] text-destructive">{datesError}</p>
+              )}
               <Button
                 className="w-fit"
                 variant="secondary"
