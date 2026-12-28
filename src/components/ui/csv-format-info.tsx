@@ -95,7 +95,7 @@ export function CsvFormatInfo({
         // drawn outside it, so keep its scroll events away from the dialog.
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
-        className="max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain w-80 space-y-3 p-4 text-xs sm:w-96"
+        className="max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain w-80 space-y-3 p-4 text-xs focus-visible:ring-2 focus-visible:ring-ring sm:w-96"
       >
         <div className="space-y-0.5">
           <p className="text-sm font-semibold text-foreground">{title}</p>

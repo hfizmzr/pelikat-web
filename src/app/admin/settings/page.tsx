@@ -51,6 +51,8 @@ export default function AdminSettingsPage() {
   })
   const [savingCommissions, setSavingCommissions] = useState(false)
   const [commissionsDirty, setCommissionsDirty] = useState(false)
+  // Rates as last loaded or saved, to tell which ones were really changed.
+  const [savedRates, setSavedRates] = useState<Record<string, number>>({})
   // Both buttons can write the rates, so only one save runs at a time and the
   // rates can't be edited until it is done.
   const busy = saving || savingCommissions
@@ -70,6 +72,9 @@ export default function AdminSettingsPage() {
             feature_repc_collection: json.data.feature_repc_collection ?? true,
             maintenance_mode: json.data.maintenance_mode ?? false,
           }))
+          setSavedRates(
+            Object.fromEntries(Object.values(DEFAULT_FEE_KEYS).map((key) => [key, Number(json.data[key] ?? Number.NaN)]))
+          )
           setCommissions({
             registration: String(json.data[DEFAULT_FEE_KEYS.registration] ?? 5),
             merch: String(json.data[DEFAULT_FEE_KEYS.merch] ?? 5),
@@ -120,6 +125,7 @@ export default function AdminSettingsPage() {
       })
       const json = await res.json()
       if (json.success) {
+        setSavedRates(rates)
         setCommissionsDirty(false)
         setCommissionRefreshKey((k) => k + 1)
         toast.success('Default commission rates updated')
@@ -135,8 +141,10 @@ export default function AdminSettingsPage() {
 
   const handleSave = async () => {
     // This button sits above the whole page, so it saves edited rates too.
-    const rates = commissionsDirty ? parseCommissions() : {}
-    if (!rates) return
+    const allRates: Record<string, number> | null = commissionsDirty ? parseCommissions() : {}
+    if (!allRates) return
+    // Only the changed ones, so a rate another admin just set is not undone.
+    const rates = Object.fromEntries(Object.entries(allRates).filter(([key, value]) => value !== savedRates[key]))
 
     setSaving(true)
     try {
@@ -148,6 +156,7 @@ export default function AdminSettingsPage() {
       const json = await res.json()
       if (json.success) {
         if (commissionsDirty) {
+          setSavedRates((prev) => ({ ...prev, ...rates }))
           setCommissionsDirty(false)
           setCommissionRefreshKey((k) => k + 1)
         }

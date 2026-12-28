@@ -378,6 +378,9 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
       default_merch_fee_pct: 8,
       maintenance_mode: false,
     })
+    // Rates that were not edited are left alone.
+    expect(JSON.parse(String(patches()[0][1]?.body)).settings).not.toHaveProperty('default_photo_fee_pct')
+    expect(JSON.parse(String(patches()[0][1]?.body)).settings).not.toHaveProperty('default_registration_fee_pct')
     await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument())
 
     // The overrides card reloads, but a typed override that is not saved yet stays.
