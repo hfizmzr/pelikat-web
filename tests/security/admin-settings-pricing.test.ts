@@ -65,6 +65,22 @@ describe('Security: /api/admin/settings PATCH', () => {
     expect(settingsEq).toHaveBeenCalledWith('key', 'feature_photo_ai')
   })
 
+  it('writes nothing when one rate is invalid', async () => {
+    const response = await settingsPATCH(
+      req({ settings: { platform_name: 'Pelikat', default_merch_fee_pct: 150 } })
+    )
+    expect(response.status).toBe(400)
+    expect(settingsUpdate).not.toHaveBeenCalled()
+  })
+
+  it('says which settings were saved when a later one fails', async () => {
+    settingsEq.mockResolvedValueOnce({ error: null, count: 1 }).mockResolvedValueOnce({ error: null, count: 0 })
+    const response = await settingsPATCH(req({ settings: { platform_name: 'Pelikat', nope: 1 } }))
+    const body = await response.json()
+    expect(body.success).toBe(false)
+    expect(body.error).toContain('Only some settings were saved (platform_name)')
+  })
+
   it('404s an unknown setting key cleanly (no RLS 500)', async () => {
     settingsEq.mockResolvedValueOnce({ error: null, count: 0 })
     const response = await settingsPATCH(req({ settings: { nonexistent_setting: true } }))

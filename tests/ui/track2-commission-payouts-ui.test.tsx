@@ -370,6 +370,9 @@ describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
 
     fireEvent.change(merch, { target: { value: '8' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    // One save at a time, and no edits that the running save would miss.
+    expect(merch).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save commission defaults' })).toBeDisabled()
     await waitFor(() => expect(patches()).toHaveLength(1))
     expect(JSON.parse(String(patches()[0][1]?.body)).settings).toMatchObject({
       default_merch_fee_pct: 8,

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -72,6 +72,8 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
   const [savingResults, setSavingResults] = useState(false)
   const [resultsError, setResultsError] = useState<string | null>(null)
   const [savingDates, setSavingDates] = useState(false)
+  const regOpenRef = useRef<HTMLInputElement>(null)
+  const regCloseRef = useRef<HTMLInputElement>(null)
   const [datesError, setDatesError] = useState<string | null>(null)
 
   const handleStatusChange = (newStatus: EventStatus) => {
@@ -91,8 +93,10 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
     const reg_open = fromMalaysiaDateTimeLocal(regOpenValue)
     const reg_close = fromMalaysiaDateTimeLocal(regCloseValue)
     // null means "no limit", so a date that can't be read must not be saved.
-    if ((regOpenValue && !reg_open) || (regCloseValue && !reg_close)) {
-      setDatesError('Check the registration dates. The year must have 4 digits.')
+    // The browser gives a half-filled date an empty value and sets badInput.
+    const halfFilled = [regOpenRef, regCloseRef].some((ref) => ref.current?.validity.badInput)
+    if (halfFilled || (regOpenValue && !reg_open) || (regCloseValue && !reg_close)) {
+      setDatesError('Check the registration dates. Fill in the full date and time, with a 4-digit year.')
       return
     }
     setDatesError(null)
@@ -204,6 +208,7 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
                 <Label htmlFor="reg-open">Opens</Label>
                 <Input
                   id="reg-open"
+                  ref={regOpenRef}
                   type="datetime-local"
                   value={regOpenValue}
                   onChange={(e) => setRegOpenValue(e.target.value)}
@@ -216,6 +221,7 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
                 <Label htmlFor="reg-close">Closes</Label>
                 <Input
                   id="reg-close"
+                  ref={regCloseRef}
                   type="datetime-local"
                   value={regCloseValue}
                   onChange={(e) => setRegCloseValue(e.target.value)}

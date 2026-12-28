@@ -7,7 +7,7 @@ describe('auditSearchFilter', () => {
   })
   it('searches action and actor, with a space matching the underscore', () => {
     expect(auditSearchFilter('payout batch')).toBe(
-      'action.ilike."%payout_batch%",actor_name.ilike."%payout_batch%",actor_email.ilike."%payout_batch%"'
+      'action.imatch."payout[ _]batch",actor_name.imatch."payout[ _]batch",actor_email.imatch."payout[ _]batch"'
     )
   })
   it('matches the 8 characters of a target shown in the table', () => {
@@ -20,6 +20,8 @@ describe('auditSearchFilter', () => {
     expect(auditSearchFilter(id)).toContain(`and(actor_id.gte.${id},actor_id.lte.${id})`)
   })
   it('treats wildcards, commas and quotes as plain text', () => {
-    expect(auditSearchFilter('a%,b"')).toContain('action.ilike."%a\\\\%,b\\"%"')
+    expect(auditSearchFilter('a%,b"')).toContain('action.imatch."a%,b\\""')
+    expect(auditSearchFilter('*')).toContain('action.imatch."\\\\*"')
+    expect(auditSearchFilter('a*b.c')).toContain('action.imatch."a\\\\*b\\\\.c"')
   })
 })

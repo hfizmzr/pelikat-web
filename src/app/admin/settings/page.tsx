@@ -51,6 +51,9 @@ export default function AdminSettingsPage() {
   })
   const [savingCommissions, setSavingCommissions] = useState(false)
   const [commissionsDirty, setCommissionsDirty] = useState(false)
+  // Both buttons can write the rates, so only one save runs at a time and the
+  // rates can't be edited until it is done.
+  const busy = saving || savingCommissions
   const [commissionRefreshKey, setCommissionRefreshKey] = useState(0)
 
   useEffect(() => {
@@ -193,7 +196,7 @@ export default function AdminSettingsPage() {
         title="Settings"
         description="Commission rates, feature flags and maintenance mode"
         actions={
-          <Button onClick={handleSave} disabled={saving}>
+          <Button onClick={handleSave} disabled={busy}>
             {saving && <LoaderCircle aria-hidden="true" className="animate-spin" />}
             Save changes
           </Button>
@@ -243,6 +246,7 @@ export default function AdminSettingsPage() {
                   max="100"
                   step="0.01"
                   value={commissions[field.key]}
+                  disabled={busy}
                   onChange={(e) => {
                     setCommissions((prev) => ({ ...prev, [field.key]: e.target.value }))
                     setCommissionsDirty(true)
@@ -252,7 +256,7 @@ export default function AdminSettingsPage() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={handleSaveCommissions} disabled={savingCommissions}>
+            <Button onClick={handleSaveCommissions} disabled={busy}>
               {savingCommissions && <LoaderCircle aria-hidden="true" className="animate-spin" />}
               Save commission defaults
             </Button>

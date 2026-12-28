@@ -83,6 +83,9 @@ export function CsvFormatInfo({
         </button>
       </PopoverTrigger>
       <PopoverContent
+        // Reachable with Tab, so the keyboard can scroll it.
+        tabIndex={0}
+        aria-label={title}
         align="start"
         collisionPadding={12}
         onMouseEnter={handleOpenHover}

@@ -4,8 +4,9 @@ import { readFileSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh }),
 }))
 vi.mock('@/lib/actions/physical-leaderboard', () => ({
   importPhysicalLeaderboardResults: vi.fn(() => Promise.resolve({ ok: true, count: 1 })),
@@ -40,6 +41,7 @@ describe('Physical run organizer leaderboard UI', () => {
         eventName="KL City 10K"
         resultsPublished={false}
         results={[]}
+        resultsVersion="v1"
         categories={[{ id: 'cat-1', name: '10K Open' }]}
         registrations={[
           {
@@ -155,6 +157,7 @@ describe('Saving results keeps the ones already there', () => {
         eventName="KL City 10K"
         resultsPublished
         results={results}
+        resultsVersion="v1"
         categories={[]}
         registrations={[]}
       />
@@ -202,7 +205,26 @@ describe('Saving results keeps the ones already there', () => {
     save()
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Replace results' }))
     await waitFor(() => expect(importMock).toHaveBeenCalledTimes(1))
-    expect(importMock.mock.calls[0][1]).toMatchObject({ mode: 'replace' })
+    expect(importMock.mock.calls[0][1]).toMatchObject({ mode: 'replace', seenVersion: 'v1' })
+  })
+
+  it('loads the latest results when someone else changed them', async () => {
+    refresh.mockClear()
+    importMock.mockResolvedValueOnce({ ok: false, stale: true, error: 'The leaderboard changed' })
+    openWithCsv([], 'BIB,Name,Time\nA001,Runner 1,00:40:01')
+    save()
+    expect(await screen.findByText('The leaderboard changed')).toBeInTheDocument()
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('numbers manual rows again when new results arrive', async () => {
+    const props = { eventId: '11111111-1111-4111-8111-111111111111', eventName: 'KL City 10K', resultsPublished: true, categories: [], registrations: [] }
+    const { rerender } = render(<PhysicalLeaderboardManager {...props} results={saved.slice(0, 1)} resultsVersion="v1" />)
+    fireEvent.click(screen.getAllByRole('button', { name: /Import \/ Input Results/i })[0])
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Manual Entry/i }))
+    expect(await screen.findByDisplayValue('2')).toBeInTheDocument()
+    rerender(<PhysicalLeaderboardManager {...props} results={saved} resultsVersion="v2" />)
+    expect(await screen.findByDisplayValue('3')).toBeInTheDocument()
   })
 
   it('does not ask on the first import', async () => {

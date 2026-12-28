@@ -13,12 +13,13 @@ export function auditSearchFilter(search: string): string | null {
   const term = search.trim()
   if (!term) return null
 
-  // Escape LIKE wildcards first. The table shows "payout batch" for
-  // payout_batch, so a space matches any single character.
-  const like = `%${term.replace(/[\\%_]/g, '\\$&').replace(/\s+/g, '_')}%`
+  // Case-insensitive regex with special characters escaped. Not `ilike`:
+  // PostgREST reads every * there as a wildcard. The table shows
+  // "payout batch" for payout_batch, so a space also matches an underscore.
+  const pattern = term.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/\s+/g, '[ _]')
   // Then quote the value, so commas and brackets are not read as syntax.
-  const quoted = `"${like.replace(/[\\"]/g, '\\$&')}"`
-  const parts = ['action', 'actor_name', 'actor_email'].map((column) => `${column}.ilike.${quoted}`)
+  const quoted = `"${pattern.replace(/[\\"]/g, '\\$&')}"`
+  const parts = ['action', 'actor_name', 'actor_email'].map((column) => `${column}.imatch.${quoted}`)
 
   const hex = term.replace(/-/g, '').toLowerCase()
   if (/^[0-9a-f]{8,32}$/.test(hex)) {

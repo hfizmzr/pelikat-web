@@ -109,7 +109,27 @@ describe('Registration window times', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     fireEvent.change(await screen.findByLabelText('Closes'), { target: { value: '20271-01-05T09:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save Dates' }))
-    expect(await screen.findByText(/year must have 4 digits/)).toBeInTheDocument()
+    expect(await screen.findByText(/4-digit year|4 digits/)).toBeInTheDocument()
+    expect(h.updateEventDates).not.toHaveBeenCalled()
+  })
+
+  it('refuses a half-filled date instead of removing the limit', async () => {
+    render(
+      <EventSettingsPanel
+        eventId="ev-1"
+        eventName="Test Run"
+        currentStatus="draft"
+        regOpen={null}
+        regClose="2027-01-05T00:00:00.000Z"
+        resultsPublished={false}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const closes = await screen.findByLabelText('Closes')
+    fireEvent.change(closes, { target: { value: '' } })
+    Object.defineProperty(closes, 'validity', { value: { badInput: true } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Dates' }))
+    expect(await screen.findByText(/full date and time/)).toBeInTheDocument()
     expect(h.updateEventDates).not.toHaveBeenCalled()
   })
 
@@ -119,7 +139,7 @@ describe('Registration window times', () => {
     fireEvent.change(container.querySelector('input[type="date"]')!, { target: { value: '2027-03-01' } })
     type('Registration closes', '20271-01-05T09:00')
     fireEvent.submit(container.querySelector('form')!)
-    expect(await screen.findByText(/year must have 4 digits/)).toBeInTheDocument()
+    expect(await screen.findByText(/4-digit year|4 digits/)).toBeInTheDocument()
     expect(h.insert).not.toHaveBeenCalled()
   })
 })

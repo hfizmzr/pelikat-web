@@ -141,6 +141,7 @@ export function PhysicalLeaderboardManager({
   eventName,
   resultsPublished,
   results,
+  resultsVersion,
   categories,
   registrations,
 }: {
@@ -148,6 +149,7 @@ export function PhysicalLeaderboardManager({
   eventName: string
   resultsPublished: boolean
   results: PhysicalLeaderboardRow[]
+  resultsVersion: string
   categories: PhysicalCategoryOption[]
   registrations: PhysicalRegistrationLookup[]
 }) {
@@ -279,6 +281,13 @@ export function PhysicalLeaderboardManager({
         return { ...row, rank: String(assigned) }
       })
     })
+  }
+
+  // New saved results move the next free rank, so number untouched rows again.
+  const [rankedVersion, setRankedVersion] = useState(resultsVersion)
+  if (rankedVersion !== resultsVersion) {
+    setRankedVersion(resultsVersion)
+    handleImportModeChange(importMode)
   }
 
   // Saved results are only replaced when the organizer picks it, so every
@@ -417,11 +426,13 @@ export function PhysicalLeaderboardManager({
     const res = await importPhysicalLeaderboardResults(eventId, {
       mode: importMode,
       rows,
+      seenVersion: resultsVersion,
     })
     setSaving(false)
 
     if (!res.ok) {
       setSubmitError(res.error)
+      if (res.stale) router.refresh()
       return
     }
 

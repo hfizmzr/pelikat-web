@@ -59,7 +59,21 @@ export async function PATCH(request: Request) {
     )
   }
 
-  const updates = []
+  // Check every rate first, so a bad one stops the save before anything is written.
+  for (const [key, value] of Object.entries(settings)) {
+    if (!COMMISSION_SETTING_KEYS.has(key)) continue
+    const parsed = parseFeePct(value, { allowNull: false })
+    if (!parsed.ok) {
+      return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
+    }
+  }
+
+  const updates: string[] = []
+  // Settings are written one by one, so a later failure can leave earlier ones saved.
+  const withSaved = (message: string) =>
+    updates.length > 0
+      ? `${message}. Only some settings were saved (${updates.join(', ')}). Reload the page to see the current values.`
+      : message
   for (const [key, value] of Object.entries(settings)) {
     if (COMMISSION_SETTING_KEYS.has(key)) {
       const parsed = parseFeePct(value, { allowNull: false })
@@ -83,14 +97,14 @@ export async function PATCH(request: Request) {
 
       if (error) {
         return NextResponse.json(
-          { success: false, error: error.message },
+          { success: false, error: withSaved(error.message) },
           { status: 500 }
         )
       }
 
       if (!count) {
         return NextResponse.json(
-          { success: false, error: `Unknown setting key: ${key}` },
+          { success: false, error: withSaved(`Unknown setting key: ${key}`) },
           { status: 404 }
         )
       }
@@ -108,7 +122,7 @@ export async function PATCH(request: Request) {
 
       if (error) {
         return NextResponse.json(
-          { success: false, error: error.message },
+          { success: false, error: withSaved(error.message) },
           { status: 500 }
         )
       }
@@ -119,7 +133,7 @@ export async function PATCH(request: Request) {
         // grants only SELECT + UPDATE — migration 073 — so an INSERT
         // would always be denied).
         return NextResponse.json(
-          { success: false, error: `Unknown setting key: ${key}` },
+          { success: false, error: withSaved(`Unknown setting key: ${key}`) },
           { status: 404 }
         )
       }

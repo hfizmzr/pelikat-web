@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/lib/auth/requireUser'
 import { getUserRole } from '@/lib/auth/requireRole'
+import { leaderboardVersion } from '@/lib/physical-leaderboard-version'
 import {
   MAX_DISTANCE_KM,
   MAX_FINISH_TIME_SEC,
@@ -16,11 +17,29 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export type ImportLeaderboardActionResult =
   | { ok: true; count: number }
-  | { ok: false; error: string }
+  | { ok: false; error: string; stale?: boolean }
 
 export type SimpleActionResult =
   | { ok: true }
   | { ok: false; error: string }
+
+type Supabase = Awaited<ReturnType<typeof requireAuth>>['supabase']
+
+async function fetchSavedResults(supabase: Supabase, eventId: string) {
+  const PAGE_SIZE = 1000
+  const all: { id: string; bib_number: string | null }[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('physical_race_results')
+      .select('id, bib_number')
+      .eq('event_id', eventId)
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1)
+    if (error) throw new Error(error.message)
+    all.push(...(data ?? []))
+    if ((data ?? []).length < PAGE_SIZE) return all
+  }
+}
 
 async function requirePhysicalEventOwner(eventId: string) {
   if (!UUID_RE.test(eventId)) {
@@ -70,6 +89,8 @@ export async function importPhysicalLeaderboardResults(
   input: {
     mode: ImportMode
     rows: PhysicalResultInput[]
+    /** `leaderboardVersion` of the results the organizer was looking at. */
+    seenVersion: string
   }
 ): Promise<ImportLeaderboardActionResult> {
   try {
@@ -145,6 +166,27 @@ export async function importPhysicalLeaderboardResults(
         category_id: row.category_id && UUID_RE.test(row.category_id) ? row.category_id : null,
         category_name: row.category_name?.trim() || null,
       })
+    }
+
+    // Someone else may have saved results since this page was opened. The
+    // database does not check this, so look again right before saving.
+    const saved = await fetchSavedResults(auth.supabase, eventId)
+    if (leaderboardVersion(saved) !== input.seenVersion) {
+      return {
+        ok: false,
+        stale: true,
+        error: 'The leaderboard changed after you opened this page. Nothing was saved. Check the latest results, then save again.',
+      }
+    }
+    if (input.mode === 'append') {
+      const savedBibs = new Set(saved.map((r) => r.bib_number?.trim().toLowerCase()).filter(Boolean))
+      const repeated = sanitized.find((r) => r.bib_number && savedBibs.has(r.bib_number.toLowerCase()))
+      if (repeated) {
+        return {
+          ok: false,
+          error: `BIB ${repeated.bib_number} is already on the leaderboard. Nothing was saved.`,
+        }
+      }
     }
 
     const { data, error } = await auth.supabase.rpc('replace_physical_race_results', {
