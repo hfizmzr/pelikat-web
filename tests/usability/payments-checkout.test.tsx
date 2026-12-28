@@ -1,7 +1,7 @@
 // Covers: FR-70–FR-71 (UC16 cart/checkout UI) — payments checkout
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, waitFor, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, act, waitFor, cleanup, fireEvent, within } from '@testing-library/react'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
@@ -156,7 +156,7 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     })
 
     expect(await screen.findByText(/payment successful/i)).toBeInTheDocument()
-    expect(screen.getByText('0042')).toBeInTheDocument()
+    expect(within(screen.getByRole('status')).getByText('0042')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /view digital bib/i })).toBeInTheDocument()
   })
 
@@ -278,14 +278,20 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
   })
 
   it('checks payment status on plain re-entry when registration is pending and confirms automatically', async () => {
-    h.registration = { ...h.registration, bib_number: '0099', payment_status: 'pending' }
-    getPaymentStatus.mockResolvedValue({ status: 'completed', paymentRail: 'fpx' })
+    h.registration = { ...h.registration, bib_number: null, payment_status: 'pending' }
+    getPaymentStatus.mockImplementation(async () => {
+      h.registration = { ...h.registration, bib_number: '0099', payment_status: 'paid' }
+      return { status: 'completed', paymentRail: 'fpx' }
+    })
 
     renderPage('/runner/events/evt-1/payment')
-    expect(await screen.findByText(/payment successful/i)).toBeInTheDocument()
+    await screen.findByText('Complete registration')
+    const statusRegion = screen.getByRole('status')
+    expect(await within(statusRegion).findByText(/payment successful/i)).toBeInTheDocument()
     expect(getPaymentStatus).toHaveBeenCalledTimes(1)
     expect(getPaymentStatus).toHaveBeenCalledWith('reg-1')
-    expect(screen.getAllByText('0099').length).toBeGreaterThan(0)
+    expect(await within(statusRegion).findByText('0099')).toBeInTheDocument()
+    expect(await screen.findByText('Paid')).toBeInTheDocument()
   })
 
   it('stays cleanly in idle with no error banner when initial status check fails (e.g. 404 before checkout)', async () => {

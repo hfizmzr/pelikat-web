@@ -122,6 +122,7 @@ export default function PaymentPage() {
     checkedInitialStatusRef.current = registration.id
 
     let cancelled = false
+    let settled = false
     ;(async () => {
       try {
         const res = await getPaymentStatus(registration.id)
@@ -130,11 +131,16 @@ export default function PaymentPage() {
         }
       } catch {
         // 404 (no payment intent yet) or transient error: stay cleanly in idle.
+      } finally {
+        settled = true
       }
     })()
 
     return () => {
       cancelled = true
+      if (!settled && checkedInitialStatusRef.current === registration.id) {
+        checkedInitialStatusRef.current = null
+      }
     }
   }, [loading, registration, phase])
 
@@ -273,10 +279,19 @@ export default function PaymentPage() {
     ;(async () => {
       const { data } = await supabase
         .from('registrations')
-        .select('bib_number')
+        .select('bib_number, payment_status')
         .eq('id', registrationId)
         .single()
-      if (!cancelled && data?.bib_number) setBibNumber(data.bib_number)
+      if (!cancelled && data) {
+        if (data.bib_number) setBibNumber(data.bib_number)
+        if (data.payment_status) {
+          setRegistration((prev) =>
+            prev
+              ? { ...prev, bib_number: data.bib_number ?? prev.bib_number, payment_status: data.payment_status }
+              : prev
+          )
+        }
+      }
     })()
     return () => {
       cancelled = true
