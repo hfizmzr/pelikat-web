@@ -83,12 +83,19 @@ export function CsvFormatInfo({
         </button>
       </PopoverTrigger>
       <PopoverContent
+        // Reachable with Tab, so the keyboard can scroll it.
+        tabIndex={0}
+        aria-label={title}
         align="start"
         collisionPadding={12}
         onMouseEnter={handleOpenHover}
         onMouseLeave={handleCloseHover}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className="w-80 space-y-3 p-4 text-xs sm:w-96"
+        // An open dialog blocks scrolling outside itself, and this guide is
+        // drawn outside it, so keep its scroll events away from the dialog.
+        onWheel={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.stopPropagation()}
+        className="max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain w-80 space-y-3 p-4 text-xs focus-visible:ring-2 focus-visible:ring-ring sm:w-96"
       >
         <div className="space-y-0.5">
           <p className="text-sm font-semibold text-foreground">{title}</p>

@@ -14,13 +14,15 @@ import {
   importPhysicalLeaderboardResults,
 } from '@/lib/actions/physical-leaderboard'
 
+import { leaderboardVersion } from '@/lib/physical-leaderboard-version'
+
 const EVENT_ID = '11111111-1111-4111-8111-111111111111'
 const RESULT_ID = '22222222-2222-4222-8222-222222222222'
 const ORG_ID = '33333333-3333-4333-8333-333333333333'
 
 function makeQueryChain(result: unknown) {
   const chain: Record<string, unknown> = {}
-  for (const m of ['select', 'delete', 'eq']) {
+  for (const m of ['select', 'delete', 'eq', 'order', 'range']) {
     chain[m] = vi.fn(() => chain)
   }
   chain.maybeSingle = vi.fn(() => Promise.resolve(result))
@@ -50,6 +52,7 @@ describe('Security: physical-leaderboard server actions', () => {
 
     const res = await importPhysicalLeaderboardResults(EVENT_ID, {
       mode: 'replace',
+      seenVersion: leaderboardVersion([]),
       rows: [
         {
           rank: 1,
@@ -86,10 +89,12 @@ describe('Security: physical-leaderboard server actions', () => {
     mockSupabase.from.mockReturnValueOnce(
       makeQueryChain({ data: { id: EVENT_ID, organizer_id: ORG_ID, event_type: 'physical' }, error: null })
     )
+    mockSupabase.from.mockReturnValueOnce(makeQueryChain({ data: [], error: null }))
     mockSupabase.rpc.mockResolvedValueOnce({ data: 1, error: null })
 
     const res = await importPhysicalLeaderboardResults(EVENT_ID, {
       mode: 'replace',
+      seenVersion: leaderboardVersion([]),
       rows: [
         {
           rank: 1,
@@ -126,6 +131,55 @@ describe('Security: physical-leaderboard server actions', () => {
     })
     expect(revalidatePath).toHaveBeenCalledWith(`/organizer/events/${EVENT_ID}/leaderboard`)
     expect(revalidatePath).toHaveBeenCalledWith('/runner/leaderboard')
+  })
+
+  describe('when someone else saved results after the page was opened', () => {
+    const row = {
+      rank: 1, bib_number: 'a001', runner_name: 'Alice', gender: null, finish_time_sec: null,
+      distance_km: null, registration_id: null, runner_id: null, category_id: null, category_name: null,
+    }
+    const withSaved = (saved: unknown[]) =>
+      mockSupabase.from
+        .mockReturnValueOnce(
+          makeQueryChain({ data: { id: EVENT_ID, organizer_id: ORG_ID, event_type: 'physical' }, error: null })
+        )
+        .mockReturnValueOnce(makeQueryChain({ data: saved, error: null }))
+
+    it('refuses to replace results the organizer has not seen', async () => {
+      withSaved([{ id: RESULT_ID, bib_number: 'A001' }])
+      const res = await importPhysicalLeaderboardResults(EVENT_ID, {
+        mode: 'replace', rows: [row], seenVersion: leaderboardVersion([]),
+      })
+      expect(res).toMatchObject({ ok: false, stale: true })
+      expect(mockSupabase.rpc).not.toHaveBeenCalled()
+    })
+
+    it('replaces the results the organizer did see', async () => {
+      withSaved([{ id: RESULT_ID, bib_number: 'A001' }])
+      mockSupabase.rpc.mockResolvedValueOnce({ data: 1, error: null })
+      const res = await importPhysicalLeaderboardResults(EVENT_ID, {
+        mode: 'replace', rows: [row], seenVersion: leaderboardVersion([{ id: RESULT_ID }]),
+      })
+      expect(res).toEqual({ ok: true, count: 1 })
+    })
+
+    it('refuses to add with ranks worked out from an old list', async () => {
+      withSaved([{ id: RESULT_ID, bib_number: 'A009' }])
+      const res = await importPhysicalLeaderboardResults(EVENT_ID, {
+        mode: 'append', rows: [row], seenVersion: leaderboardVersion([]),
+      })
+      expect(res).toMatchObject({ ok: false, stale: true })
+      expect(mockSupabase.rpc).not.toHaveBeenCalled()
+    })
+
+    it('refuses to add a BIB that is already saved', async () => {
+      withSaved([{ id: RESULT_ID, bib_number: 'A001' }])
+      const res = await importPhysicalLeaderboardResults(EVENT_ID, {
+        mode: 'append', rows: [row], seenVersion: leaderboardVersion([{ id: RESULT_ID }]),
+      })
+      expect(res).toMatchObject({ ok: false, error: expect.stringContaining('BIB a001 is already') })
+      expect(mockSupabase.rpc).not.toHaveBeenCalled()
+    })
   })
 
   it('allows admin to delete a single entry scoped to event_id', async () => {

@@ -1,3 +1,4 @@
+import { leaderboardVersion } from '@/lib/physical-leaderboard-version'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/app/page-header'
 import { StatTile } from '@/components/app/stat-tile'
@@ -126,6 +127,7 @@ export default async function OrganizerEventLeaderboardPage({
         eventName={event.name}
         resultsPublished={Boolean(event.results_published)}
         results={physicalResults as PhysicalLeaderboardRow[]}
+        resultsVersion={leaderboardVersion(physicalResults as PhysicalLeaderboardRow[])}
         categories={(categories ?? []) as PhysicalCategoryOption[]}
         registrations={registrationLookups}
       />

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Settings, Trash2, Globe, EyeOff, XCircle, Loader2, Clock, Save, Trophy } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
+import { fromMalaysiaDateTimeLocal, toMalaysiaDateTimeLocal } from '@/lib/merch'
 import { deleteEvent, updateEventStatus, updateEventDates, setResultsPublished } from '@/components/events/actions'
 
 type EventStatus = 'draft' | 'published' | 'closed'
@@ -65,12 +66,15 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
   const [isPending, startTransition] = useTransition()
   const [isDeleting, startDeleting] = useTransition()
   const [open, setOpen] = useState(false)
-  const [regOpenValue, setRegOpenValue] = useState(regOpen ?? '')
-  const [regCloseValue, setRegCloseValue] = useState(regClose ?? '')
+  const [regOpenValue, setRegOpenValue] = useState(regOpen ? toMalaysiaDateTimeLocal(regOpen) : '')
+  const [regCloseValue, setRegCloseValue] = useState(regClose ? toMalaysiaDateTimeLocal(regClose) : '')
   const [resultsPublishedValue, setResultsPublishedValue] = useState(resultsPublished)
   const [savingResults, setSavingResults] = useState(false)
   const [resultsError, setResultsError] = useState<string | null>(null)
   const [savingDates, setSavingDates] = useState(false)
+  const regOpenRef = useRef<HTMLInputElement>(null)
+  const regCloseRef = useRef<HTMLInputElement>(null)
+  const [datesError, setDatesError] = useState<string | null>(null)
 
   const handleStatusChange = (newStatus: EventStatus) => {
     if (newStatus === currentStatus) return
@@ -86,11 +90,18 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
   }
 
   const handleSaveDates = async () => {
+    const reg_open = fromMalaysiaDateTimeLocal(regOpenValue)
+    const reg_close = fromMalaysiaDateTimeLocal(regCloseValue)
+    // null means "no limit", so a date that can't be read must not be saved.
+    // The browser gives a half-filled date an empty value and sets badInput.
+    const halfFilled = [regOpenRef, regCloseRef].some((ref) => ref.current?.validity.badInput)
+    if (halfFilled || (regOpenValue && !reg_open) || (regCloseValue && !reg_close)) {
+      setDatesError('Check the registration dates. Fill in the full date and time, with a 4-digit year.')
+      return
+    }
+    setDatesError(null)
     setSavingDates(true)
-    await updateEventDates(eventId, {
-      reg_open: regOpenValue || null,
-      reg_close: regCloseValue || null,
-    })
+    await updateEventDates(eventId, { reg_open, reg_close })
     setSavingDates(false)
   }
 
@@ -197,6 +208,7 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
                 <Label htmlFor="reg-open">Opens</Label>
                 <Input
                   id="reg-open"
+                  ref={regOpenRef}
                   type="datetime-local"
                   value={regOpenValue}
                   onChange={(e) => setRegOpenValue(e.target.value)}
@@ -209,6 +221,7 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
                 <Label htmlFor="reg-close">Closes</Label>
                 <Input
                   id="reg-close"
+                  ref={regCloseRef}
                   type="datetime-local"
                   value={regCloseValue}
                   onChange={(e) => setRegCloseValue(e.target.value)}
@@ -217,6 +230,9 @@ export function EventSettingsPanel({ eventId, currentStatus, eventName, regOpen,
                   If set, runners cannot register after this date
                 </p>
               </div>
+              {datesError && (
+                <p role="alert" className="text-[13px] text-destructive">{datesError}</p>
+              )}
               <Button
                 className="w-fit"
                 variant="secondary"

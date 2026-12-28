@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback, Fragment } from 'react'
+import { useState, useEffect, useCallback, useRef, Fragment } from 'react'
+import { auditSearchFilter } from '@/lib/admin/audit-search'
 import { createClient } from '@/lib/supabase/client'
 import { ChevronDown, Download, LoaderCircle } from "lucide-react"
 import { AdminCard, WIDE } from '@/components/admin/admin-card'
@@ -53,6 +54,27 @@ function exportToCSV(logs: AuditLog[]) {
   URL.revokeObjectURL(url)
 }
 
+interface AuditQuery<Q> {
+  ilike(column: string, pattern: string): Q
+  gte(column: string, value: string): Q
+  lte(column: string, value: string): Q
+  or(filters: string): Q
+}
+
+/** The list and the CSV export use the same filters. */
+function applyFilters<Q extends AuditQuery<Q>>(query: Q, filters: Filters): Q {
+  let filtered = query
+  if (filters.actionType !== 'all') filtered = filtered.ilike('action', `%${filters.actionType}%`)
+  if (filters.startDate) filtered = filtered.gte('created_at', filters.startDate.toISOString())
+  if (filters.endDate) {
+    const endOfDay = new Date(filters.endDate)
+    endOfDay.setHours(23, 59, 59, 999)
+    filtered = filtered.lte('created_at', endOfDay.toISOString())
+  }
+  const search = auditSearchFilter(filters.search)
+  return search ? filtered.or(search) : filtered
+}
+
 export default function AdminAuditLogsPage() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([])
 
@@ -69,24 +91,16 @@ export default function AdminAuditLogsPage() {
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
 
   const supabase = createClient()
+  // Each keystroke searches; only the latest answer may be shown.
+  const fetchSeq = useRef(0)
 
   const fetchLogs = useCallback(async () => {
+    const seq = ++fetchSeq.current
     setLoading(true)
 
     let query = supabase.from('audit_log').select('*', { count: 'exact' })
 
-    if (filters.actionType !== 'all') {
-      query = query.ilike('action', `%${filters.actionType}%`)
-    }
-    if (filters.startDate) {
-      query = query.gte('created_at', filters.startDate.toISOString())
-    }
-    if (filters.endDate) {
-      const endOfDay = new Date(filters.endDate)
-      endOfDay.setHours(23, 59, 59, 999)
-      query = query.lte('created_at', endOfDay.toISOString())
-    }
-
+    query = applyFilters(query, filters)
     query = query.order('created_at', { ascending: false })
 
     const from = (currentPage - 1) * ITEMS_PER_PAGE
@@ -94,19 +108,10 @@ export default function AdminAuditLogsPage() {
     query = query.range(from, to)
 
     const { data, count, error } = await query
+    if (seq !== fetchSeq.current) return
 
     if (!error && data) {
-      let filtered = data
-      if (filters.search) {
-        const searchLower = filters.search.toLowerCase()
-        filtered = filtered.filter(
-          (log) =>
-            (log.actor_id && log.actor_id.toLowerCase().includes(searchLower)) ||
-            (log.target_id && log.target_id.toLowerCase().includes(searchLower)) ||
-            (log.action && log.action.toLowerCase().includes(searchLower))
-        )
-      }
-      setAuditLogs(filtered)
+      setAuditLogs(data)
       setTotalCount(count || 0)
     }
 
@@ -128,13 +133,7 @@ export default function AdminAuditLogsPage() {
     setExporting(true)
     // Fetch all matching logs (no pagination) for export
     let query = supabase.from('audit_log').select('*')
-    if (filters.actionType !== 'all') query = query.ilike('action', `%${filters.actionType}%`)
-    if (filters.startDate) query = query.gte('created_at', filters.startDate.toISOString())
-    if (filters.endDate) {
-      const end = new Date(filters.endDate)
-      end.setHours(23, 59, 59, 999)
-      query = query.lte('created_at', end.toISOString())
-    }
+    query = applyFilters(query, filters)
     query = query.order('created_at', { ascending: false }).limit(5000)
     const { data } = await query
     if (data) exportToCSV(data)

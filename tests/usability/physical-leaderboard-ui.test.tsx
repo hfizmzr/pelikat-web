@@ -1,11 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { readFileSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh }),
 }))
 vi.mock('@/lib/actions/physical-leaderboard', () => ({
   importPhysicalLeaderboardResults: vi.fn(() => Promise.resolve({ ok: true, count: 1 })),
@@ -16,6 +17,7 @@ vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({ rpc: vi.fn() }),
 }))
 
+import { deletePhysicalLeaderboardEntry, importPhysicalLeaderboardResults } from '@/lib/actions/physical-leaderboard'
 import { PhysicalLeaderboardManager } from '@/components/organizer/physical-leaderboard-manager'
 import { ComplimentaryGuestsClient } from '@/components/events/complimentary-guests-client'
 
@@ -39,6 +41,7 @@ describe('Physical run organizer leaderboard UI', () => {
         eventName="KL City 10K"
         resultsPublished={false}
         results={[]}
+        resultsVersion="v1"
         categories={[{ id: 'cat-1', name: '10K Open' }]}
         registrations={[
           {
@@ -129,5 +132,117 @@ describe('Physical run organizer leaderboard UI', () => {
 
     expect(await screen.findByText(/unterminated quoted field/i)).toBeInTheDocument()
     expect(screen.queryByText('1 guests ready to import')).not.toBeInTheDocument()
+  })
+})
+
+describe('Saving results keeps the ones already there', () => {
+  const importMock = vi.mocked(importPhysicalLeaderboardResults)
+  const saved = [1, 2].map((rank) => ({
+    id: `res-${rank}`,
+    rank,
+    bib_number: `A00${rank}`,
+    runner_name: `Runner ${rank}`,
+    finish_time_sec: 2400 + rank,
+    category_name: null,
+    gender: null,
+    distance_km: null,
+    runner_id: null,
+    registration_id: null,
+  })) as unknown as React.ComponentProps<typeof PhysicalLeaderboardManager>['results']
+
+  const openWithCsv = (results: typeof saved, csv: string) => {
+    render(
+      <PhysicalLeaderboardManager
+        eventId="11111111-1111-4111-8111-111111111111"
+        eventName="KL City 10K"
+        resultsPublished
+        results={results}
+        resultsVersion="v1"
+        categories={[]}
+        registrations={[]}
+      />
+    )
+    fireEvent.click(screen.getAllByRole('button', { name: /Import \/ Input Results/i })[0])
+    fireEvent.change(screen.getByLabelText(/Or paste CSV/i), { target: { value: csv } })
+  }
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save leaderboard results' }))
+  const chooseReplace = async () => {
+    fireEvent.keyDown(screen.getByLabelText('Save mode'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: 'Replace existing leaderboard' }))
+  }
+
+  beforeEach(() => {
+    importMock.mockClear()
+    Element.prototype.scrollIntoView = vi.fn()
+    Element.prototype.hasPointerCapture = vi.fn(() => false)
+  })
+
+  it('adds to saved results by default and ranks after them', async () => {
+    openWithCsv(saved, 'BIB,Name,Time\nA003,New Runner,00:50:00')
+    save()
+    await waitFor(() => expect(importMock).toHaveBeenCalledTimes(1))
+    expect(importMock.mock.calls[0][1]).toMatchObject({ mode: 'append', rows: [{ rank: 3, bib_number: 'A003' }] })
+  })
+
+  it('refuses to add a BIB that is already on the leaderboard', async () => {
+    openWithCsv(saved, 'BIB,Name,Time\na001,Runner 1,00:40:01')
+    save()
+    expect(await screen.findByText(/Already on the leaderboard: a001/)).toBeInTheDocument()
+    expect(importMock).not.toHaveBeenCalled()
+  })
+
+  it('asks before replacing, and cancelling saves nothing', async () => {
+    openWithCsv(saved, 'BIB,Name,Time\nA003,New Runner,00:50:00')
+    await chooseReplace()
+    save()
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('This deletes the 2 saved results')
+    expect(dialog).toHaveTextContent('only the 1 row you entered')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(importMock).not.toHaveBeenCalled()
+
+    save()
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Replace results' }))
+    await waitFor(() => expect(importMock).toHaveBeenCalledTimes(1))
+    expect(importMock.mock.calls[0][1]).toMatchObject({ mode: 'replace', seenVersion: 'v1' })
+  })
+
+  it('loads the latest results when someone else changed them', async () => {
+    refresh.mockClear()
+    importMock.mockResolvedValueOnce({ ok: false, stale: true, error: 'The leaderboard changed' })
+    openWithCsv([], 'BIB,Name,Time\nA001,Runner 1,00:40:01')
+    save()
+    expect(await screen.findByText('The leaderboard changed')).toBeInTheDocument()
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('numbers manual rows again when new results arrive', async () => {
+    const props = { eventId: '11111111-1111-4111-8111-111111111111', eventName: 'KL City 10K', resultsPublished: true, categories: [], registrations: [] }
+    const { rerender } = render(<PhysicalLeaderboardManager {...props} results={saved.slice(0, 1)} resultsVersion="v1" />)
+    fireEvent.click(screen.getAllByRole('button', { name: /Import \/ Input Results/i })[0])
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Manual Entry/i }))
+    expect(await screen.findByDisplayValue('2')).toBeInTheDocument()
+    rerender(<PhysicalLeaderboardManager {...props} results={saved} resultsVersion="v2" />)
+    expect(await screen.findByDisplayValue('3')).toBeInTheDocument()
+  })
+
+  it('does not ask on the first import', async () => {
+    openWithCsv([], 'BIB,Name,Time\nA001,Runner 1,00:40:01')
+    save()
+    await waitFor(() => expect(importMock).toHaveBeenCalledTimes(1))
+    expect(importMock.mock.calls[0][1]).toMatchObject({ mode: 'replace' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('asks before removing one saved result', async () => {
+    const deleteMock = vi.mocked(deletePhysicalLeaderboardEntry)
+    openWithCsv(saved, '')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Runner 2' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(deleteMock).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove result' }))
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'res-2'))
   })
 })

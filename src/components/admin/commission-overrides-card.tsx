@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { LoaderCircle, RotateCcw } from 'lucide-react'
 import { AdminCard } from '@/components/admin/admin-card'
 import { toast } from 'sonner'
@@ -74,6 +74,18 @@ function fmtInput(val: number | null | undefined): string {
   return val == null ? '' : String(val)
 }
 
+type Drafts = Record<string, string>
+
+/** Freshly loaded values, except boxes edited since the last load. */
+function keepEdited(loaded: Drafts, lastLoaded: Drafts, current: Drafts): Drafts {
+  return Object.fromEntries(
+    Object.entries(loaded).map(([id, value]) => [
+      id,
+      id in current && current[id] !== lastLoaded[id] ? current[id] : value,
+    ]),
+  )
+}
+
 export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const [data, setData] = useState<CommissionsPayload | null>(null)
   const [loading, setLoading] = useState(true)
@@ -85,7 +97,9 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
   const [categoryDrafts, setCategoryDrafts] = useState<Record<string, string>>({})
   const [merchDrafts, setMerchDrafts] = useState<Record<string, string>>({})
 
-  const fetchCommissions = useCallback(async () => {
+  const lastLoaded = useRef<{ photo: Drafts; category: Drafts; merch: Drafts }>({ photo: {}, category: {}, merch: {} })
+
+  const fetchCommissions = useCallback(async (keepEdits = false) => {
     try {
       const res = await fetch('/api/admin/commissions')
       const json = await res.json()
@@ -108,13 +122,16 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
             photoDrafts[evt.id] = fmtInput(evt.photoFeePct)
           }
         }
-        setEventPhotoDrafts(photoDrafts)
-        setCategoryDrafts(
-          Object.fromEntries(payload.categories.map((c) => [c.id, fmtInput(c.platformFeePct)])),
-        )
-        setMerchDrafts(
-          Object.fromEntries(payload.merchProducts.map((m) => [m.id, fmtInput(m.platformFeePct)])),
-        )
+        const loaded = {
+          photo: photoDrafts,
+          category: Object.fromEntries(payload.categories.map((c) => [c.id, fmtInput(c.platformFeePct)])),
+          merch: Object.fromEntries(payload.merchProducts.map((m) => [m.id, fmtInput(m.platformFeePct)])),
+        }
+        const previous = lastLoaded.current
+        lastLoaded.current = loaded
+        setEventPhotoDrafts((now) => (keepEdits ? keepEdited(loaded.photo, previous.photo, now) : loaded.photo))
+        setCategoryDrafts((now) => (keepEdits ? keepEdited(loaded.category, previous.category, now) : loaded.category))
+        setMerchDrafts((now) => (keepEdits ? keepEdited(loaded.merch, previous.merch, now) : loaded.merch))
       } else {
         toast.error(json.error || 'Failed to load commission overrides')
       }
@@ -126,7 +143,8 @@ export function CommissionOverridesCard({ refreshKey = 0 }: { refreshKey?: numbe
   }, [])
 
   useEffect(() => {
-    fetchCommissions()
+    // Saving the default rates reloads this card; typed overrides must survive.
+    fetchCommissions(true)
   }, [fetchCommissions, refreshKey])
 
   type OverridePatchBody = {

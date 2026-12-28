@@ -51,6 +51,11 @@ export default function AdminSettingsPage() {
   })
   const [savingCommissions, setSavingCommissions] = useState(false)
   const [commissionsDirty, setCommissionsDirty] = useState(false)
+  // Rates as last loaded or saved, to tell which ones were really changed.
+  const [savedRates, setSavedRates] = useState<Record<string, number>>({})
+  // Both buttons can write the rates, so only one save runs at a time and the
+  // rates can't be edited until it is done.
+  const busy = saving || savingCommissions
   const [commissionRefreshKey, setCommissionRefreshKey] = useState(0)
 
   useEffect(() => {
@@ -67,6 +72,9 @@ export default function AdminSettingsPage() {
             feature_repc_collection: json.data.feature_repc_collection ?? true,
             maintenance_mode: json.data.maintenance_mode ?? false,
           }))
+          setSavedRates(
+            Object.fromEntries(Object.values(DEFAULT_FEE_KEYS).map((key) => [key, Number(json.data[key] ?? Number.NaN)]))
+          )
           setCommissions({
             registration: String(json.data[DEFAULT_FEE_KEYS.registration] ?? 5),
             merch: String(json.data[DEFAULT_FEE_KEYS.merch] ?? 5),
@@ -79,7 +87,8 @@ export default function AdminSettingsPage() {
     fetchSettings()
   }, [])
 
-  const handleSaveCommissions = async () => {
+  /** The three default rates as numbers, or null after showing what is wrong. */
+  const parseCommissions = () => {
     const entries = [
       ['Registration', commissions.registration],
       ['Merch', commissions.merch],
@@ -91,27 +100,32 @@ export default function AdminSettingsPage() {
       const val = trimmed === '' ? Number.NaN : Number(trimmed)
       if (!Number.isFinite(val) || val < 0 || val > 100) {
         toast.error(`${label} commission must be between 0% and 100%`)
-        return
+        return null
       }
       parsed.push(val)
     }
     const [reg, merch, photo] = parsed
+    return {
+      [DEFAULT_FEE_KEYS.registration]: Number(reg.toFixed(2)),
+      [DEFAULT_FEE_KEYS.merch]: Number(merch.toFixed(2)),
+      [DEFAULT_FEE_KEYS.photo]: Number(photo.toFixed(2)),
+    }
+  }
+
+  const handleSaveCommissions = async () => {
+    const rates = parseCommissions()
+    if (!rates) return
 
     setSavingCommissions(true)
     try {
       const res = await fetch('/api/admin/settings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          settings: {
-            [DEFAULT_FEE_KEYS.registration]: Number(reg.toFixed(2)),
-            [DEFAULT_FEE_KEYS.merch]: Number(merch.toFixed(2)),
-            [DEFAULT_FEE_KEYS.photo]: Number(photo.toFixed(2)),
-          },
-        }),
+        body: JSON.stringify({ settings: rates }),
       })
       const json = await res.json()
       if (json.success) {
+        setSavedRates(rates)
         setCommissionsDirty(false)
         setCommissionRefreshKey((k) => k + 1)
         toast.success('Default commission rates updated')
@@ -126,19 +140,35 @@ export default function AdminSettingsPage() {
   }
 
   const handleSave = async () => {
+    // This button sits above the whole page, so it saves edited rates too.
+    const allRates: Record<string, number> | null = commissionsDirty ? parseCommissions() : {}
+    if (!allRates) return
+    // Only the changed ones, so a rate another admin just set is not undone.
+    const rates = Object.fromEntries(Object.entries(allRates).filter(([key, value]) => value !== savedRates[key]))
+
     setSaving(true)
-    const res = await fetch('/api/admin/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ settings }),
-    })
-    const json = await res.json()
-    if (json.success) {
-      toast.success('Settings saved successfully')
-    } else {
-      toast.error(json.error || 'Failed to save settings')
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: { ...settings, ...rates } }),
+      })
+      const json = await res.json()
+      if (json.success) {
+        if (commissionsDirty) {
+          setSavedRates((prev) => ({ ...prev, ...rates }))
+          setCommissionsDirty(false)
+          setCommissionRefreshKey((k) => k + 1)
+        }
+        toast.success('Settings saved successfully')
+      } else {
+        toast.error(json.error || 'Failed to save settings')
+      }
+    } catch {
+      toast.error('Network error saving settings')
+    } finally {
+      setSaving(false)
     }
-    setSaving(false)
   }
 
   const updateSetting = <K extends keyof PlatformSettings>(key: K, value: PlatformSettings[K]) => {
@@ -175,7 +205,7 @@ export default function AdminSettingsPage() {
         title="Settings"
         description="Commission rates, feature flags and maintenance mode"
         actions={
-          <Button onClick={handleSave} disabled={saving}>
+          <Button onClick={handleSave} disabled={busy}>
             {saving && <LoaderCircle aria-hidden="true" className="animate-spin" />}
             Save changes
           </Button>
@@ -225,6 +255,7 @@ export default function AdminSettingsPage() {
                   max="100"
                   step="0.01"
                   value={commissions[field.key]}
+                  disabled={busy}
                   onChange={(e) => {
                     setCommissions((prev) => ({ ...prev, [field.key]: e.target.value }))
                     setCommissionsDirty(true)
@@ -234,7 +265,7 @@ export default function AdminSettingsPage() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={handleSaveCommissions} disabled={savingCommissions}>
+            <Button onClick={handleSaveCommissions} disabled={busy}>
               {savingCommissions && <LoaderCircle aria-hidden="true" className="animate-spin" />}
               Save commission defaults
             </Button>
