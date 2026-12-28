@@ -18,7 +18,7 @@ export function auditSearchFilter(search: string): string | null {
   // "payout batch" for payout_batch, so a space also matches an underscore.
   const pattern = term.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/\s+/g, '[ _]')
   // Then quote the value, so commas and brackets are not read as syntax.
-  const quoted = `"${pattern.replace(/[\\"]/g, '\\$&')}"`
+  const quoted = JSON.stringify(pattern)
   const parts = ['action', 'actor_name', 'actor_email'].map((column) => `${column}.imatch.${quoted}`)
 
   const hex = term.replace(/-/g, '').toLowerCase()
