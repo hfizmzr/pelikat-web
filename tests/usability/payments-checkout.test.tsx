@@ -1,7 +1,7 @@
 // Covers: FR-70–FR-71 (UC16 cart/checkout UI) — payments checkout
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, waitFor, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, act, waitFor, cleanup, fireEvent, within } from '@testing-library/react'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
@@ -156,7 +156,7 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     })
 
     expect(await screen.findByText(/payment successful/i)).toBeInTheDocument()
-    expect(screen.getByText('0042')).toBeInTheDocument()
+    expect(within(screen.getByRole('status')).getByText('0042')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /view digital bib/i })).toBeInTheDocument()
   })
 
@@ -275,6 +275,49 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     expect(await screen.findByText(/payment successful/i)).toBeInTheDocument()
     expect(screen.getAllByText('0042').length).toBeGreaterThan(0)
     expect(screen.queryByRole('img', { name: /duitnow qr/i })).not.toBeInTheDocument()
+  })
+
+  it('checks payment status on plain re-entry when registration is pending and confirms automatically', async () => {
+    h.registration = { ...h.registration, bib_number: null, payment_status: 'pending' }
+    getPaymentStatus.mockImplementation(async () => {
+      h.registration = { ...h.registration, bib_number: '0099', payment_status: 'paid' }
+      return { status: 'completed', paymentRail: 'fpx' }
+    })
+
+    renderPage('/runner/events/evt-1/payment')
+    await screen.findByText('Complete registration')
+    const statusRegion = screen.getByRole('status')
+    expect(await within(statusRegion).findByText(/payment successful/i)).toBeInTheDocument()
+    expect(getPaymentStatus).toHaveBeenCalledTimes(1)
+    expect(getPaymentStatus).toHaveBeenCalledWith('reg-1')
+    expect(await within(statusRegion).findByText('0099')).toBeInTheDocument()
+    expect(await screen.findByText('Paid')).toBeInTheDocument()
+  })
+
+  it('switches to refunded state if a refund commits between status check and BIB read', async () => {
+    h.registration = { ...h.registration, bib_number: null, payment_status: 'pending' }
+    getPaymentStatus.mockImplementation(async () => {
+      h.registration = { ...h.registration, bib_number: '0099', payment_status: 'refunded' }
+      return { status: 'completed', paymentRail: 'fpx' }
+    })
+
+    renderPage('/runner/events/evt-1/payment')
+    await screen.findByText('Complete registration')
+    const statusRegion = screen.getByRole('status')
+    expect(await within(statusRegion).findByText(/registration refunded/i)).toBeInTheDocument()
+    expect(within(statusRegion).queryByText(/payment successful/i)).not.toBeInTheDocument()
+    expect(within(statusRegion).queryByRole('link', { name: /view digital bib/i })).not.toBeInTheDocument()
+    expect(await screen.findByText('Refunded')).toBeInTheDocument()
+  })
+
+  it('stays cleanly in idle with no error banner when initial status check fails (e.g. 404 before checkout)', async () => {
+    getPaymentStatus.mockRejectedValue(new Error('Django API error: Payment not found'))
+
+    renderPage('/runner/events/evt-1/payment')
+    expect(await screen.findByRole('button', { name: /pay rm 65/i })).toBeInTheDocument()
+    await waitFor(() => expect(getPaymentStatus).toHaveBeenCalledWith('reg-1'))
+    expect(screen.queryByText(/payment didn'?t go through/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/payment not found/i)).not.toBeInTheDocument()
   })
 
   it('always renders HitPay checkout with no mock gateway disclosure', async () => {
