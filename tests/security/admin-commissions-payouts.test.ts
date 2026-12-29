@@ -170,6 +170,125 @@ describe('Security & Totals: /api/admin/billing', () => {
     expect(body.ledger[0].description).toBe('KL Run (BIB #A001)')
   })
 
+  it('returns needsRefund alerts for duplicate and paid-after-cancel completed payments without changing rawGrossVolume', async () => {
+    supabaseAdmin.from.mockImplementation((table: string) => {
+      if (table === 'payments') {
+        const selectMock = vi.fn((cols: string, opts?: { head?: boolean }) => {
+          if (opts?.head) return chain({ count: 0, error: null })
+          if (cols.includes('organizers:organizer_id')) {
+            return chain({
+              data: [
+                {
+                  id: 'p1',
+                  order_type: 'registration',
+                  organizer_id: ORG_ID,
+                  amount: 50,
+                  gross_amount: 50,
+                  fee_pct_applied: 5,
+                  platform_fee_amount: 2.5,
+                  net_organizer_amount: 47.5,
+                  settlement_status: 'unsettled',
+                  status: 'completed',
+                  created_at: '2026-12-10T01:00:00Z',
+                  organizers: { id: ORG_ID, name: 'Klub Lari' },
+                  registrations: { id: 'r1', bib_number: 'A001', events: { id: EVENT_ID, name: 'KL Run' } },
+                  merch_orders: null,
+                },
+              ],
+              error: null,
+            })
+          }
+          if (cols.includes('refund_blocked_reason') && cols.includes('payment_rail') && !cols.includes('organizers:organizer_id')) {
+            return chain({
+              data: [
+                {
+                  id: 'p-dup',
+                  order_type: 'registration',
+                  provider_request_id: 'pr-dup-1',
+                  payment_rail: 'fpx',
+                  amount: 50,
+                  refund_blocked_reason: null,
+                  status: 'completed',
+                  created_at: '2026-12-10T02:00:00Z',
+                },
+                {
+                  id: 'p-merch-late',
+                  order_type: 'merch_checkout',
+                  provider_request_id: 'pr-merch-1',
+                  payment_rail: 'card',
+                  amount: 40,
+                  refund_blocked_reason: null,
+                  status: 'completed',
+                  created_at: '2026-12-10T03:00:00Z',
+                },
+              ],
+              error: null,
+            })
+          }
+          return chain({
+            data: [
+              {
+                id: 'p1',
+                order_type: 'registration',
+                parent_payment_id: null,
+                amount: 50,
+                gross_amount: 50,
+                platform_fee_amount: 2.5,
+                net_organizer_amount: 47.5,
+                refunded_amount: 0,
+                settlement_status: 'unsettled',
+                status: 'completed',
+              },
+            ],
+            error: null,
+          })
+        })
+        return { select: selectMock }
+      }
+      if (table === 'audit_log') {
+        return chain({
+          data: [
+            {
+              id: 'a1',
+              action: 'payment_duplicate_detected',
+              target_id: 'r1',
+              metadata: { provider_request_id: 'pr-dup-1' },
+              created_at: '2026-12-10T02:00:00Z',
+            },
+            {
+              id: 'a2',
+              action: 'merch_checkout_paid_after_cancel',
+              target_id: 'chk-1',
+              metadata: { provider_request_id: 'pr-merch-1' },
+              created_at: '2026-12-10T03:00:00Z',
+            },
+          ],
+          error: null,
+        })
+      }
+      if (table === 'payout_batches') {
+        return chain({ data: [], error: null })
+      }
+      throw new Error(`Unexpected table ${table}`)
+    })
+
+    const res = await billingGET()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.summary.rawGrossVolume).toBe(50)
+    expect(body.needsRefund).toHaveLength(2)
+    expect(body.needsRefund[0]).toMatchObject({
+      reason: 'duplicate_registration',
+      providerRequestId: 'pr-dup-1',
+      amount: 50,
+    })
+    expect(body.needsRefund[1]).toMatchObject({
+      reason: 'merch_paid_after_cancel',
+      providerRequestId: 'pr-merch-1',
+      amount: 40,
+    })
+  })
+
   it('excludes merch_checkout parents when children exist but includes unsplit captures once', async () => {
     supabaseAdmin.from.mockImplementation((table: string) => {
       if (table === 'payments') {
