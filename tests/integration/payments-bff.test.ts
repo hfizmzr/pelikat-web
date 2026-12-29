@@ -306,6 +306,24 @@ describe('Integration: Payments BFF (Task 3)', () => {
         error: 'Your previous payment attempt is still being initialized — please retry in a few seconds.',
       })
     })
+
+    it('maps a Django 409 with already_paid: true to { ok: true, alreadyPaid: true }', async () => {
+      singleRow('registrations', REGISTRATION)
+      fetchDjangoApi.mockRejectedValue(
+        new DjangoApiError(
+          'Django API error: Registration is already paid',
+          undefined,
+          409,
+          { error: 'Registration is already paid', already_paid: true }
+        )
+      )
+      const result = await createHitpayCheckout({
+        registrationId: 'reg-uuid-1',
+        email: 'runner@example.com',
+        name: 'Runner One',
+      })
+      expect(result).toEqual({ ok: true, alreadyPaid: true })
+    })
   })
 
   describe('redirect trust (source-level)', () => {

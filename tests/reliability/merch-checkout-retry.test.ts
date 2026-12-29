@@ -199,10 +199,21 @@ describe('pending orders created before 098', () => {
 })
 
 describe('cancelMerchCheckout', () => {
-  it('calls merch_cancel_checkout with p_checkout_id', async () => {
+  it('calls merch_cancel_checkout with p_checkout_id and best-effort POST /payments/cancel', async () => {
     h.rpc.mockResolvedValue({ data: true, error: null })
+    h.fetchDjangoApi.mockResolvedValue({ cancelled: 1 })
     expect(await cancelMerchCheckout(CHECKOUT.id)).toEqual({ ok: true, data: undefined })
     expect(h.rpc).toHaveBeenCalledWith('merch_cancel_checkout', { p_checkout_id: CHECKOUT.id })
+    expect(h.fetchDjangoApi).toHaveBeenCalledWith('/payments/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ order_type: 'merch_checkout', target_id: CHECKOUT.id }),
+    })
+  })
+
+  it('still returns ok when best-effort /payments/cancel throws', async () => {
+    h.rpc.mockResolvedValue({ data: true, error: null })
+    h.fetchDjangoApi.mockRejectedValue(new Error('django unreachable'))
+    expect(await cancelMerchCheckout(CHECKOUT.id)).toEqual({ ok: true, data: undefined })
   })
 
   it('reports a checkout that can no longer be cancelled', async () => {

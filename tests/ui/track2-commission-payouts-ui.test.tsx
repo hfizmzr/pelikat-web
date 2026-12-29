@@ -260,6 +260,54 @@ describe('Track 2 UI: Admin Billing & Settlements Blast Payout', () => {
       )
     })
   })
+
+  it('renders the Needs refund card when needsRefund has items and hides it when empty', async () => {
+    const fetchWithItems = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith('/api/admin/billing')) {
+        return new Response(
+          JSON.stringify({
+            ...billingFixture,
+            needsRefund: [
+              {
+                id: 'nr-1',
+                reason: 'duplicate_registration',
+                providerRequestId: 'pr-dup-99',
+                orderType: 'registration',
+                amount: 50,
+                paymentRail: 'fpx',
+                refundBlockedReason: null,
+                description: 'Duplicate race registration payment',
+                createdAt: '2026-12-10T10:00:00Z',
+              },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(JSON.stringify(payoutsFixture), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchWithItems)
+
+    const { unmount } = render(<AdminBillingPage />)
+    await screen.findByText('Needs refund')
+    expect(screen.getByText('Duplicate race registration payment')).toBeTruthy()
+    expect(screen.getByText('pr-dup-99')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /refund/i }).length).toBeGreaterThan(0)
+    unmount()
+
+    const fetchEmpty = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith('/api/admin/billing')) {
+        return new Response(JSON.stringify({ ...billingFixture, needsRefund: [] }), { status: 200 })
+      }
+      return new Response(JSON.stringify(payoutsFixture), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchEmpty)
+    render(<AdminBillingPage />)
+    await screen.findByText('Transaction ledger')
+    expect(screen.queryByText('Needs refund')).toBeNull()
+  })
 })
 
 describe('Track 2 UI: Admin Settings Commission Defaults & Overrides', () => {
