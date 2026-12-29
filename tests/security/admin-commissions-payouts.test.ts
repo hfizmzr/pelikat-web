@@ -289,47 +289,99 @@ describe('Security & Totals: /api/admin/billing', () => {
     })
   })
 
-  it('finds an unresolved merch refund beyond 100 audit rows and logs non-fatal alert errors', async () => {
-    const manyAuditRows = Array.from({ length: 105 }, (_, i) => ({
+  it('finds an unresolved merch refund across the 1000-row audit page boundary and retains page-1 alerts when page 2 fails', async () => {
+    const manyAuditRows = Array.from({ length: 1005 }, (_, i) => ({
       id: `a-${String(i).padStart(4, '0')}`,
       action: 'merch_checkout_paid_after_cancel',
       target_id: `chk-${i}`,
       metadata: { provider_request_id: `pr-old-${i}` },
       created_at: '2026-12-10T03:00:00Z',
     }))
+    const merchRow = {
+      id: 'p-merch-1004',
+      order_type: 'merch_checkout',
+      provider_request_id: 'pr-old-1004',
+      payment_rail: 'fpx',
+      amount: 75,
+      refund_blocked_reason: null,
+      status: 'completed',
+      created_at: '2026-12-10T04:00:00Z',
+    }
+    const page1MerchRow = {
+      id: 'p-merch-0001',
+      order_type: 'merch_checkout',
+      provider_request_id: 'pr-old-1',
+      payment_rail: 'fpx',
+      amount: 30,
+      refund_blocked_reason: null,
+      status: 'completed',
+      created_at: '2026-12-10T02:00:00Z',
+    }
+
+    const makeAuditBuilder = (failAfterFirstPage: boolean) => {
+      let gtId: string | null = null
+      let limitN = 1000
+      const b: Record<string, unknown> = {}
+      b.select = () => b
+      b.in = () => b
+      b.order = () => b
+      b.gt = (_col: string, val: string) => {
+        gtId = val
+        return b
+      }
+      b.limit = (n: number) => {
+        limitN = n
+        return b
+      }
+      b.then = (resolve: (v: unknown) => void, reject: (v: unknown) => void) => {
+        if (failAfterFirstPage && gtId !== null) {
+          return Promise.resolve({ data: null, error: { message: 'audit page 2 down' } }).then(resolve, reject)
+        }
+        const filtered = gtId ? manyAuditRows.filter((r) => r.id > gtId!) : manyAuditRows
+        return Promise.resolve({ data: filtered.slice(0, limitN), error: null }).then(resolve, reject)
+      }
+      return b
+    }
+
+    const makePaymentsMock = (alertRows: typeof merchRow[]) => ({
+      select: vi.fn((cols: string, opts?: { head?: boolean }) => {
+        if (opts?.head) return chain({ count: 0, error: null })
+        if (cols.includes('organizers:organizer_id')) return chain({ data: [], error: null })
+        if (cols.includes('refund_blocked_reason') && cols.includes('payment_rail')) {
+          let prFilter: string[] | null = null
+          let isRegFallback = false
+          const b: Record<string, unknown> = {}
+          b.in = (col: string, vals: string[]) => {
+            if (col === 'provider_request_id') prFilter = vals
+            return b
+          }
+          b.eq = (col: string, val: string) => {
+            if (col === 'order_type' && val === 'registration') isRegFallback = true
+            return b
+          }
+          b.order = () => b
+          b.gt = () => b
+          b.limit = () => b
+          b.then = (resolve: (v: unknown) => void, reject: (v: unknown) => void) => {
+            if (isRegFallback) {
+              return Promise.resolve({ data: [], error: null }).then(resolve, reject)
+            }
+            const matched = prFilter
+              ? alertRows.filter((r) => prFilter!.includes(r.provider_request_id))
+              : []
+            return Promise.resolve({ data: matched, error: null }).then(resolve, reject)
+          }
+          return b
+        }
+        return chain({ data: [], error: null })
+      }),
+    })
+
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     supabaseAdmin.from.mockImplementation((table: string) => {
-      if (table === 'payments') {
-        const selectMock = vi.fn((cols: string, opts?: { head?: boolean }) => {
-          if (opts?.head) return chain({ count: 0, error: null })
-          if (cols.includes('organizers:organizer_id')) return chain({ data: [], error: null })
-          if (cols.includes('refund_blocked_reason') && cols.includes('payment_rail')) {
-            return chain({
-              data: [
-                {
-                  id: 'p-merch-104',
-                  order_type: 'merch_checkout',
-                  provider_request_id: 'pr-old-104',
-                  payment_rail: 'fpx',
-                  amount: 75,
-                  refund_blocked_reason: null,
-                  status: 'completed',
-                  created_at: '2026-12-10T04:00:00Z',
-                },
-              ],
-              error: null,
-            })
-          }
-          return chain({ data: [], error: null })
-        })
-        return { select: selectMock }
-      }
-      if (table === 'audit_log') {
-        return chain({ data: manyAuditRows, error: null })
-      }
-      if (table === 'payout_batches') {
-        return chain({ data: [], error: null })
-      }
+      if (table === 'payments') return makePaymentsMock([merchRow])
+      if (table === 'audit_log') return makeAuditBuilder(false)
+      if (table === 'payout_batches') return chain({ data: [], error: null })
       throw new Error(`Unexpected table ${table}`)
     })
 
@@ -337,28 +389,29 @@ describe('Security & Totals: /api/admin/billing', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.needsRefund).toHaveLength(1)
-    expect(body.needsRefund[0].providerRequestId).toBe('pr-old-104')
+    expect(body.needsRefund[0]).toMatchObject({
+      reason: 'merch_paid_after_cancel',
+      providerRequestId: 'pr-old-1004',
+    })
 
-    // Non-fatal error logging check when audit_log returns an error.
+    // Partial failure: page 2 of audit_log fails after page 1 succeeded; page-1 alert must remain.
     supabaseAdmin.from.mockImplementation((table: string) => {
-      if (table === 'payments') {
-        return {
-          select: vi.fn((_cols: string, opts?: { head?: boolean }) =>
-            opts?.head ? chain({ count: 0, error: null }) : chain({ data: [], error: null })
-          ),
-        }
-      }
-      if (table === 'audit_log') {
-        return chain({ data: null, error: { message: 'audit down' } })
-      }
+      if (table === 'payments') return makePaymentsMock([page1MerchRow])
+      if (table === 'audit_log') return makeAuditBuilder(true)
       if (table === 'payout_batches') return chain({ data: [], error: null })
       throw new Error(`Unexpected table ${table}`)
     })
     const resErr = await billingGET()
     expect(resErr.status).toBe(200)
+    const bodyErr = await resErr.json()
+    expect(bodyErr.needsRefund).toHaveLength(1)
+    expect(bodyErr.needsRefund[0]).toMatchObject({
+      reason: 'merch_paid_after_cancel',
+      providerRequestId: 'pr-old-1',
+    })
     expect(errSpy).toHaveBeenCalledWith(
       'Failed to query audit_log for needsRefund alerts:',
-      'audit down'
+      'audit page 2 down'
     )
     errSpy.mockRestore()
   })

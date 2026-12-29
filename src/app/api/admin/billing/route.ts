@@ -234,24 +234,31 @@ export async function GET() {
   }[] = []
   const seenNeedsRefundIds = new Set<string>()
   try {
-    const { data: auditRows, error: auditError } = await fetchAllPages<{
+    const auditRows: {
       id: string
       action: string
       target_id: string | null
       metadata: { provider_request_id?: string } | null
       created_at: string
-    }>((lastId) => {
+    }[] = []
+    let lastAuditId: string | null = null
+    for (;;) {
       let q = supabaseAdmin
         .from('audit_log')
         .select('id, action, target_id, metadata, created_at')
         .in('action', ['payment_duplicate_detected', 'merch_checkout_paid_after_cancel'])
         .order('id', { ascending: true })
         .limit(PAGE_SIZE)
-      if (lastId) q = q.gt('id', lastId)
-      return q
-    })
-    if (auditError) {
-      console.error('Failed to query audit_log for needsRefund alerts:', auditError.message)
+      if (lastAuditId) q = q.gt('id', lastAuditId)
+      const { data: pageData, error: auditError } = await q
+      if (auditError) {
+        console.error('Failed to query audit_log for needsRefund alerts:', auditError.message)
+        break
+      }
+      const page = (pageData ?? []) as typeof auditRows
+      auditRows.push(...page)
+      if (page.length < PAGE_SIZE) break
+      lastAuditId = page[page.length - 1].id
     }
 
     const prIds = new Set<string>()
@@ -315,20 +322,7 @@ export async function GET() {
     }
 
     // Fallback: any completed registration payment marked not_applicable (duplicate).
-    const { data: dupRegs, error: dupRegsError } = await supabaseAdmin
-      .from('payments')
-      .select('id, order_type, provider_request_id, payment_rail, amount, refund_blocked_reason, status, created_at')
-      .eq('order_type', 'registration')
-      .eq('settlement_status', 'not_applicable')
-      .eq('status', 'completed')
-      .order('created_at', { ascending: false })
-      .limit(50)
-
-    if (dupRegsError) {
-      console.error('Failed to query duplicate registration payments for needsRefund alerts:', dupRegsError.message)
-    }
-
-    for (const p of (dupRegs ?? []) as {
+    const dupRegs: {
       id: string
       order_type: string
       provider_request_id: string | null
@@ -336,7 +330,30 @@ export async function GET() {
       amount: number | string
       refund_blocked_reason: string | null
       created_at: string
-    }[]) {
+    }[] = []
+    let lastDupId: string | null = null
+    for (;;) {
+      let q = supabaseAdmin
+        .from('payments')
+        .select('id, order_type, provider_request_id, payment_rail, amount, refund_blocked_reason, status, created_at')
+        .eq('order_type', 'registration')
+        .eq('settlement_status', 'not_applicable')
+        .eq('status', 'completed')
+        .order('id', { ascending: true })
+        .limit(PAGE_SIZE)
+      if (lastDupId) q = q.gt('id', lastDupId)
+      const { data: pageData, error: dupRegsError } = await q
+      if (dupRegsError) {
+        console.error('Failed to query duplicate registration payments for needsRefund alerts:', dupRegsError.message)
+        break
+      }
+      const page = (pageData ?? []) as typeof dupRegs
+      dupRegs.push(...page)
+      if (page.length < PAGE_SIZE) break
+      lastDupId = page[page.length - 1].id
+    }
+
+    for (const p of dupRegs) {
       if (seenNeedsRefundIds.has(p.id)) continue
       seenNeedsRefundIds.add(p.id)
       needsRefund.push({

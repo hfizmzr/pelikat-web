@@ -44,6 +44,11 @@ BEGIN
     ('registration', v_reg_paid, v_runner_id, 'hitpay', v_pr_real, 50.00, 'MYR', 'completed', 'unsettled'),
     ('registration', v_reg_paid, v_runner_id, 'hitpay', v_pr_dup,  50.00, 'MYR', 'completed', 'not_applicable');
 
+  -- Temporarily mark the real payment refunded so NO other completed payment
+  -- exists — proving the duplicate guard (settlement_status <> 'not_applicable')
+  -- alone prevents the registration from becoming 'refunded'.
+  update public.payments set status = 'refunded', refunded_amount = 50.00 where provider_request_id = v_pr_real;
+
   -- Refunding the duplicate payment MUST leave the registration 'paid'.
   perform public.apply_payment_refund(v_pr_dup, 50.00, 'ref-dup', null);
 
@@ -57,7 +62,9 @@ BEGIN
     raise exception 'FAIL: duplicate payment row should be refunded, got %', v_status;
   end if;
 
-  -- Refunding the real payment (no other active completed payment left) MUST mark registration 'refunded'.
+  -- Restore the real payment to completed, then refund it (no other active
+  -- completed payment left) — MUST mark registration 'refunded'.
+  update public.payments set status = 'completed', refunded_amount = 0.00 where provider_request_id = v_pr_real;
   perform public.apply_payment_refund(v_pr_real, 50.00, 'ref-real', null);
 
   select payment_status into v_status from public.registrations where id = v_reg_paid;
@@ -75,7 +82,7 @@ BEGIN
       'registration', v_reg_waived, null, null, v_runner_id, 50.00, 'MYR', null, null
     );
   exception when others then
-    if sqlerrm like '%Registration is already paid%' then
+    if sqlstate = 'P0001' and sqlerrm like '%Registration is already paid%' then
       v_raised := true;
     else
       raise;
@@ -93,7 +100,7 @@ BEGIN
       'registration', v_reg_waived, null, null, v_runner_id, 50.00, 'MYR', null, null
     );
   exception when others then
-    if sqlerrm like '%Registration is already paid%' then
+    if sqlstate = 'P0001' and sqlerrm like '%Registration is already paid%' then
       v_raised := true;
     else
       raise;
@@ -117,7 +124,7 @@ BEGIN
       'registration', v_reg_waived, null, null, v_runner_id, 50.00, 'MYR', null, null
     );
   exception when others then
-    if sqlerrm like '%Registration is already paid%' then
+    if sqlstate = 'P0001' and sqlerrm like '%Registration is already paid%' then
       v_raised := true;
     else
       raise;
