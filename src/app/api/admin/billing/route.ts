@@ -219,6 +219,160 @@ export async function GET() {
 
   const readyBatchCount = (batches ?? []).filter((b) => b.status === 'ready').length
 
+  // Best-effort query for duplicate / paid-after-cancel payments needing refund.
+  // Never changes rawGrossVolume or fails the billing summary if audit_log is unavailable.
+  const needsRefund: {
+    id: string
+    reason: 'duplicate_registration' | 'merch_paid_after_cancel'
+    providerRequestId: string | null
+    orderType: string
+    amount: number
+    paymentRail: string | null
+    refundBlockedReason: string | null
+    description: string
+    createdAt: string
+  }[] = []
+  const seenNeedsRefundIds = new Set<string>()
+  try {
+    const auditRows: {
+      id: string
+      action: string
+      target_id: string | null
+      metadata: { provider_request_id?: string } | null
+      created_at: string
+    }[] = []
+    let lastAuditId: string | null = null
+    for (;;) {
+      let q = supabaseAdmin
+        .from('audit_log')
+        .select('id, action, target_id, metadata, created_at')
+        .in('action', ['payment_duplicate_detected', 'merch_checkout_paid_after_cancel'])
+        .order('id', { ascending: true })
+        .limit(PAGE_SIZE)
+      if (lastAuditId) q = q.gt('id', lastAuditId)
+      const { data: pageData, error: auditError } = await q
+      if (auditError) {
+        console.error('Failed to query audit_log for needsRefund alerts:', auditError.message)
+        break
+      }
+      const page = (pageData ?? []) as typeof auditRows
+      auditRows.push(...page)
+      if (page.length < PAGE_SIZE) break
+      lastAuditId = page[page.length - 1].id
+    }
+
+    const prIds = new Set<string>()
+    const reasonByPr = new Map<string, 'duplicate_registration' | 'merch_paid_after_cancel'>()
+    for (const row of auditRows) {
+      const prId = row.metadata?.provider_request_id
+      if (!prId || typeof prId !== 'string') continue
+      prIds.add(prId)
+      if (!reasonByPr.has(prId)) {
+        reasonByPr.set(
+          prId,
+          row.action === 'payment_duplicate_detected'
+            ? 'duplicate_registration'
+            : 'merch_paid_after_cancel',
+        )
+      }
+    }
+
+    const prIdList = Array.from(prIds)
+    const CHUNK_SIZE = 200
+    for (let i = 0; i < prIdList.length; i += CHUNK_SIZE) {
+      const chunk = prIdList.slice(i, i + CHUNK_SIZE)
+      const { data: flaggedPayments, error: flaggedError } = await supabaseAdmin
+        .from('payments')
+        .select('id, order_type, provider_request_id, payment_rail, amount, refund_blocked_reason, status, created_at')
+        .in('provider_request_id', chunk)
+        .eq('status', 'completed')
+
+      if (flaggedError) {
+        console.error('Failed to query flagged payments for needsRefund alerts:', flaggedError.message)
+        continue
+      }
+
+      for (const p of (flaggedPayments ?? []) as {
+        id: string
+        order_type: string
+        provider_request_id: string | null
+        payment_rail: string | null
+        amount: number | string
+        refund_blocked_reason: string | null
+        created_at: string
+      }[]) {
+        if (!p.provider_request_id || seenNeedsRefundIds.has(p.id)) continue
+        const reason = reasonByPr.get(p.provider_request_id) ?? 'duplicate_registration'
+        seenNeedsRefundIds.add(p.id)
+        needsRefund.push({
+          id: p.id,
+          reason,
+          providerRequestId: p.provider_request_id,
+          orderType: p.order_type,
+          amount: Number(p.amount ?? 0),
+          paymentRail: p.payment_rail,
+          refundBlockedReason: p.refund_blocked_reason,
+          description:
+            reason === 'duplicate_registration'
+              ? 'Duplicate race registration payment'
+              : 'Merch payment received after checkout cancel',
+          createdAt: p.created_at,
+        })
+      }
+    }
+
+    // Fallback: any completed registration payment marked not_applicable (duplicate).
+    const dupRegs: {
+      id: string
+      order_type: string
+      provider_request_id: string | null
+      payment_rail: string | null
+      amount: number | string
+      refund_blocked_reason: string | null
+      created_at: string
+    }[] = []
+    let lastDupId: string | null = null
+    for (;;) {
+      let q = supabaseAdmin
+        .from('payments')
+        .select('id, order_type, provider_request_id, payment_rail, amount, refund_blocked_reason, status, created_at')
+        .eq('order_type', 'registration')
+        .eq('settlement_status', 'not_applicable')
+        .eq('status', 'completed')
+        .order('id', { ascending: true })
+        .limit(PAGE_SIZE)
+      if (lastDupId) q = q.gt('id', lastDupId)
+      const { data: pageData, error: dupRegsError } = await q
+      if (dupRegsError) {
+        console.error('Failed to query duplicate registration payments for needsRefund alerts:', dupRegsError.message)
+        break
+      }
+      const page = (pageData ?? []) as typeof dupRegs
+      dupRegs.push(...page)
+      if (page.length < PAGE_SIZE) break
+      lastDupId = page[page.length - 1].id
+    }
+
+    for (const p of dupRegs) {
+      if (seenNeedsRefundIds.has(p.id)) continue
+      seenNeedsRefundIds.add(p.id)
+      needsRefund.push({
+        id: p.id,
+        reason: 'duplicate_registration',
+        providerRequestId: p.provider_request_id,
+        orderType: p.order_type,
+        amount: Number(p.amount ?? 0),
+        paymentRail: p.payment_rail,
+        refundBlockedReason: p.refund_blocked_reason,
+        description: 'Duplicate race registration payment',
+        createdAt: p.created_at,
+      })
+    }
+  } catch (err) {
+    // Non-fatal: keep billing summary available even if optional alert query fails.
+    console.error('Failed to load needsRefund alerts:', err)
+  }
+
   return NextResponse.json({
     success: true,
     summary: {
@@ -234,5 +388,6 @@ export async function GET() {
       readyBatchCount,
     },
     ledger: ledger.slice(0, 50),
+    needsRefund,
   })
 }

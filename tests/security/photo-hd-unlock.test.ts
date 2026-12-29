@@ -234,10 +234,21 @@ describe('purchase status, resume, cancel and credits', () => {
     expect(h.django[0].body).toMatchObject({ photo_purchase_id: PURCHASE, order_type: 'photo_unlock' })
   })
 
-  it('cancels through the RPC', async () => {
+  it('cancels through the RPC and best-effort POST /payments/cancel', async () => {
     h.rpc.photo_cancel_purchase = { data: false, error: null }
     expect((await actions.cancelPhotoPurchase(PURCHASE, EVENT)).ok).toBe(false)
+    expect(h.django).toHaveLength(0)
+
     h.rpc.photo_cancel_purchase = { data: true, error: null }
+    expect((await actions.cancelPhotoPurchase(PURCHASE, EVENT)).ok).toBe(true)
+    expect(h.django[0]).toMatchObject({
+      endpoint: '/payments/cancel',
+      body: { order_type: 'photo_unlock', target_id: PURCHASE },
+    })
+
+    h.djangoImpl = () => {
+      throw new Error('django unreachable')
+    }
     expect((await actions.cancelPhotoPurchase(PURCHASE, EVENT)).ok).toBe(true)
   })
 

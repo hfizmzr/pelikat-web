@@ -173,6 +173,17 @@ export async function cancelPhotoPurchase(purchaseId: string, eventId: string): 
   const { data, error } = await supabase.rpc('photo_cancel_purchase', { p_purchase_id: purchaseId })
   if (error) return { ok: false, error: error.message }
   if (!data) return { ok: false, error: 'This purchase can no longer be cancelled.' }
+
+  // Best-effort void any pending HitPay payment request so the old link closes.
+  try {
+    await fetchDjangoApi('/payments/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ order_type: 'photo_unlock', target_id: purchaseId }),
+    })
+  } catch (err) {
+    console.warn('Could not cancel HitPay PR for photo purchase', purchaseId, err)
+  }
+
   revalidateGallery(eventId)
   return { ok: true, data: undefined }
 }

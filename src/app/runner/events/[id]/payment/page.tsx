@@ -36,6 +36,7 @@ type HitpayPhase =
   | 'pending_still'
   | 'failed'
   | 'expired'
+  | 'refunded'
 
 interface CheckoutIntent {
   checkoutUrl: string
@@ -109,6 +110,42 @@ export default function PaymentPage() {
       setPhase('awaiting')
     }
   }, [])
+
+  // ── HitPay: silent check on plain re-entry ────────────────────
+  // If a runner closed the tab before HitPay redirected back (no ?reference=
+  // or ?status=), reopening /payment while registration is still pending
+  // checks Django once so a completed payment immediately flips to confirmed.
+  const checkedInitialStatusRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (loading || !registration || phase !== 'idle') return
+    if (registration.payment_status !== 'pending') return
+    const raw = registration.race_categories?.price
+    if (raw != null && Number(raw) === 0) return
+    if (checkedInitialStatusRef.current === registration.id) return
+    checkedInitialStatusRef.current = registration.id
+
+    let cancelled = false
+    let settled = false
+    ;(async () => {
+      try {
+        const res = await getPaymentStatus(registration.id)
+        if (!cancelled && (res?.status === 'completed' || res?.status === 'paid')) {
+          setPhase('confirmed')
+        }
+      } catch {
+        // 404 (no payment intent yet) or transient error: stay cleanly in idle.
+      } finally {
+        settled = true
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      if (!settled && checkedInitialStatusRef.current === registration.id) {
+        checkedInitialStatusRef.current = null
+      }
+    }
+  }, [loading, registration, phase])
 
   // ── HitPay: hosted-checkout handoff ───────────────────────────
   const redirectedRef = useRef(false)
@@ -248,18 +285,22 @@ export default function PaymentPage() {
         .select('bib_number, payment_status')
         .eq('id', registrationId)
         .single()
-      if (cancelled || !data) return
-      if (data.bib_number) setBibNumber(data.bib_number)
-      // The order summary above reads the registration, so it must not stay on "Pending".
-      setRegistration((prev) =>
-        prev
-          ? {
-              ...prev,
-              bib_number: data.bib_number ?? prev.bib_number,
-              payment_status: data.payment_status ?? prev.payment_status,
-            }
-          : prev
-      )
+      if (!cancelled && data) {
+        // The order summary above reads the registration, so it must not stay on "Pending".
+        if (data.payment_status) {
+          setRegistration((prev) =>
+            prev
+              ? { ...prev, bib_number: data.bib_number ?? prev.bib_number, payment_status: data.payment_status }
+              : prev
+          )
+        }
+        if (data.payment_status === 'refunded') {
+          setBibNumber(null)
+          setPhase('refunded')
+        } else if (data.bib_number) {
+          setBibNumber(data.bib_number)
+        }
+      }
     })()
     return () => {
       cancelled = true
@@ -431,6 +472,17 @@ export default function PaymentPage() {
             )}
 
             {phase === 'pending_still' && <StillConfirmingState />}
+
+            {phase === 'refunded' && (
+              <SectionCard
+                title="Registration refunded"
+                description="This payment has been refunded and this registration is no longer active."
+              >
+                <Button asChild variant="secondary" size="lg" className="w-full">
+                  <Link href={`/runner/events/${id}`}>Back to event</Link>
+                </Button>
+              </SectionCard>
+            )}
           </div>
         )}
       </div>

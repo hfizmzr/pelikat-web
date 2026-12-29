@@ -148,6 +148,15 @@ export async function createHitpayCheckout(input: {
       providerRequestId: result.provider_request_id,
     }
   } catch (e) {
+    if (
+      e instanceof DjangoApiError &&
+      e.status === 409 &&
+      typeof e.body === 'object' &&
+      e.body !== null &&
+      (e.body as { already_paid?: boolean }).already_paid === true
+    ) {
+      return { ok: true, alreadyPaid: true }
+    }
     return checkoutErrorResult(e)
   }
 }
