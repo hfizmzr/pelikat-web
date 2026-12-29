@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { AdminCard, WIDE } from '@/components/admin/admin-card'
+import { NeedsRefundCard, type NeedsRefundItem } from '@/components/admin/needs-refund-card'
 import { RefundPaymentButton } from '@/components/organizer/refund-payment-button'
 import { DetailRow } from '@/components/app/detail-row'
 import { Notice } from '@/components/app/notice'
@@ -154,6 +155,7 @@ function exportLedgerToCSV(ledger: BillingLedgerRow[]) {
 export default function AdminBillingPage() {
   const [summary, setSummary] = useState<BillingSummary | null>(null)
   const [ledger, setLedger] = useState<BillingLedgerRow[]>([])
+  const [needsRefund, setNeedsRefund] = useState<NeedsRefundItem[]>([])
   const [batches, setBatches] = useState<PayoutBatchRow[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -182,6 +184,7 @@ export default function AdminBillingPage() {
         if (billingJson.success) {
           setSummary(billingJson.summary)
           setLedger(billingJson.ledger ?? [])
+          setNeedsRefund(billingJson.needsRefund ?? [])
         } else {
           toast.error(billingJson.error || 'Failed to fetch billing data')
         }
@@ -363,6 +366,8 @@ export default function AdminBillingPage() {
           <StatTile key={m.label} compact label={m.label} value={m.value} hint={m.sub} />
         ))}
       </div>
+
+      <NeedsRefundCard items={needsRefund} onRefunded={() => fetchAll(payoutStatus)} />
 
       <Tabs defaultValue="ledger" className="gap-4">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">

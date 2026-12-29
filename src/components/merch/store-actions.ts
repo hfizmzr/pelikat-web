@@ -230,6 +230,16 @@ export async function cancelMerchCheckout(id: string): Promise<MerchActionResult
   if (error) return { ok: false, error: error.message }
   if (!data) return { ok: false, error: 'This order can no longer be cancelled.' }
 
+  // Best-effort void any pending HitPay payment request so the old link closes.
+  try {
+    await fetchDjangoApi('/payments/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ order_type: 'merch_checkout', target_id: id }),
+    })
+  } catch (err) {
+    console.warn('Could not cancel HitPay PR for merch checkout', id, err)
+  }
+
   revalidateRunnerMerch()
   return { ok: true, data: undefined }
 }
