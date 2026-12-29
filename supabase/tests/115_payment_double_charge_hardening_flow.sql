@@ -17,15 +17,20 @@ DECLARE
   v_status     text;
   v_raised     boolean;
 BEGIN
-  -- Borrow existing IDs from the database so foreign keys pass.
+  -- Borrow one runner profile, then create an isolated event + category inside
+  -- this rollback transaction so registrations_event_runner_unique can never collide.
   select id into v_runner_id from public.runner_profiles limit 1;
-  select c.id, c.event_id into v_cat_id, v_event_id
-  from public.race_categories c
-  limit 1;
-
-  if v_runner_id is null or v_cat_id is null then
-    raise exception 'Need at least one runner_profile and race_category to run test 115';
+  if v_runner_id is null then
+    raise exception 'Need at least one runner_profile to run test 115';
   end if;
+
+  insert into public.events (name, event_date, event_type)
+  values ('Test 115 Isolated Event ' || gen_random_uuid()::text, current_date + 30, 'physical')
+  returning id into v_event_id;
+
+  insert into public.race_categories (event_id, name, price)
+  values (v_event_id, 'Test 115 10K', 50.00)
+  returning id into v_cat_id;
 
   -- 1. Create a temporary paid registration with a real payment + duplicate payment.
   insert into public.registrations (event_id, category_id, runner_id, payment_status)

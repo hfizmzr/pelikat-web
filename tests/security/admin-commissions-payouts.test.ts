@@ -289,6 +289,80 @@ describe('Security & Totals: /api/admin/billing', () => {
     })
   })
 
+  it('finds an unresolved merch refund beyond 100 audit rows and logs non-fatal alert errors', async () => {
+    const manyAuditRows = Array.from({ length: 105 }, (_, i) => ({
+      id: `a-${String(i).padStart(4, '0')}`,
+      action: 'merch_checkout_paid_after_cancel',
+      target_id: `chk-${i}`,
+      metadata: { provider_request_id: `pr-old-${i}` },
+      created_at: '2026-12-10T03:00:00Z',
+    }))
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    supabaseAdmin.from.mockImplementation((table: string) => {
+      if (table === 'payments') {
+        const selectMock = vi.fn((cols: string, opts?: { head?: boolean }) => {
+          if (opts?.head) return chain({ count: 0, error: null })
+          if (cols.includes('organizers:organizer_id')) return chain({ data: [], error: null })
+          if (cols.includes('refund_blocked_reason') && cols.includes('payment_rail')) {
+            return chain({
+              data: [
+                {
+                  id: 'p-merch-104',
+                  order_type: 'merch_checkout',
+                  provider_request_id: 'pr-old-104',
+                  payment_rail: 'fpx',
+                  amount: 75,
+                  refund_blocked_reason: null,
+                  status: 'completed',
+                  created_at: '2026-12-10T04:00:00Z',
+                },
+              ],
+              error: null,
+            })
+          }
+          return chain({ data: [], error: null })
+        })
+        return { select: selectMock }
+      }
+      if (table === 'audit_log') {
+        return chain({ data: manyAuditRows, error: null })
+      }
+      if (table === 'payout_batches') {
+        return chain({ data: [], error: null })
+      }
+      throw new Error(`Unexpected table ${table}`)
+    })
+
+    const res = await billingGET()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.needsRefund).toHaveLength(1)
+    expect(body.needsRefund[0].providerRequestId).toBe('pr-old-104')
+
+    // Non-fatal error logging check when audit_log returns an error.
+    supabaseAdmin.from.mockImplementation((table: string) => {
+      if (table === 'payments') {
+        return {
+          select: vi.fn((_cols: string, opts?: { head?: boolean }) =>
+            opts?.head ? chain({ count: 0, error: null }) : chain({ data: [], error: null })
+          ),
+        }
+      }
+      if (table === 'audit_log') {
+        return chain({ data: null, error: { message: 'audit down' } })
+      }
+      if (table === 'payout_batches') return chain({ data: [], error: null })
+      throw new Error(`Unexpected table ${table}`)
+    })
+    const resErr = await billingGET()
+    expect(resErr.status).toBe(200)
+    expect(errSpy).toHaveBeenCalledWith(
+      'Failed to query audit_log for needsRefund alerts:',
+      'audit down'
+    )
+    errSpy.mockRestore()
+  })
+
   it('excludes merch_checkout parents when children exist but includes unsplit captures once', async () => {
     supabaseAdmin.from.mockImplementation((table: string) => {
       if (table === 'payments') {
