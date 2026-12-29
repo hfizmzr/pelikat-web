@@ -3,6 +3,7 @@ import { rankWithinFilter } from '@/lib/leaderboard-rank'
 import { formatFinishTime, normalizeGender } from '@/lib/physical-leaderboard'
 import { rowsToCsv } from '@/lib/utils'
 import { NextRequest, NextResponse } from 'next/server'
+import { malaysiaToday } from '@/lib/event-dates'
 
 const PAGE_SIZE = 1000
 
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
 
   const csvHeaders = {
     'Content-Type': 'text/csv',
-    'Content-Disposition': `attachment; filename="leaderboard-${new Date().toISOString().slice(0, 10)}.csv"`,
+    'Content-Disposition': `attachment; filename="leaderboard-${malaysiaToday()}.csv"`,
   }
 
   if (event_type === 'physical') {

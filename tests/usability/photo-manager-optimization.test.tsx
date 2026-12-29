@@ -94,6 +94,7 @@ describe('getEventPhotoSummary', () => {
   it('uses get_event_photo_summary RPC when available and derives gallery/rejected counts', async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: {
+        photos: 90,
         total: 120,
         auto: 80,
         review: 15,
@@ -115,6 +116,7 @@ describe('getEventPhotoSummary', () => {
     expect(from).not.toHaveBeenCalled()
     expect(summary.error).toBeNull()
     expect(summary.stats).toEqual({
+      photos: 90,
       total: 120,
       auto: 80,
       review: 15,
@@ -170,7 +172,7 @@ describe('getEventPhotoSummary', () => {
     const summary = await getEventPhotoSummary(supabase, 'evt-1', 'b1')
 
     expect(summary.error).toBeNull()
-    expect(summary.stats).toEqual({ total: 10, auto: 4, review: 3, confirmed: 2, discarded: 1 })
+    expect(summary.stats).toEqual({ photos: 10, total: 10, auto: 4, review: 3, confirmed: 2, discarded: 1 })
     expect(summary.galleryCount).toBe(6)
     expect(summary.rejectedCount).toBe(1)
     expect(summary.batches).toEqual([

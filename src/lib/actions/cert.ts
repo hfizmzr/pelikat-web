@@ -7,6 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getSurfaceTheme, hasThemeInput, type SurfaceEventInput } from '@/lib/theme/surface'
 import { storageAssetUrl } from '@/lib/theme/assets'
 import type { ResolvedTheme } from '@/lib/theme/types'
+import { malaysiaDate, malaysiaToday } from '@/lib/event-dates'
 
 interface CertResult {
   cert_url: string
@@ -145,7 +146,7 @@ export async function generateBadgeCertificate(input: {
       runner_name: profile?.full_name || 'Pelikat Runner',
       event_name: eventName,
       bib_number: bibNumber,
-      event_date: new Date(badge.awarded_at).toISOString().slice(0, 10),
+      event_date: malaysiaDate(badge.awarded_at),
       registration_id: `runner_${input.runnerId}_${input.badgeKey}${input.eventId ? `_${input.eventId.slice(0, 8)}` : ''}`,
       ...(certTheme ? { theme: certTheme } : {}),
     }),
@@ -220,7 +221,7 @@ export async function generateVirtualEventCertificate(input: { eventId: string }
       runner_name: profile.full_name || 'Pelikat Runner',
       event_name: event.name,
       bib_number: '—',
-      event_date: new Date().toISOString().slice(0, 10),
+      event_date: malaysiaToday(),
       registration_id: `virtual_${input.eventId.slice(0, 8)}_${profile.id.slice(0, 8)}`,
       ...(certTheme ? { theme: certTheme } : {}),
     }),

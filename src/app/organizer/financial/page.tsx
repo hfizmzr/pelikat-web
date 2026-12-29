@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils'
 import { CircleAlert } from 'lucide-react'
 import type { Metadata } from 'next'
+import { malaysiaDate, malaysiaToday } from '@/lib/event-dates'
 
 type FinancialPaymentRow = {
   id: string
@@ -213,16 +214,16 @@ export default async function OrganizerFinancialPage() {
   })
 
   // Monthly gross breakdown (last 6 months)
-  const now = new Date()
+  const grossByMonth = new Map<string, number>()
+  for (const p of completedPayments) {
+    const monthKey = malaysiaDate(p.created_at).slice(0, 7)
+    grossByMonth.set(monthKey, (grossByMonth.get(monthKey) ?? 0) + p.gross)
+  }
+  const [year, month] = malaysiaToday().split('-').map(Number)
   const monthlyData = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
-    const label = d.toLocaleDateString('en-MY', { month: 'short', year: '2-digit' })
-    const revenue = completedPayments
-      .filter((p) => {
-        const pd = new Date(p.created_at)
-        return pd.getMonth() === d.getMonth() && pd.getFullYear() === d.getFullYear()
-      })
-      .reduce((sum, p) => sum + p.gross, 0)
+    const firstDay = new Date(Date.UTC(year, month - 1 - (5 - i), 1))
+    const label = firstDay.toLocaleDateString('en-MY', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+    const revenue = grossByMonth.get(firstDay.toISOString().slice(0, 7)) ?? 0
     return { label, revenue }
   })
   const maxMonthly = Math.max(...monthlyData.map((m) => m.revenue), 1)
@@ -242,7 +243,7 @@ export default async function OrganizerFinancialPage() {
       Number(p.fee.toFixed(2)),
       Number(p.net.toFixed(2)),
       '—',
-      p.created_at.slice(0, 10),
+      malaysiaDate(p.created_at),
     ]),
     ...batches.map((b) => [
       'Payout Batch',
@@ -255,7 +256,7 @@ export default async function OrganizerFinancialPage() {
       Number(Number(b.fee_total ?? 0).toFixed(2)),
       Number(Number(b.net_payout ?? 0).toFixed(2)),
       b.transfer_reference ?? '—',
-      (b.disbursed_at ?? b.period_closed_at ?? b.created_at).slice(0, 10),
+      malaysiaDate(b.disbursed_at ?? b.period_closed_at ?? b.created_at),
     ]),
   ]
 
@@ -272,7 +273,7 @@ export default async function OrganizerFinancialPage() {
         description="Gross revenue, Pelikat commission, net organizer payouts, and bank settlement status"
         actions={
           <ExportCsvButton
-            filename={`financial-report-${new Date().toISOString().slice(0, 10)}.csv`}
+            filename={`financial-report-${malaysiaToday()}.csv`}
             headers={[
               'Record Type',
               'Stream / Scope',
@@ -374,7 +375,7 @@ export default async function OrganizerFinancialPage() {
             </TableHeader>
             <TableBody>
               {batches.map((b) => {
-                const date = (b.disbursed_at ?? b.period_closed_at ?? b.created_at).slice(0, 10)
+                const date = malaysiaDate(b.disbursed_at ?? b.period_closed_at ?? b.created_at)
                 return (
                   <TableRow key={b.id}>
                     <TableCell className="pl-6 align-top whitespace-normal">
@@ -469,7 +470,7 @@ export default async function OrganizerFinancialPage() {
                     <TableCell className="pl-6 align-top whitespace-normal">
                       <p className="font-medium">{STREAM_LABELS[p.order_type] ?? statusLabel(p.order_type)}</p>
                       <p className="text-[13px] text-muted-foreground @3xl:hidden">
-                        {p.created_at.slice(0, 10)} · {p.feePct.toFixed(2)}% fee
+                        {malaysiaDate(p.created_at)} · {p.feePct.toFixed(2)}% fee
                       </p>
                       {tag('mt-1.5 @3xl:hidden')}
                     </TableCell>
@@ -480,12 +481,12 @@ export default async function OrganizerFinancialPage() {
                       <p className="text-[13px] text-muted-foreground @3xl:hidden">of {rm(p.gross)}</p>
                     </TableCell>
                     <TableCell className={WIDE}>{tag()}</TableCell>
-                    <TableCell className={cn(WIDE, 'tabular-nums text-muted-foreground')}>{p.created_at.slice(0, 10)}</TableCell>
+                    <TableCell className={cn(WIDE, 'tabular-nums text-muted-foreground')}>{malaysiaDate(p.created_at)}</TableCell>
                     <TableCell className="pr-6 text-right align-top">
                       {canRefund && p.provider_request_id ? (
                         <RefundPaymentButton
                           providerRequestId={p.provider_request_id}
-                          description={`${STREAM_LABELS[p.order_type] ?? statusLabel(p.order_type)} (${p.created_at.slice(0, 10)})`}
+                          description={`${STREAM_LABELS[p.order_type] ?? statusLabel(p.order_type)} (${malaysiaDate(p.created_at)})`}
                           amount={p.gross}
                           paymentRail={p.payment_rail}
                           refundBlockedReason={p.refund_blocked_reason}

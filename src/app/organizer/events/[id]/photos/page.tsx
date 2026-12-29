@@ -79,7 +79,7 @@ export default async function OrganizerEventPhotosPage({
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile label="Photos" value={stats.total.toLocaleString()} />
+        <StatTile label="Photos" value={stats.photos.toLocaleString()} />
         <StatTile label="Auto-tagged" value={stats.auto.toLocaleString()} />
         <StatTile
           label="Need review"

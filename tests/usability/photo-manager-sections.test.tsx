@@ -31,6 +31,7 @@ const tag = (id: string, over: Partial<PhotoWithUrl> = {}): PhotoWithUrl => ({
   status: 'review',
   registration_id: null,
   runner_id: null,
+  reviewed_at: null,
   fileName: `${id}.jpg`,
   url: null,
   ownerType: 'organizer',
@@ -71,6 +72,20 @@ describe('PhotoPagination', () => {
 })
 
 describe('photo sections', () => {
+  it('review: a bib someone sent back says so instead of "no match"', () => {
+    const photo = group([tag('t1', { reviewed_at: '2026-12-29T01:00:00Z' })])
+    render(<PhotoReviewSection photos={[photo]} total={1} position={position} />)
+    expect(screen.getAllByText('Sent back for review').length).toBeGreaterThan(0)
+    expect(screen.queryByText('No registration match found')).not.toBeInTheDocument()
+  })
+
+  it('review: a restored tag with no bib read is still "no match"', () => {
+    const photo = group([tag('t1', { bib_number: null, reviewed_at: '2026-12-29T01:00:00Z' })])
+    render(<PhotoReviewSection photos={[photo]} total={1} position={position} />)
+    expect(screen.queryByText('Sent back for review')).not.toBeInTheDocument()
+    expect(screen.getAllByText('No registration match found').length).toBeGreaterThan(0)
+  })
+
   it('review: only bibs still waiting get the confirm and reject buttons', () => {
     const photo = group([
       tag('t1'),

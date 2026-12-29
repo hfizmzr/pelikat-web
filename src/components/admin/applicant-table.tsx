@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { WIDE } from './admin-card'
 import { Initials, ITEMS_PER_PAGE, TableSortHeader, TablePagination } from './table-shared'
 import type { Organizer } from './types'
+import { formatMoment } from '@/lib/event-dates'
 
 interface ApplicantTableProps {
   applicants: Organizer[]
@@ -96,7 +97,7 @@ export function ApplicantTable({
 
   const sorted = (key: SortKey) => (sortKey === key ? sortDirection : undefined)
   const applied = (applicant: Organizer) =>
-    new Date(applicant.created_at).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })
+    formatMoment(applicant.created_at, { day: 'numeric', month: 'short', year: 'numeric' })
 
   return (
     <>

@@ -72,6 +72,8 @@ export default function PaymentPage() {
     events: { name: string; event_date: string; location?: string; event_type?: string }
     race_categories: { name: string; price: number }
   } | null>(null)
+  // What was really charged; the category price can change after someone has paid.
+  const [paidAmount, setPaidAmount] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -273,7 +275,7 @@ export default function PaymentPage() {
     }
   }, [watching, registrationId, supabase])
 
-  // ── Confirmed: pull the assigned BIB from the registration row ─
+  // ── Confirmed: pull the assigned BIB and status from the registration row ─
   useEffect(() => {
     if (phase !== 'confirmed' || !registrationId) return
     let cancelled = false
@@ -284,6 +286,7 @@ export default function PaymentPage() {
         .eq('id', registrationId)
         .single()
       if (!cancelled && data) {
+        // The order summary above reads the registration, so it must not stay on "Pending".
         if (data.payment_status) {
           setRegistration((prev) =>
             prev
@@ -303,6 +306,29 @@ export default function PaymentPage() {
       cancelled = true
     }
   }, [phase, registrationId, supabase])
+
+  // ── Paid: read the amount charged from the payment itself ─────
+  const isPaid = registration?.payment_status === 'paid'
+  useEffect(() => {
+    if (!isPaid || !registrationId) return
+    let cancelled = false
+    ;(async () => {
+      // confirm_payment marks a duplicate charge 'not_applicable': skip those.
+      const { data } = await supabase
+        .from('payments')
+        .select('amount')
+        .eq('registration_id', registrationId)
+        .in('status', ['completed', 'partially_refunded'])
+        .neq('settlement_status', 'not_applicable')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle()
+      if (!cancelled && data?.amount != null) setPaidAmount(Number(data.amount))
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [isPaid, registrationId, supabase])
 
   // ── Focus management on state transitions ─────────────────────
   const stateRegionRef = useRef<HTMLDivElement>(null)
@@ -358,6 +384,8 @@ export default function PaymentPage() {
   const rawPrice = registration.race_categories?.price
   const isFreeCategory = rawPrice != null && Number(rawPrice) === 0
   const amount = rawPrice ?? 0
+  const totalLabel =
+    paidAmount != null ? 'Total paid' : isConfirmedStatus(registration.payment_status) && !isFreeCategory ? 'Price' : 'Total to pay'
 
   return (
     <div className="flex w-full flex-col">
@@ -381,8 +409,8 @@ export default function PaymentPage() {
               <StatusTag status={registration.payment_status} />
             </DetailRow>
             <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-border pt-4">
-              <dt className="font-semibold">Total to pay</dt>
-              <dd className="text-2xl font-semibold tabular-nums">{isFreeCategory ? 'Free (RM 0)' : `RM ${amount}`}</dd>
+              <dt className="font-semibold">{totalLabel}</dt>
+              <dd className="text-2xl font-semibold tabular-nums">{paidAmount != null ? `RM ${paidAmount}` : isFreeCategory ? 'Free (RM 0)' : `RM ${amount}`}</dd>
             </div>
           </dl>
         </SectionCard>

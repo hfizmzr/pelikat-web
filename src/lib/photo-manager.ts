@@ -8,7 +8,7 @@ export const REVIEW_PAGE_SIZE = 24
 export const GALLERY_PAGE_SIZE = 24
 export const REJECTED_PAGE_SIZE = 24
 const PHOTO_TAG_COLUMNS =
-  'id, storage_path, bib_number, confidence, status, registration_id, runner_id, created_at'
+  'id, storage_path, bib_number, confidence, status, registration_id, runner_id, created_at, reviewed_at'
 const SIBLING_PATH_CHUNK_SIZE = 15
 const REGISTRATION_ID_CHUNK_SIZE = 200
 
@@ -31,6 +31,8 @@ type PhotoTagRecord = {
   status: string | null
   registration_id: string | null
   runner_id: string | null
+  /** Set when a person, not the bib reader, last changed the status. */
+  reviewed_at: string | null
 }
 
 export type PhotoWithUrl = PhotoTagRecord & {
@@ -121,6 +123,7 @@ export async function loadPhotoManager(
   }))
 
   const stats = {
+    photos: summary.stats.photos,
     total: summary.stats.total,
     auto: summary.stats.auto,
     review: summary.stats.review,

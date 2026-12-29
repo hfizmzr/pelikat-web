@@ -9,7 +9,7 @@ vi.mock('@/lib/django', () => ({ fetchDjangoApi }))
 vi.mock('@/lib/auth/requireUser', () => ({ requireAuth }))
 
 import { evaluateBadges } from '@/lib/badges'
-import { BADGE_DEFINITIONS } from '@/lib/badges-registry'
+import { BADGE_DEFINITIONS, badgeText } from '@/lib/badges-registry'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -79,5 +79,13 @@ describe('BADGE_DEFINITIONS', () => {
       expect(def.color).toMatch(/^#[0-9a-f]{6}$/i)
       expect(def.lucideIcon).toBeDefined()
     }
+  })
+})
+
+describe('badgeText', () => {
+  it('uses the registry, then plain names for badges it does not know', () => {
+    expect(badgeText('first_run').name).toBe('First Run')
+    expect(badgeText('finisher_e_cert')).toMatchObject({ name: 'Finisher', description: 'Finished the race' })
+    expect(badgeText('some_new_badge').name).toBe('some new badge')
   })
 })

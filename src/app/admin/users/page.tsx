@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { createClient } from '@/lib/supabase/client'
+import { malaysiaDate } from '@/lib/event-dates'
 
 interface AdminUser {
   id: string
@@ -121,7 +122,7 @@ export default function AdminUsersPage() {
   }
 
   const fmtDate = (value: string | null) =>
-    value ? new Date(value).toISOString().slice(0, 10) : '—'
+    value ? malaysiaDate(value) : '—'
 
   const grantForms = [
     {
