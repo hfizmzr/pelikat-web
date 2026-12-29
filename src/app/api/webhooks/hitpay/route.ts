@@ -57,7 +57,13 @@ export async function POST(request: Request) {
     }
   }
 
-  const rawBody = await readBoundedBody(request, MAX_WEBHOOK_BODY_BYTES)
+  let rawBody: ArrayBuffer | null
+  try {
+    rawBody = await readBoundedBody(request, MAX_WEBHOOK_BODY_BYTES)
+  } catch (err) {
+    console.error('HitPay webhook proxy: failed to read request body', err)
+    return NextResponse.json({ error: 'Failed to read request body' }, { status: 400 })
+  }
   if (rawBody === null) {
     return NextResponse.json({ error: 'Payload too large' }, { status: 413 })
   }

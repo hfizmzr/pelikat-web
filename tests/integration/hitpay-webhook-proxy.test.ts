@@ -133,6 +133,93 @@ describe('Integration: POST /api/webhooks/hitpay', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it('accepts a streamed body at the exact 256 KiB limit', async () => {
+    const exactChunk = new Uint8Array(MAX_BYTES)
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(exactChunk)
+        controller.close()
+      },
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('{"status":"ok"}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+
+    const res = await POST(
+      new Request('https://pelikat.test/api/webhooks/hitpay', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Hitpay-Signature': 'sig',
+        },
+        body: stream,
+        duplex: 'half',
+      } as RequestInit)
+    )
+
+    expect(res.status).toBe(200)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect((fetchSpy.mock.calls[0][1]?.body as ArrayBuffer).byteLength).toBe(MAX_BYTES)
+  })
+
+  it('rejects a streamed body exceeding 256 KiB even when Content-Length is understated', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const oversizedChunk = new Uint8Array(MAX_BYTES + 1)
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(oversizedChunk)
+        controller.close()
+      },
+    })
+
+    const res = await POST(
+      new Request('https://pelikat.test/api/webhooks/hitpay', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Hitpay-Signature': 'sig',
+          'Content-Length': '100',
+        },
+        body: stream,
+        duplex: 'half',
+      } as RequestInit)
+    )
+
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'Payload too large' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 when reading the client request stream fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const failingStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error('client disconnect'))
+      },
+    })
+
+    const res = await POST(
+      new Request('https://pelikat.test/api/webhooks/hitpay', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Hitpay-Signature': 'sig',
+        },
+        body: failingStream,
+        duplex: 'half',
+      } as RequestInit)
+    )
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'Failed to read request body' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(consoleError).toHaveBeenCalled()
+  })
+
   it.each([
     [200, '{"status":"ok"}'],
     [400, '{"error":"Invalid JSON"}'],

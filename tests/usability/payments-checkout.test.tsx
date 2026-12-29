@@ -294,6 +294,22 @@ describe('Usability: Payments checkout (HitPay gateway)', () => {
     expect(await screen.findByText('Paid')).toBeInTheDocument()
   })
 
+  it('switches to refunded state if a refund commits between status check and BIB read', async () => {
+    h.registration = { ...h.registration, bib_number: null, payment_status: 'pending' }
+    getPaymentStatus.mockImplementation(async () => {
+      h.registration = { ...h.registration, bib_number: '0099', payment_status: 'refunded' }
+      return { status: 'completed', paymentRail: 'fpx' }
+    })
+
+    renderPage('/runner/events/evt-1/payment')
+    await screen.findByText('Complete registration')
+    const statusRegion = screen.getByRole('status')
+    expect(await within(statusRegion).findByText(/registration refunded/i)).toBeInTheDocument()
+    expect(within(statusRegion).queryByText(/payment successful/i)).not.toBeInTheDocument()
+    expect(within(statusRegion).queryByRole('link', { name: /view digital bib/i })).not.toBeInTheDocument()
+    expect(await screen.findByText('Refunded')).toBeInTheDocument()
+  })
+
   it('stays cleanly in idle with no error banner when initial status check fails (e.g. 404 before checkout)', async () => {
     getPaymentStatus.mockRejectedValue(new Error('Django API error: Payment not found'))
 

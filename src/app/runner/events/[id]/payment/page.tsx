@@ -36,6 +36,7 @@ type HitpayPhase =
   | 'pending_still'
   | 'failed'
   | 'expired'
+  | 'refunded'
 
 interface CheckoutIntent {
   checkoutUrl: string
@@ -283,13 +284,18 @@ export default function PaymentPage() {
         .eq('id', registrationId)
         .single()
       if (!cancelled && data) {
-        if (data.bib_number) setBibNumber(data.bib_number)
         if (data.payment_status) {
           setRegistration((prev) =>
             prev
               ? { ...prev, bib_number: data.bib_number ?? prev.bib_number, payment_status: data.payment_status }
               : prev
           )
+        }
+        if (data.payment_status === 'refunded') {
+          setBibNumber(null)
+          setPhase('refunded')
+        } else if (data.bib_number) {
+          setBibNumber(data.bib_number)
         }
       }
     })()
@@ -438,6 +444,17 @@ export default function PaymentPage() {
             )}
 
             {phase === 'pending_still' && <StillConfirmingState />}
+
+            {phase === 'refunded' && (
+              <SectionCard
+                title="Registration refunded"
+                description="This payment has been refunded and this registration is no longer active."
+              >
+                <Button asChild variant="secondary" size="lg" className="w-full">
+                  <Link href={`/runner/events/${id}`}>Back to event</Link>
+                </Button>
+              </SectionCard>
+            )}
           </div>
         )}
       </div>
